@@ -1,0 +1,412 @@
+import * as THREE from 'three';
+import { SHOPS, SPRINT_MULTIPLIER, getBillStyle, getWalkSpeed } from './economy.js';
+import { SHOP_LAYOUTS, WORLD_CONFIG, getRampY } from './world.js';
+
+const EYE_HEIGHT = 1.68;
+const PLAYER_RADIUS = 0.45;
+const MAX_STACK_BUNDLES = 16;
+
+function makeBillTexture(style) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = style.color;
+  ctx.fillRect(0, 0, 256, 128);
+
+  ctx.strokeStyle = style.bandColor;
+  ctx.lineWidth = 8;
+  ctx.strokeRect(8, 8, 240, 112);
+
+  // Center currency strap
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(102, 0, 52, 128);
+  ctx.fillStyle = style.bandColor;
+  ctx.fillRect(106, 0, 44, 128);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 30px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(style.label, 52, 64, 82);
+  ctx.fillText(style.label, 204, 64, 82);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function resolveBoxCollision(pos, box, radius) {
+  const minX = box.minX - radius;
+  const maxX = box.maxX + radius;
+  const minZ = box.minZ - radius;
+  const maxZ = box.maxZ + radius;
+
+  if (pos.x <= minX || pos.x >= maxX || pos.z <= minZ || pos.z >= maxZ) {
+    return;
+  }
+
+  const pushLeft = Math.abs(pos.x - minX);
+  const pushRight = Math.abs(maxX - pos.x);
+  const pushBack = Math.abs(pos.z - minZ);
+  const pushFront = Math.abs(maxZ - pos.z);
+  const minPush = Math.min(pushLeft, pushRight, pushBack, pushFront);
+
+  if (minPush === pushLeft) pos.x = minX;
+  else if (minPush === pushRight) pos.x = maxX;
+  else if (minPush === pushBack) pos.z = minZ;
+  else pos.z = maxZ;
+}
+
+function buildHandCashStack(camera) {
+  const handRoot = new THREE.Group();
+  handRoot.position.set(0.42, -0.34, -0.74);
+  handRoot.rotation.set(0.18, -0.26, 0.06);
+  camera.add(handRoot);
+
+  // Stylized sleeve & palm holding the cash stack
+  const sleeve = new THREE.Mesh(
+    new THREE.BoxGeometry(0.14, 0.13, 0.36),
+    new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.7 }),
+  );
+  sleeve.position.set(0.05, -0.09, 0.24);
+  handRoot.add(sleeve);
+
+  const palm = new THREE.Mesh(
+    new THREE.BoxGeometry(0.24, 0.05, 0.22),
+    new THREE.MeshStandardMaterial({ color: '#f1c27d', roughness: 0.6 }),
+  );
+  palm.position.set(0, -0.05, 0.02);
+  handRoot.add(palm);
+
+  const stackGroup = new THREE.Group();
+  stackGroup.position.set(0, -0.015, 0);
+  handRoot.add(stackGroup);
+
+  let currentBillLevel = -1;
+  const topMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.1 });
+  const sideMat = new THREE.MeshStandardMaterial({ color: '#dcfce7', roughness: 0.5 });
+
+  const bundles = [];
+  const bundleGeo = new THREE.BoxGeometry(0.26, 0.026, 0.14);
+  for (let i = 0; i < MAX_STACK_BUNDLES; i++) {
+    const mesh = new THREE.Mesh(bundleGeo, [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+    mesh.position.set(
+      Math.sin(i * 1.9) * 0.008,
+      i * 0.027,
+      Math.cos(i * 2.3) * 0.006,
+    );
+    mesh.rotation.y = Math.sin(i * 1.4) * 0.06;
+    mesh.visible = false;
+    stackGroup.add(mesh);
+    bundles.push(mesh);
+  }
+
+  function applyBillStyle(billSizeLevel) {
+    if (billSizeLevel === currentBillLevel) return;
+    currentBillLevel = billSizeLevel;
+    const style = getBillStyle(billSizeLevel);
+    if (topMat.map) topMat.map.dispose();
+    topMat.map = makeBillTexture(style);
+    topMat.needsUpdate = true;
+    sideMat.color.set(style.color);
+  }
+
+  applyBillStyle(0);
+
+  return {
+    handRoot,
+    bundles,
+    applyBillStyle,
+  };
+}
+
+export function createPlayerController(camera) {
+  const pos = new THREE.Vector3(WORLD_CONFIG.spawn.x, WORLD_CONFIG.spawn.y, WORLD_CONFIG.spawn.z);
+  let yaw = WORLD_CONFIG.spawn.yaw;
+  let pitch = WORLD_CONFIG.spawn.pitch;
+  let surface = 'ground'; // 'ground' | 'leftRamp' | 'rightRamp' | 'upper'
+  let bobTimer = 0;
+  let actionPulse = 0;
+
+  const keys = {
+    forward: false,
+    backward: false,
+    left: false,
+    right: false,
+    sprint: false,
+    interact: false,
+  };
+
+  const hand = buildHandCashStack(camera);
+
+  const leftRampBox = {
+    minX: WORLD_CONFIG.leftRampX.min,
+    maxX: WORLD_CONFIG.leftRampX.max,
+    minZ: WORLD_CONFIG.rampEndZ,
+    maxZ: WORLD_CONFIG.rampStartZ - 0.12,
+  };
+  const rightRampBox = {
+    minX: WORLD_CONFIG.rightRampX.min,
+    maxX: WORLD_CONFIG.rightRampX.max,
+    minZ: WORLD_CONFIG.rampEndZ,
+    maxZ: WORLD_CONFIG.rampStartZ - 0.12,
+  };
+
+  function syncCamera(bobOffset = 0) {
+    camera.position.set(pos.x, pos.y + EYE_HEIGHT + bobOffset, pos.z);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = yaw;
+    camera.rotation.x = pitch;
+    camera.rotation.z = 0;
+  }
+
+  function resetToSpawn() {
+    pos.set(WORLD_CONFIG.spawn.x, WORLD_CONFIG.spawn.y, WORLD_CONFIG.spawn.z);
+    yaw = WORLD_CONFIG.spawn.yaw;
+    pitch = WORLD_CONFIG.spawn.pitch;
+    surface = 'ground';
+    bobTimer = 0;
+    actionPulse = 0;
+    clearKeys();
+    syncCamera(0);
+  }
+
+  function clearKeys() {
+    keys.forward = false;
+    keys.backward = false;
+    keys.left = false;
+    keys.right = false;
+    keys.sprint = false;
+    keys.interact = false;
+  }
+
+  function setKey(code, pressed) {
+    switch (code) {
+      case 'KeyW':
+      case 'ArrowUp':
+        keys.forward = pressed;
+        break;
+      case 'KeyS':
+      case 'ArrowDown':
+        keys.backward = pressed;
+        break;
+      case 'KeyA':
+      case 'ArrowLeft':
+        keys.left = pressed;
+        break;
+      case 'KeyD':
+      case 'ArrowRight':
+        keys.right = pressed;
+        break;
+      case 'ShiftLeft':
+      case 'ShiftRight':
+        keys.sprint = pressed;
+        break;
+      case 'KeyE':
+        keys.interact = pressed;
+        break;
+      default:
+        break;
+    }
+  }
+
+  function onMouseMove(dx, dy) {
+    const sensitivity = 0.0021;
+    yaw -= dx * sensitivity;
+    pitch = THREE.MathUtils.clamp(pitch - dy * sensitivity, -1.3, 1.3);
+  }
+
+  function resolveMovement(prevX, prevZ) {
+    const { bounds, leftRampX, rightRampX, rampStartZ, rampEndZ, floor2Y, atriumVoid } =
+      WORLD_CONFIG;
+
+    if (surface === 'ground') {
+      // Check smooth entry onto Left or Right Ramp from the south mouth (Z = -3)
+      const enteringFromFront = prevZ >= rampStartZ - 0.55 && pos.z < rampStartZ;
+      if (enteringFromFront && pos.x >= leftRampX.min + 0.12 && pos.x <= leftRampX.max - 0.12) {
+        surface = 'leftRamp';
+        pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.32, leftRampX.max - 0.32);
+        pos.y = getRampY(pos.z);
+        return;
+      }
+      if (enteringFromFront && pos.x >= rightRampX.min + 0.12 && pos.x <= rightRampX.max - 0.12) {
+        surface = 'rightRamp';
+        pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.32, rightRampX.max - 0.32);
+        pos.y = getRampY(pos.z);
+        return;
+      }
+
+      resolveBoxCollision(pos, leftRampBox, PLAYER_RADIUS);
+      resolveBoxCollision(pos, rightRampBox, PLAYER_RADIUS);
+      resolveBoxCollision(pos, WORLD_CONFIG.truckObstacle, PLAYER_RADIUS);
+      resolveBoxCollision(pos, WORLD_CONFIG.fountainObstacle, PLAYER_RADIUS);
+
+      pos.x = THREE.MathUtils.clamp(pos.x, bounds.minX, bounds.maxX);
+      pos.z = THREE.MathUtils.clamp(pos.z, bounds.minZ, bounds.maxZ);
+      pos.y = 0;
+    } else if (surface === 'leftRamp') {
+      pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.32, leftRampX.max - 0.32);
+      if (pos.z > rampStartZ) {
+        surface = 'ground';
+        pos.y = 0;
+      } else if (pos.z < rampEndZ) {
+        surface = 'upper';
+        pos.y = floor2Y;
+      } else {
+        pos.y = getRampY(pos.z);
+      }
+    } else if (surface === 'rightRamp') {
+      pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.32, rightRampX.max - 0.32);
+      if (pos.z > rampStartZ) {
+        surface = 'ground';
+        pos.y = 0;
+      } else if (pos.z < rampEndZ) {
+        surface = 'upper';
+        pos.y = floor2Y;
+      } else {
+        pos.y = getRampY(pos.z);
+      }
+    } else if (surface === 'upper') {
+      // Check smooth descent onto Left or Right Ramp across Z = -21
+      if (pos.z > rampEndZ) {
+        if (pos.x >= leftRampX.min + 0.12 && pos.x <= leftRampX.max - 0.12) {
+          surface = 'leftRamp';
+          pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.32, leftRampX.max - 0.32);
+          pos.y = getRampY(pos.z);
+          return;
+        }
+        if (pos.x >= rightRampX.min + 0.12 && pos.x <= rightRampX.max - 0.12) {
+          surface = 'rightRamp';
+          pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.32, rightRampX.max - 0.32);
+          pos.y = getRampY(pos.z);
+          return;
+        }
+        pos.z = rampEndZ - 0.25;
+      }
+
+      // Guardrail around the central open atrium void
+      resolveBoxCollision(pos, atriumVoid, PLAYER_RADIUS);
+
+      pos.x = THREE.MathUtils.clamp(pos.x, bounds.minX, bounds.maxX);
+      pos.z = THREE.MathUtils.clamp(pos.z, bounds.minZ, rampEndZ - 0.01);
+      pos.y = floor2Y;
+    }
+  }
+
+  function detectActiveZone() {
+    // 1. Armored Truck Pickup Zone (EG)
+    const pz = WORLD_CONFIG.pickupZone;
+    if (Math.abs(pos.y - pz.y) < 1.6) {
+      const dist = Math.hypot(pos.x - pz.x, pos.z - pz.z);
+      if (dist <= pz.radius) {
+        return { type: 'pickup', id: 'pickup' };
+      }
+    }
+
+    // 2. Any of the 7 Shops
+    for (const shop of SHOPS) {
+      const layout = SHOP_LAYOUTS[shop.id];
+      if (Math.abs(pos.y - layout.y) > 1.8) continue;
+      const dist = Math.hypot(pos.x - layout.zoneX, pos.z - layout.zoneZ);
+      if (dist <= layout.zoneRadius) {
+        return { type: 'shop', id: shop.id, shop, layout };
+      }
+    }
+
+    return null;
+  }
+
+  function update(dt, { runUpgrades, billSizeLevel, carriedCash, maxCapacity, activeAction }) {
+    const moveZ = (keys.forward ? 1 : 0) - (keys.backward ? 1 : 0);
+    const moveX = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    const isMoving = moveX !== 0 || moveZ !== 0;
+
+    if (isMoving) {
+      const baseSpeed = getWalkSpeed(runUpgrades);
+      const speed = keys.sprint ? baseSpeed * SPRINT_MULTIPLIER : baseSpeed;
+
+      const forwardX = -Math.sin(yaw);
+      const forwardZ = -Math.cos(yaw);
+      const rightX = Math.cos(yaw);
+      const rightZ = -Math.sin(yaw);
+
+      let vx = forwardX * moveZ + rightX * moveX;
+      let vz = forwardZ * moveZ + rightZ * moveX;
+      const len = Math.hypot(vx, vz) || 1;
+      vx = (vx / len) * speed;
+      vz = (vz / len) * speed;
+
+      const prevX = pos.x;
+      const prevZ = pos.z;
+      pos.x += vx * dt;
+      pos.z += vz * dt;
+      resolveMovement(prevX, prevZ);
+
+      bobTimer += dt * (keys.sprint ? 12.5 : 8.5);
+    } else {
+      bobTimer = 0;
+    }
+
+    const bobY = isMoving ? Math.sin(bobTimer) * 0.045 : 0;
+    syncCamera(bobY);
+
+    // Animate First-Person hand & growing cash stack
+    hand.applyBillStyle(billSizeLevel);
+    const fillRatio = maxCapacity > 0 ? THREE.MathUtils.clamp(carriedCash / maxCapacity, 0, 1) : 0;
+    const visibleCount = carriedCash > 0.01 ? Math.max(1, Math.ceil(fillRatio * MAX_STACK_BUNDLES)) : 0;
+    for (let i = 0; i < MAX_STACK_BUNDLES; i++) {
+      hand.bundles[i].visible = i < visibleCount;
+    }
+
+    if (activeAction === 'spend' || activeAction === 'pickup') {
+      actionPulse += dt * 16;
+    } else {
+      actionPulse = Math.max(0, actionPulse - dt * 10);
+    }
+
+    const swayX = isMoving ? Math.cos(bobTimer * 0.5) * 0.016 : 0;
+    const swayY = isMoving ? Math.abs(Math.sin(bobTimer * 0.5)) * 0.016 : 0;
+    const thrust = activeAction ? Math.sin(actionPulse) * 0.032 : 0;
+
+    hand.handRoot.position.set(0.42 + swayX, -0.35 - swayY + thrust * 0.35, -0.74 - thrust);
+    hand.handRoot.rotation.set(
+      0.18 + (activeAction === 'spend' ? -0.14 : 0),
+      -0.26,
+      0.06 + swayX * 1.4,
+    );
+
+    return detectActiveZone();
+  }
+
+  function getHandWorldPosition(targetVec = new THREE.Vector3()) {
+    hand.handRoot.getWorldPosition(targetVec);
+    return targetVec;
+  }
+
+  function setHandVisible(visible) {
+    hand.handRoot.visible = Boolean(visible);
+  }
+
+  resetToSpawn();
+
+  return {
+    pos,
+    keys,
+    get floor() {
+      return surface === 'upper' ? 2 : 1;
+    },
+    get surface() {
+      return surface;
+    },
+    setKey,
+    clearKeys,
+    onMouseMove,
+    resetToSpawn,
+    update,
+    detectActiveZone,
+    getHandWorldPosition,
+    setHandVisible,
+  };
+}

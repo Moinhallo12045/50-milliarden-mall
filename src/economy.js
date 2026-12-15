@@ -1,0 +1,335 @@
+export const GOAL_AMOUNT = 50_000_000_000; // 50 Mrd. €
+export const BASE_RUN_DURATION = 150; // Sekunden (2:30 Min.)
+export const POLICE_DELAY_PER_LEVEL = 25; // Sekunden pro Level
+export const CASHBACK_RATE = 0.2; // 20 % Cashback
+export const BASE_CARRY_CAPACITY = 500; // 500 € Start-Kapazität
+export const BASE_WALK_SPEED = 6; // 6 m/s
+export const SPRINT_MULTIPLIER = 1.48;
+export const PICKUP_FILL_SECONDS = 0.85; // Volles Inventar am Transporter in ~0,85s
+
+export const SHOPS = [
+  {
+    id: 'kiosk',
+    tier: 1,
+    floor: 1,
+    floorLabel: 'EG',
+    name: 'Kiosk & Süßigkeiten',
+    shortName: 'Kiosk',
+    baseSpendRate: 50,
+    unlockThreshold: 0,
+    color: '#38bdf8',
+    accentColor: '#bae6fd',
+    description: 'Snacks, Kaugummi & Rubbellose am Mall-Eingang',
+  },
+  {
+    id: 'sneaker',
+    tier: 2,
+    floor: 1,
+    floorLabel: 'EG',
+    name: 'Sneaker-Store',
+    shortName: 'Sneaker',
+    baseSpendRate: 500,
+    unlockThreshold: 2_000,
+    color: '#fb923c',
+    accentColor: '#fed7aa',
+    description: 'Limitierte Collector-Sneaker direkt aus dem Regal',
+  },
+  {
+    id: 'electronics',
+    tier: 3,
+    floor: 1,
+    floorLabel: 'EG',
+    name: 'Elektronik-Markt',
+    shortName: 'Elektronik',
+    baseSpendRate: 5_000,
+    unlockThreshold: 25_000,
+    color: '#3b82f6',
+    accentColor: '#bfdbfe',
+    description: '8K-Fernseher, High-End-PCs & goldene Smartphones',
+  },
+  {
+    id: 'gucci',
+    tier: 4,
+    floor: 1,
+    floorLabel: 'EG',
+    name: 'Gucci-Boutique',
+    shortName: 'Boutique',
+    baseSpendRate: 50_000,
+    unlockThreshold: 300_000,
+    color: '#f59e0b',
+    accentColor: '#18181b',
+    description: 'Haute Couture, Diamant-Uhren & VIP-Handtaschen',
+  },
+  {
+    id: 'supercar',
+    tier: 5,
+    floor: 2,
+    floorLabel: 'OG',
+    name: 'Supersportwagen-Showroom',
+    shortName: 'Sportwagen',
+    baseSpendRate: 1_000_000,
+    unlockThreshold: 5_000_000,
+    color: '#ef4444',
+    accentColor: '#fecaca',
+    description: 'Hypercars & Einzelstücke direkt im Obergeschoss',
+  },
+  {
+    id: 'island',
+    tier: 6,
+    floor: 2,
+    floorLabel: 'OG',
+    name: 'Privatinsel-Makler',
+    shortName: 'Privatinsel',
+    baseSpendRate: 50_000_000,
+    unlockThreshold: 250_000_000,
+    color: '#14b8a6',
+    accentColor: '#99f6e4',
+    description: 'Südsee-Atolle inklusive Megayacht & Landebahn',
+  },
+  {
+    id: 'space',
+    tier: 7,
+    floor: 2,
+    floorLabel: 'OG',
+    name: 'Raumfahrt-Kiosk',
+    shortName: 'Raumfahrt',
+    baseSpendRate: 1_000_000_000,
+    unlockThreshold: 5_000_000_000,
+    color: '#a855f7',
+    accentColor: '#f0abfc',
+    description: 'Schwerlastraketen, Mond-Grundstücke & Orbit-Hotels',
+  },
+];
+
+export const RUN_UPGRADES = {
+  capacity: {
+    id: 'capacity',
+    name: 'Tragekapazität',
+    hotkey: '1',
+    effectLabel: '+50 % Kapazität pro Level',
+    baseCost: 100,
+    factor: 1.6,
+    maxLevel: Infinity,
+  },
+  speed: {
+    id: 'speed',
+    name: 'Lauftempo',
+    hotkey: '2',
+    effectLabel: '+15 % Speed pro Level',
+    baseCost: 150,
+    factor: 1.8,
+    maxLevel: 20,
+  },
+  checkout: {
+    id: 'checkout',
+    name: 'Kassier-Tempo',
+    hotkey: '3',
+    effectLabel: '+25 % Ausgaben/Sek. pro Level',
+    baseCost: 200,
+    factor: 1.7,
+    maxLevel: Infinity,
+  },
+};
+
+export const PERM_UPGRADES = {
+  billSize: {
+    id: 'billSize',
+    name: 'Schein-Größe',
+    effectLabel: 'Geldwert pro Trage-Slot ×2',
+    baseCost: 5,
+    factor: 2.5,
+    maxLevel: Infinity,
+  },
+  policeDelay: {
+    id: 'policeDelay',
+    name: 'Polizei-Verzögerung',
+    effectLabel: '+25 Sekunden Timer pro Level',
+    baseCost: 3,
+    factor: 1.8,
+    maxLevel: Infinity,
+  },
+  startCapacity: {
+    id: 'startCapacity',
+    name: 'Start-Kapazität',
+    effectLabel: 'Basis-Tragekapazität ×2',
+    baseCost: 4,
+    factor: 2.0,
+    maxLevel: Infinity,
+  },
+  bots: {
+    id: 'bots',
+    name: 'Mitläufer (Bots)',
+    effectLabel: '+1 NPC-Helfer trägt & gibt Geld aus',
+    baseCost: 10,
+    factor: 2.2,
+    maxLevel: 12,
+  },
+};
+
+export const BILL_TIERS = [
+  { name: '5 €-Schein', color: '#86efac', bandColor: '#166534', label: '5 €' },
+  { name: '10 €-Schein', color: '#fda4af', bandColor: '#9f1239', label: '10 €' },
+  { name: '20 €-Schein', color: '#93c5fd', bandColor: '#1e40af', label: '20 €' },
+  { name: '50 €-Schein', color: '#fdba74', bandColor: '#9a3412', label: '50 €' },
+  { name: '100 €-Schein', color: '#4ade80', bandColor: '#14532d', label: '100 €' },
+  { name: '200 €-Schein', color: '#fde047', bandColor: '#854d0e', label: '200 €' },
+  { name: '500 €-Schein', color: '#d8b4fe', bandColor: '#6b21a8', label: '500 €' },
+  { name: 'Gold-Bündel', color: '#facc15', bandColor: '#713f12', label: 'GOLD' },
+  { name: 'Platin-Scheck', color: '#67e8f9', bandColor: '#155e75', label: 'PLATIN' },
+  { name: 'Diamant-Anleihe', color: '#f472b6', bandColor: '#831843', label: 'DIAMANT' },
+];
+
+export function getUpgradeCost(baseCost, factor, level) {
+  return Math.round(baseCost * Math.pow(factor, Math.max(0, level)));
+}
+
+export function getRunUpgradeCost(upgradeId, level) {
+  const def = RUN_UPGRADES[upgradeId];
+  if (!def) {
+    throw new Error(`Unbekanntes Run-Upgrade: ${upgradeId}`);
+  }
+  return getUpgradeCost(def.baseCost, def.factor, level);
+}
+
+export function getPermUpgradeCost(upgradeId, level) {
+  const def = PERM_UPGRADES[upgradeId];
+  if (!def) {
+    throw new Error(`Unbekanntes Prestige-Upgrade: ${upgradeId}`);
+  }
+  return getUpgradeCost(def.baseCost, def.factor, level);
+}
+
+export function calculateHype(runSpent) {
+  if (!Number.isFinite(runSpent) || runSpent <= 0) return 0;
+  return Math.floor(Math.sqrt(runSpent / 1000));
+}
+
+export function getRunDuration(permUpgrades) {
+  const delayLevel = permUpgrades?.policeDelay ?? 0;
+  return BASE_RUN_DURATION + delayLevel * POLICE_DELAY_PER_LEVEL;
+}
+
+export function getBillValueMultiplier(permUpgrades) {
+  return Math.pow(2, permUpgrades?.billSize ?? 0);
+}
+
+export function getStartCapacity(permUpgrades) {
+  const startCapMult = Math.pow(2, permUpgrades?.startCapacity ?? 0);
+  return BASE_CARRY_CAPACITY * startCapMult * getBillValueMultiplier(permUpgrades);
+}
+
+export function getMaxCapacity(permUpgrades, runUpgrades) {
+  const runCapMult = Math.pow(1.5, runUpgrades?.capacity ?? 0);
+  return getStartCapacity(permUpgrades) * runCapMult;
+}
+
+export function getWalkSpeed(runUpgrades) {
+  const level = Math.min(RUN_UPGRADES.speed.maxLevel, runUpgrades?.speed ?? 0);
+  return BASE_WALK_SPEED * (1 + 0.15 * level);
+}
+
+export function getCheckoutMultiplier(runUpgrades) {
+  return Math.pow(1.25, runUpgrades?.checkout ?? 0);
+}
+
+export function getShopById(shopId) {
+  return SHOPS.find((s) => s.id === shopId) ?? null;
+}
+
+export function getShopSpendRate(shop, runUpgrades) {
+  return shop.baseSpendRate * getCheckoutMultiplier(runUpgrades);
+}
+
+export function getPickupRate(permUpgrades, runUpgrades) {
+  return getMaxCapacity(permUpgrades, runUpgrades) / PICKUP_FILL_SECONDS;
+}
+
+export function isShopUnlocked(shop, runSpent) {
+  return runSpent >= shop.unlockThreshold;
+}
+
+export function getHighestUnlockedShop(runSpent) {
+  let highest = SHOPS[0];
+  for (const shop of SHOPS) {
+    if (runSpent >= shop.unlockThreshold) {
+      highest = shop;
+    }
+  }
+  return highest;
+}
+
+export function getNextLockedShop(runSpent) {
+  for (const shop of SHOPS) {
+    if (runSpent < shop.unlockThreshold) {
+      return shop;
+    }
+  }
+  return null;
+}
+
+export function getBillStyle(billSizeLevel) {
+  const idx = Math.max(0, Math.min(BILL_TIERS.length - 1, billSizeLevel ?? 0));
+  return BILL_TIERS[idx];
+}
+
+export function getBotStats(permUpgrades, runUpgrades, targetShop) {
+  const maxCapacity = getMaxCapacity(permUpgrades, runUpgrades) * 0.65;
+  const moveSpeed = Math.max(5.5, getWalkSpeed(runUpgrades) * 0.85);
+  const spendRate = targetShop ? getShopSpendRate(targetShop, runUpgrades) * 0.65 : 50;
+  const pickupRate = maxCapacity / 1.0;
+  return { maxCapacity, moveSpeed, spendRate, pickupRate };
+}
+
+export function formatMoney(value) {
+  if (!Number.isFinite(value) || value <= 0) return '0 €';
+  const abs = Math.abs(value);
+  const sign = value < 0 ? '-' : '';
+
+  if (abs < 1_000) {
+    return `${sign}${Math.floor(abs).toLocaleString('de-DE')} €`;
+  }
+  if (abs < 10_000) {
+    return `${sign}${Math.floor(abs).toLocaleString('de-DE')} €`;
+  }
+  if (abs < 1_000_000) {
+    const k = abs / 1_000;
+    return `${sign}${k.toLocaleString('de-DE', {
+      minimumFractionDigits: k >= 100 ? 0 : 1,
+      maximumFractionDigits: k >= 100 ? 1 : 2,
+    })} Tsd. €`;
+  }
+  if (abs < 1_000_000_000) {
+    const m = abs / 1_000_000;
+    return `${sign}${m.toLocaleString('de-DE', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })} Mio. €`;
+  }
+  if (abs < 1_000_000_000_000) {
+    const b = abs / 1_000_000_000;
+    return `${sign}${b.toLocaleString('de-DE', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })} Mrd. €`;
+  }
+  const t = abs / 1_000_000_000_000;
+  return `${sign}${t.toLocaleString('de-DE', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} Bio. €`;
+}
+
+export function formatInteger(value) {
+  if (!Number.isFinite(value)) return '0';
+  return Math.floor(value).toLocaleString('de-DE');
+}
+
+export function formatTimer(seconds) {
+  const clamped = Math.max(0, seconds);
+  const mins = Math.floor(clamped / 60);
+  const secs = Math.floor(clamped % 60);
+  const tenths = Math.floor((clamped - Math.floor(clamped)) * 10);
+  const mm = String(mins).padStart(2, '0');
+  const ss = String(secs).padStart(2, '0');
+  return `${mm}:${ss}.${tenths}`;
+}

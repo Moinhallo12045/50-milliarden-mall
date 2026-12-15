@@ -1,0 +1,25 @@
+# Changelog
+
+Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
+
+## 1.1 – 2026-12-15
+
+### Neu
+- **Visual-Komplettpaket:** Echtzeit-Schatten (`PCFSoftShadowMap`), selektives Bloom-Post-Processing (`EffectComposer` + `UnrealBloomPass`), reflektierender Marmor-Boden mit Environment-Map (`RoomEnvironment`), gewölbte Decken-Lichtbögen, Atrium-Kronleuchter, LED-Galeriekanten, Mall-Bänke, Wegweiser-Stelen, Absperrband & Polizei-Streifenwagen draußen vor der Glasfront sowie detailreichere 3D-Laden-Interieurs für alle 7 Läden.
+- **Schwebende `+€`-Popups & Grafik-Preset:** 3D-projizierte `+€`-Ausgaben-Popups über den Läden (für Spieler & Bots) sowie umschaltbare Grafik-Qualität im Pause-Menü (`Hoch: Bloom & Schatten` / `Leistung`).
+- **Lebendige Mall-NPCs:** 7 individuell gestaltete Laden-Verkäufer (mit Jubel-Animation bei Käufen), 14 bummelnde Mall-Besucher auf EG & OG (mit Einkaufstüten & dynamischen Sprechblasen-Reaktionen) sowie 2 Polizisten an der Eingangs-Absperrung.
+- **Desktop-App (Electron) & Multi-Plattform-Releases:** Standalone-App für macOS (Apple Silicon & Intel), Windows (NSIS-Installer & Portable) und Linux (AppImage & deb) inkl. eigenem App-Icon und GitHub-Actions-Release-Pipeline.
+
+### Geändert
+- **Polizei-Timer erhöht:** Basis-Timer von `90 Sek.` auf `150 Sek. (2:30 Min.)` und `Polizei-Verzögerung` von `+15 Sek.` auf `+25 Sek.` pro Prestige-Level angehoben.
+
+## 1.0 – 2026-12-15
+
+### Neu
+- **2-Etagen-3D-Mall mit Rampen & Atrium:** Begehbares Erdgeschoss (Tier 1–4), zentraler Atrium-Brunnen, zwei beleuchtete Express-Rampen mit Laufpfeilen ins Obergeschoss (Tier 5–7) und verunglückter Geldtransporter mit blinkenden Warnlichtern am Eingang.
+- **7 individuell gestaltete Läden mit Freischalt-Barrieren:** Kiosk & Süßigkeiten, Sneaker-Store, Elektronik-Markt, Gucci-Boutique (EG) sowie Supersportwagen-Showroom, Privatinsel-Makler und Raumfahrt-Kiosk (OG) inkl. Canvas-Schildern und animierten 3D-Ausstellungsstücken.
+- **Klassischer Core-Loop mit `[E]`-Steuerung:** First-Person-Bewegung (`WASD`, `Shift`-Sprint, PointerLock-Maus), `[E]` gedrückt halten zum Bargeld-Aufnehmen und Ausgeben sowie wachsender 3D-Geldstapel in der Hand und fliegende Geldschein-Partikel.
+- **Run-Upgrades & Prestige-System:** 20 % Cashback für temporäre Upgrades (`Tab`/`U` oder Schnell-Tasten `1`–`3`), Polizei-Countdown mit Sirene & roter Warn-Vignette ab 15 Sekunden, Hype-Berechnung (`floor(sqrt(Run-Ausgaben / 1.000))`) und 4 permanente Prestige-Upgrades inkl. `localStorage`-Speicherung.
+- **Mitläufer-Bots:** Bis zu 12 autonome 3D-NPCs, die selbstständig zwischen Geldtransporter und dem höchsten freigeschalteten Laden (auch über die Rampen ins OG) pendeln und Cashback generieren.
+- **Siegbedingung & Endlos-Modus:** Sieg-Screen bei 50 Mrd. € Ausgaben innerhalb eines einzigen Runs mit wahlweisem Endlos-Modus oder direktem Prestige.
+- **Prozedurales Web-Audio-System:** Geld-Aufnahme, gestaffelte Kassen-Pings, Freischalt-Fanfare, Countdown-Ticks, Polizei-Sirene und Sieges-Fanfare ohne externe Audiodateien (per `M` stummschaltbar).
