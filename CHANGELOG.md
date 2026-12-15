@@ -2,6 +2,11 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 1.4.0.1 – 2026-12-16
+
+### Behoben
+- **Fließband-Pfeile ausgerichtet:** Die animierten Pfeile auf allen EG- und OG-Fließbändern zeigen und laufen jetzt exakt in Fahrtrichtung der Geldkisten (zum Aufzug und in die Läden).
+
 ## 1.4 – 2026-12-15
 
 ### Neu

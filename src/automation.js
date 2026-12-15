@@ -25,11 +25,12 @@ function makeConveyorBeltTexture(accentHex = '#38bdf8') {
   ctx.lineWidth = 8;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  // Chevrons point toward Canvas bottom (V=0 => local +Z, matching crate travel direction!)
   for (let y = 44; y < 256; y += 86) {
     ctx.beginPath();
-    ctx.moveTo(28, y + 20);
-    ctx.lineTo(64, y - 14);
-    ctx.lineTo(100, y + 20);
+    ctx.moveTo(28, y - 14);
+    ctx.lineTo(64, y + 20);
+    ctx.lineTo(100, y - 14);
     ctx.stroke();
   }
 
@@ -621,7 +622,8 @@ export function createAutomationSystem(scene) {
 
       if (visible) {
         for (const seg of belt.built.segments) {
-          seg.tex.offset.y -= dt * beltMoveSpeed * 0.42;
+          // Increasing offset.y scrolls texture from V=1 (-Z) toward V=0 (+Z), matching crates!
+          seg.tex.offset.y += dt * beltMoveSpeed * 0.42;
         }
       }
 
