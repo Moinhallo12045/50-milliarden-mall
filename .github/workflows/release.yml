@@ -32,12 +32,12 @@ jobs:
       - name: Build web bundle
         run: npm run build
 
-      - name: Ensure GitHub Release exists for tag
+      - name: Ensure GitHub Release exists for package version tag
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${GITHUB_REF_NAME}"
+          TAG="v$(node -p "require('./package.json').version")"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" \
               --title "50-Milliarden-Mall $TAG" \
