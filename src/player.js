@@ -19,16 +19,20 @@ function makeBillTexture(style) {
   ctx.lineWidth = 8;
   ctx.strokeRect(8, 8, 240, 112);
 
-  // Center currency strap
+  // Center currency strap with subtle UE crest
   ctx.fillStyle = '#f8fafc';
   ctx.fillRect(102, 0, 52, 128);
   ctx.fillStyle = style.bandColor;
   ctx.fillRect(106, 0, 44, 128);
 
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 30px system-ui, -apple-system, sans-serif';
+  ctx.fillStyle = '#fef08a';
+  ctx.font = '900 22px system-ui, -apple-system, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  ctx.fillText('UE', 128, 64);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 30px system-ui, -apple-system, sans-serif';
   ctx.fillText(style.label, 52, 64, 82);
   ctx.fillText(style.label, 204, 64, 82);
 

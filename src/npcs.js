@@ -17,12 +17,13 @@ const OUTFIT_COLORS = [
 const BAG_COLORS = ['#f43f5e', '#facc15', '#38bdf8', '#a855f7', '#fb923c', '#22c55e'];
 
 const REACTION_LINES = [
-  '50 Mrd.?! 😱',
+  'Rild!! 🔥',
+  'UE-Ehre! 💜',
+  'Erstmal Spezi! 🥤',
+  '50 Mrd. Monopoly-Geld?! 😱',
   'Geldregen! 💸',
-  'Unglaublich!!',
-  'Krasses Tempo!',
-  'Kauf mir was mit!',
-  'Was für ein Run!',
+  'Kein Mezzo Mix hier!',
+  'Zu rild, das Tempo!',
   'Luxus pur! ✨',
 ];
 

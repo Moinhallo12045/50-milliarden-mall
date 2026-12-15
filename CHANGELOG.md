@@ -2,6 +2,14 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 1.2 – 2026-12-15
+
+### Neu
+- **Huebi / UE-Branding (UE Edition):**
+  - **UE-Neon-Logos & goldene „UE“-Atrium-Münze:** Leuchtende `UE`-Embleme an den Mall-Wänden und über dem Atrium-Eingang sowie eine rotierende goldene `UE`-Münze auf dem zentralen Brunnen.
+  - **Spezi-Easter-Eggs:** Retro-gestreifte **Spezi-Dosen-Pyramide** auf dem Kiosk-Tresen sowie beleuchtete **Spezi-Automaten** (`Eiskalte UE-Spezi • 0 % Mezzo Mix!`) im Kiosk und auf dem OG-VIP-Deck.
+  - **UE-Transporter, Scheine & NPC-Flair:** `UE-BANK EXPRESS`-Branding auf dem verunglückten Geldtransporter, dezente `UE`-Prägung auf dem 3D-Geldstapel in der Hand, `UE EDITION`-Akzente auf Start- und Sieg-Screen sowie liebevolle Huebi-/UE-Reaktionen in den NPC-Sprechblasen.
+
 ## 1.1 – 2026-12-15
 
 ### Neu

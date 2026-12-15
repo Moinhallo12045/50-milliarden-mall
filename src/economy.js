@@ -19,7 +19,7 @@ export const SHOPS = [
     unlockThreshold: 0,
     color: '#38bdf8',
     accentColor: '#bae6fd',
-    description: 'Snacks, Kaugummi & Rubbellose am Mall-Eingang',
+    description: 'Eiskalte Spezi, Snacks & Rubbellose am Mall-Eingang',
   },
   {
     id: 'sneaker',

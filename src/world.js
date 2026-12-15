@@ -296,20 +296,244 @@ function makeTruckDecalTexture() {
 
   ctx.fillStyle = '#1e3a5f';
   ctx.fillRect(0, 0, 512, 192);
+  ctx.fillStyle = '#a855f7';
+  ctx.fillRect(0, 0, 512, 16);
   ctx.fillStyle = '#facc15';
-  ctx.fillRect(0, 140, 512, 24);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 44px system-ui, -apple-system, sans-serif';
+  ctx.fillRect(0, 144, 512, 22);
+
+  // Subtle UE badge on the left
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(22, 34, 88, 88);
+  ctx.strokeStyle = '#c084fc';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(22, 34, 88, 88);
+  ctx.fillStyle = '#facc15';
+  ctx.font = '900 40px system-ui, -apple-system, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('BANK-EXPRESS', 256, 66);
+  ctx.fillText('UE', 66, 80);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 38px system-ui, -apple-system, sans-serif';
+  ctx.fillText('UE-BANK EXPRESS', 302, 62);
   ctx.fillStyle = '#4ade80';
-  ctx.font = '800 34px system-ui, -apple-system, sans-serif';
-  ctx.fillText('50.000.000.000 €', 256, 114);
+  ctx.font = '800 32px system-ui, -apple-system, sans-serif';
+  ctx.fillText('50.000.000.000 €', 302, 112);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+function makeUECoinTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  const grad = ctx.createRadialGradient(256, 256, 30, 256, 256, 256);
+  grad.addColorStop(0, '#fef08a');
+  grad.addColorStop(0.65, '#facc15');
+  grad.addColorStop(1, '#ca8a04');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Embossed outer ring
+  ctx.strokeStyle = '#78350f';
+  ctx.lineWidth = 18;
+  ctx.beginPath();
+  ctx.arc(256, 256, 222, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#fef9c3';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.arc(256, 256, 198, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Bold UE monogram
+  ctx.fillStyle = '#451a03';
+  ctx.font = '900 205px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('UE', 256, 252);
+
+  ctx.fillStyle = '#78350f';
+  ctx.font = '800 34px system-ui, -apple-system, sans-serif';
+  ctx.fillText('★ 50 MRD. ★', 256, 386);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeUENeonLogoTexture(subtitle = '50-MRD.-MALL') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  const grad = ctx.createLinearGradient(0, 0, 512, 256);
+  grad.addColorStop(0, '#1e1038');
+  grad.addColorStop(1, '#0f172a');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 256);
+
+  // Glowing purple + cyan double border
+  ctx.strokeStyle = '#c084fc';
+  ctx.lineWidth = 12;
+  ctx.strokeRect(10, 10, 492, 236);
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(24, 24, 464, 208);
+
+  ctx.shadowColor = '#d946ef';
+  ctx.shadowBlur = 22;
+  ctx.fillStyle = '#facc15';
+  ctx.font = '900 120px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('UE', 256, 114);
+
+  ctx.shadowBlur = 8;
+  ctx.fillStyle = '#e9d5ff';
+  ctx.font = '800 32px system-ui, -apple-system, sans-serif';
+  ctx.fillText(subtitle, 256, 202);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeSpeziCanTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  // Iconic sunset retro stripes (purple -> magenta -> red -> orange -> yellow)
+  const stripes = ['#4c1d95', '#9333ea', '#e11d48', '#f97316', '#facc15'];
+  const bandH = 256 / stripes.length;
+  stripes.forEach((col, i) => {
+    ctx.fillStyle = col;
+    ctx.fillRect(0, i * bandH, 256, bandH + 2);
+  });
+
+  // Dark label band + crisp SPEZI text
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+  ctx.fillRect(0, 88, 256, 78);
+  ctx.fillStyle = '#fef08a';
+  ctx.font = '900 50px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('SPEZI', 128, 128);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeSpeziMachineFrontTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#2e1065';
+  ctx.fillRect(0, 0, 256, 512);
+
+  // Header rainbow sunset stripes
+  const stripes = ['#7e22ce', '#e11d48', '#f97316', '#facc15'];
+  stripes.forEach((c, i) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(14, 16 + i * 24, 228, 24);
+  });
+
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(28, 36, 200, 56);
+  ctx.fillStyle = '#fef08a';
+  ctx.font = '900 44px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('SPEZI', 128, 65);
+
+  // Chilled glass display with rows of tiny Spezi cans
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(22, 130, 212, 240);
+  ctx.strokeStyle = '#f97316';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(22, 130, 212, 240);
+
+  for (let row = 0; row < 3; row++) {
+    const ry = 148 + row * 74;
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(26, ry + 54, 204, 6);
+    for (let col = 0; col < 4; col++) {
+      const rx = 38 + col * 48;
+      ctx.fillStyle = col % 2 === 0 ? '#f97316' : '#a855f7';
+      ctx.fillRect(rx, ry + 6, 30, 46);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(rx, ry + 22, 30, 14);
+    }
+  }
+
+  // Cheeky slogan badge
+  ctx.fillStyle = '#4ade80';
+  ctx.font = '800 18px system-ui, sans-serif';
+  ctx.fillText('EISKALTE UE-SPEZI', 128, 404);
+  ctx.fillStyle = '#fda4af';
+  ctx.font = '700 15px system-ui, sans-serif';
+  ctx.fillText('0 % MEZZO MIX!', 128, 428);
+
+  // Dispenser slot
+  ctx.fillStyle = '#090d16';
+  ctx.fillRect(38, 448, 180, 44);
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(38, 448, 180, 44);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function buildSpeziVendingMachine() {
+  const machine = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: '#3b0764',
+    roughness: 0.3,
+    metalness: 0.45,
+  });
+  const frontTex = makeSpeziMachineFrontTexture();
+  const frontMat = new THREE.MeshStandardMaterial({
+    map: frontTex,
+    emissive: '#ffffff',
+    emissiveMap: frontTex,
+    emissiveIntensity: 0.42,
+    roughness: 0.2,
+  });
+
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(1.18, 2.35, 0.92),
+    [bodyMat, bodyMat, bodyMat, bodyMat, frontMat, bodyMat],
+  );
+  body.position.y = 1.175;
+  machine.add(body);
+
+  // Top glowing Spezi neon strip
+  const topStrip = new THREE.Mesh(
+    new THREE.BoxGeometry(1.22, 0.1, 0.96),
+    new THREE.MeshStandardMaterial({
+      color: '#f97316',
+      emissive: '#f97316',
+      emissiveIntensity: 1.5,
+    }),
+  );
+  topStrip.position.y = 2.38;
+  machine.add(topStrip);
+
+  enableShadows(machine, true, true);
+  return machine;
 }
 
 function makeLockBannerTexture(shop) {
@@ -356,13 +580,13 @@ function makeDirectorySteleTexture() {
   ctx.strokeRect(8, 8, 240, 496);
 
   ctx.fillStyle = '#facc15';
-  ctx.font = '900 26px system-ui, sans-serif';
+  ctx.font = '900 24px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('50-MRD.-MALL', 128, 56);
+  ctx.fillText('UE • 50-MRD.-MALL', 128, 54);
 
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = '700 17px system-ui, sans-serif';
-  ctx.fillText('WEGWEISER', 128, 86);
+  ctx.fillStyle = '#c084fc';
+  ctx.font = '800 16px system-ui, sans-serif';
+  ctx.fillText('WEGWEISER • SPEZI IM EG', 128, 84);
 
   const lines = [
     ['OG (RAMPEN ↑)', '#facc15'],
@@ -494,27 +718,48 @@ function buildShopProps(shopId, accentColor) {
     posScreen.rotation.y = 0.35;
     group.add(posScreen);
 
-    // Candy jars & back shelf
-    const jarColors = ['#f43f5e', '#facc15', '#4ade80', '#c084fc', '#fb923c'];
-    for (let i = 0; i < 5; i++) {
-      const jar = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.2, 0.2, 0.5, 14),
-        new THREE.MeshStandardMaterial({
-          color: jarColors[i],
-          emissive: jarColors[i],
-          emissiveIntensity: 0.45,
-          roughness: 0.2,
-        }),
-      );
-      jar.position.set(1.35, 1.36, -0.6 + i * 0.68);
-      group.add(jar);
+    // Iconic Spezi can pyramid right on the Kiosk counter + chilled Spezi vending machine!
+    const speziTex = makeSpeziCanTexture();
+    const canSideMat = new THREE.MeshStandardMaterial({
+      map: speziTex,
+      roughness: 0.25,
+      metalness: 0.35,
+    });
+    const canCapMat = new THREE.MeshStandardMaterial({
+      color: '#e2e8f0',
+      metalness: 0.85,
+      roughness: 0.2,
+    });
+    const canGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.36, 14);
+    const canMats = [canSideMat, canCapMat, canCapMat];
+
+    // 3-tier Spezi can pyramid (4 + 3 + 2 + 1 cans!)
+    const pyramidRows = [
+      { y: 1.3, zs: [-0.45, -0.1, 0.25, 0.6] },
+      { y: 1.66, zs: [-0.27, 0.08, 0.43] },
+      { y: 2.02, zs: [-0.1, 0.25] },
+      { y: 2.38, zs: [0.08] },
+    ];
+    for (const row of pyramidRows) {
+      for (const cz of row.zs) {
+        const can = new THREE.Mesh(canGeo, canMats);
+        can.position.set(1.32, row.y, cz);
+        can.rotation.y = -Math.PI / 2;
+        group.add(can);
+      }
     }
 
+    // Glowing Spezi vending machine inside Kiosk!
+    const speziMachine = buildSpeziVendingMachine();
+    speziMachine.position.set(3.8, 0.06, -2.55);
+    speziMachine.rotation.y = -Math.PI / 2;
+    group.add(speziMachine);
+
     const shelf = new THREE.Mesh(
-      new THREE.BoxGeometry(0.65, 2.8, 6.2),
+      new THREE.BoxGeometry(0.65, 2.8, 4.2),
       new THREE.MeshStandardMaterial({ color: '#e0f2fe', roughness: 0.4 }),
     );
-    shelf.position.set(4.5, 1.4, 0);
+    shelf.position.set(4.5, 1.4, 1.1);
     group.add(shelf);
   } else if (shopId === 'sneaker') {
     // Illuminated sneaker gallery pedestals + backlit shoe wall
@@ -1236,18 +1481,28 @@ function buildAtriumFountain() {
   pillar.position.y = 1.3;
   group.add(pillar);
 
+  const coinRimMat = new THREE.MeshStandardMaterial({
+    color: '#facc15',
+    metalness: 0.92,
+    roughness: 0.14,
+    emissive: '#ca8a04',
+    emissiveIntensity: 0.45,
+  });
+  const coinFaceTex = makeUECoinTexture();
+  const coinFaceMat = new THREE.MeshStandardMaterial({
+    map: coinFaceTex,
+    metalness: 0.72,
+    roughness: 0.22,
+    emissive: '#a16207',
+    emissiveIntensity: 0.28,
+  });
   const coin = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.9, 0.9, 0.18, 24),
-    new THREE.MeshStandardMaterial({
-      color: '#facc15',
-      metalness: 0.92,
-      roughness: 0.14,
-      emissive: '#ca8a04',
-      emissiveIntensity: 0.55,
-    }),
+    new THREE.CylinderGeometry(1.02, 1.02, 0.2, 32),
+    [coinRimMat, coinFaceMat, coinFaceMat],
   );
+  coin.rotation.order = 'YXZ';
   coin.rotation.x = Math.PI / 2;
-  coin.position.y = 2.8;
+  coin.position.y = 2.95;
   group.add(coin);
 
   enableShadows(group, true, true);
@@ -1685,7 +1940,7 @@ export function buildMallWorld(scene) {
   buildRamp(WORLD_CONFIG.rightRampX.min, WORLD_CONFIG.rightRampX.max);
 
   const upperGuideTex = makeSignTexture(
-    'OBERGESCHOSS • LUXUS-ETAGE',
+    'UE-OBERGESCHOSS • LUXUS-ETAGE',
     'Tier 5 Sportwagen  •  Tier 6 Privatinsel  •  Tier 7 Raumfahrt',
     '#facc15',
     '#1e1b4b',
@@ -1694,6 +1949,38 @@ export function buildMallWorld(scene) {
   const upperGuideSign = makeDoubleSidedSign(9.6, 2.2, upperGuideTex);
   upperGuideSign.position.set(0, WORLD_CONFIG.floor2Y + 2.9, -20.8);
   mallGroup.add(upperGuideSign);
+
+  // Glowing UE Neon Logos mounted high in the Mall Atrium & above Entrance
+  const ueMainLogoTex = makeUENeonLogoTexture('UE-EDITION • 50 MRD.');
+  const ueEntranceLogo = makeDoubleSidedSign(4.6, 2.2, ueMainLogoTex);
+  ueEntranceLogo.position.set(0, 9.6, -2.2);
+  mallGroup.add(ueEntranceLogo);
+
+  const ueWallTex = makeUENeonLogoTexture('RILD • LUXUS-MALL');
+  const ueWallMat = new THREE.MeshStandardMaterial({
+    map: ueWallTex,
+    emissive: '#ffffff',
+    emissiveMap: ueWallTex,
+    emissiveIntensity: 0.5,
+    roughness: 0.25,
+  });
+  for (const [wx, wy, wz, rotY] of [
+    [-10.05, 8.6, -12.0, Math.PI / 2],
+    [10.05, 8.6, -12.0, -Math.PI / 2],
+    [-10.05, 9.2, -47.0, Math.PI / 2],
+    [10.05, 9.2, -47.0, -Math.PI / 2],
+  ]) {
+    const emblem = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.8), ueWallMat);
+    emblem.position.set(wx, wy, wz);
+    emblem.rotation.y = rotY;
+    mallGroup.add(emblem);
+  }
+
+  // Second glowing Spezi Vending Machine on the Upper Floor VIP Deck!
+  const upperSpezi = buildSpeziVendingMachine();
+  upperSpezi.position.set(-9.4, WORLD_CONFIG.floor2Y, -49.6);
+  upperSpezi.rotation.y = Math.PI / 2;
+  mallGroup.add(upperSpezi);
 
   // =========================================================================
   // CRASHED ARMORED TRUCK + POLICE CRUISER + CRASH TAPE + FOUNTAIN + DECOR
@@ -1970,7 +2257,7 @@ export function buildMallWorld(scene) {
 
     rampTex.offset.y -= dt * 0.58;
 
-    fountain.userData.coin.rotation.z += dt * 1.15;
+    fountain.userData.coin.rotation.y += dt * 1.15;
     fountain.userData.jetRing.scale.setScalar(1 + Math.sin(animTime * 4) * 0.06);
 
     for (const spinner of animatedSpinners) {

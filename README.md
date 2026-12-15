@@ -4,7 +4,7 @@ Ein First-Person 3D Incremental & Prestige-Runner-Spiel mit **Three.js**, **Vite
 
 ## Features
 
-- **2-Etagen-Luxus-Mall mit Visual-Komplettpaket:** Reflektierender Marmor-Boden (`RoomEnvironment`), Echtzeit-Schatten (`PCFSoftShadowMap`), selektives Bloom-Post-Processing, gewölbte Deckenbögen, Atrium-Kronleuchter, LED-Galeriekanten, zwei beleuchtete Express-Rampen und ein Polizei-Streifenwagen draußen vor dem Eingang.
+- **2-Etagen-Luxus-Mall mit Visual-Komplettpaket & UE-Branding:** Reflektierender Marmor-Boden (`RoomEnvironment`), Echtzeit-Schatten (`PCFSoftShadowMap`), selektives Bloom-Post-Processing, gewölbte Deckenbögen, Atrium-Kronleuchter, LED-Galeriekanten, goldene **UE-Münze** am Brunnen, **UE-Neon-Logos**, **Spezi-Dosen-Pyramide & Spezi-Automaten**, `UE-BANK EXPRESS`-Transporter und Polizei-Streifenwagen vor dem Eingang.
 - **7 detailreiche Läden mit Freischalt-Barrieren:** Vom *Kiosk & Süßigkeiten* (50 €/s) bis zum *Raumfahrt-Kiosk* (1 Mrd. €/s) mit dynamischen Barrieren, 3D-Exponaten und schwebenden `+€`-Popups.
 - **Lebendige Mall-NPCs:** 7 thematisch gestaltete Laden-Verkäufer (jubeln bei jedem Kauf), 14 bummelnde Mall-Besucher auf EG & OG mit Einkaufstüten und Sprechblasen-Reaktionen sowie 2 Polizisten an der Absperrung.
 - **Timer, Run- & Prestige-Upgrades:** `150 Sek. (2:30 Min.)` Basis-Timer (`+25 Sek.` pro `Polizei-Verzögerung`-Level), 20 % Cashback für temporäre Upgrades (`Tragekapazität`, `Lauftempo`, `Kassier-Tempo`) und Hype (`floor(sqrt(Umsatz / 1.000))`) für permanente Prestige-Upgrades inkl. bis zu 12 autonomen **Mitläufer-Bots**.

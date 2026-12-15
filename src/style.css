@@ -589,11 +589,28 @@ kbd {
 }
 
 .hero-kicker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.16em;
   color: var(--green);
   margin-bottom: 8px;
+}
+
+.ue-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #a855f7, #ec4899);
+  color: #fef08a;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  box-shadow: 0 0 16px rgba(168, 85, 247, 0.55);
 }
 
 .gold-kicker {
