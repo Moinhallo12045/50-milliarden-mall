@@ -87,20 +87,42 @@ function buildHandCashStack(camera) {
   handRoot.rotation.set(0.18, -0.26, 0.06);
   camera.add(handRoot);
 
-  // Stylized sleeve & palm holding the cash stack
-  const sleeve = new THREE.Mesh(
-    new THREE.BoxGeometry(0.14, 0.13, 0.36),
-    new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.7 }),
-  );
-  sleeve.position.set(0.05, -0.09, 0.24);
+  // Higher-Poly sculpted sleeve, watchband, palm & articulated fingers holding the cash stack
+  const sleeveMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.6 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: '#f1c27d', roughness: 0.55 });
+  const goldWatchMat = new THREE.MeshStandardMaterial({
+    color: '#facc15',
+    metalness: 0.88,
+    roughness: 0.18,
+  });
+
+  const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.28, 8, 16), sleeveMat);
+  sleeve.rotation.x = Math.PI / 2;
+  sleeve.position.set(0.04, -0.085, 0.26);
   handRoot.add(sleeve);
 
-  const palm = new THREE.Mesh(
-    new THREE.BoxGeometry(0.24, 0.05, 0.22),
-    new THREE.MeshStandardMaterial({ color: '#f1c27d', roughness: 0.6 }),
-  );
-  palm.position.set(0, -0.05, 0.02);
+  const watchBand = new THREE.Mesh(new THREE.TorusGeometry(0.074, 0.014, 8, 20), goldWatchMat);
+  watchBand.position.set(0.03, -0.08, 0.13);
+  handRoot.add(watchBand);
+
+  const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.11, 8, 16), skinMat);
+  palm.rotation.z = Math.PI / 2;
+  palm.scale.set(0.58, 1, 1.12);
+  palm.position.set(0, -0.055, 0.02);
   handRoot.add(palm);
+
+  // Curved thumb + 4 fingers cradling the cash bundle
+  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.08, 6, 10), skinMat);
+  thumb.rotation.set(0.45, 0, -0.75);
+  thumb.position.set(-0.12, -0.02, 0.01);
+  handRoot.add(thumb);
+
+  for (let fi = 0; fi < 4; fi++) {
+    const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.075, 6, 10), skinMat);
+    finger.rotation.x = Math.PI / 2 - 0.25;
+    finger.position.set(-0.07 + fi * 0.048, -0.055, -0.09);
+    handRoot.add(finger);
+  }
 
   const stackGroup = new THREE.Group();
   stackGroup.position.set(0, -0.015, 0);
@@ -269,6 +291,7 @@ export function createPlayerController(camera) {
       resolveBoxCollision(pos, rightRampBox, PLAYER_RADIUS);
       resolveBoxCollision(pos, WORLD_CONFIG.truckObstacle, PLAYER_RADIUS);
       resolveBoxCollision(pos, WORLD_CONFIG.fountainObstacle, PLAYER_RADIUS);
+      resolveBoxCollision(pos, WORLD_CONFIG.elevatorObstacle, PLAYER_RADIUS);
 
       pos.x = THREE.MathUtils.clamp(pos.x, bounds.minX, bounds.maxX);
       pos.z = THREE.MathUtils.clamp(pos.z, bounds.minZ, bounds.maxZ);
@@ -338,7 +361,16 @@ export function createPlayerController(camera) {
       }
     }
 
-    // 2. Any of the 7 Shops
+    // 2. Cash Elevator Auto-Unload Zone right between the escalators (EG)
+    const ez = WORLD_CONFIG.elevatorUnloadZone;
+    if (Math.abs(pos.y - ez.y) < 1.6) {
+      const dist = Math.hypot(pos.x - ez.x, pos.z - ez.z);
+      if (dist <= ez.radius) {
+        return { type: 'elevator', id: 'elevator' };
+      }
+    }
+
+    // 3. Any of the 7 Shops
     for (const shop of SHOPS) {
       const layout = SHOP_LAYOUTS[shop.id];
       if (Math.abs(pos.y - layout.y) > 1.8) continue;

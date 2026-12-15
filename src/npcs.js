@@ -1,7 +1,13 @@
 import * as THREE from 'three';
+import {
+  animateCharacterWalk,
+  buildStylizedCharacter,
+  relaxCharacterLimbs,
+} from './characterRig.js';
 import { WORLD_CONFIG } from './world.js';
 
 const SKIN_TONES = ['#f1c27d', '#e0ac69', '#c68642', '#ffdbac', '#8d5524'];
+const HAIR_COLORS = ['#1e293b', '#451a03', '#78350f', '#ca8a04', '#09090b'];
 const OUTFIT_COLORS = [
   '#ef4444',
   '#3b82f6',
@@ -28,128 +34,6 @@ const REACTION_LINES = [
 ];
 
 const POLICE_URGENT_LINES = ['STEHEN BLEIBEN! 🚨', 'ZUGRIFF IN KÜRZE!', 'UMSTELLT DIE MALL!'];
-
-function buildCharacterMesh({
-  shirtColor,
-  pantsColor = '#1e293b',
-  skinColor = '#f1c27d',
-  hatColor = null,
-  isAstronaut = false,
-  isPolice = false,
-  tieColor = null,
-  hasBag = false,
-  bagColor = '#facc15',
-}) {
-  const root = new THREE.Group();
-
-  const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.5 });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.7 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.6 });
-
-  // Torso
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.72, 0.3), shirtMat);
-  torso.position.y = 1.08;
-  root.add(torso);
-
-  if (tieColor) {
-    const tie = new THREE.Mesh(
-      new THREE.BoxGeometry(0.1, 0.45, 0.04),
-      new THREE.MeshStandardMaterial({
-        color: tieColor,
-        metalness: 0.8,
-        roughness: 0.2,
-      }),
-    );
-    tie.position.set(0, 1.12, 0.16);
-    root.add(tie);
-  }
-
-  if (isPolice) {
-    const hiVis = new THREE.Mesh(
-      new THREE.BoxGeometry(0.56, 0.14, 0.32),
-      new THREE.MeshStandardMaterial({
-        color: '#facc15',
-        emissive: '#eab308',
-        emissiveIntensity: 0.75,
-      }),
-    );
-    hiVis.position.y = 1.12;
-    root.add(hiVis);
-  }
-
-  // Head / Astronaut Helmet
-  const head = new THREE.Mesh(
-    new THREE.BoxGeometry(isAstronaut ? 0.44 : 0.35, isAstronaut ? 0.44 : 0.35, isAstronaut ? 0.44 : 0.35),
-    isAstronaut ? new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.2 }) : skinMat,
-  );
-  head.position.y = 1.66;
-  root.add(head);
-
-  if (isAstronaut) {
-    const visor = new THREE.Mesh(
-      new THREE.BoxGeometry(0.36, 0.22, 0.06),
-      new THREE.MeshStandardMaterial({
-        color: '#facc15',
-        metalness: 0.9,
-        roughness: 0.1,
-        emissive: '#a16207',
-        emissiveIntensity: 0.4,
-      }),
-    );
-    visor.position.set(0, 1.67, 0.22);
-    root.add(visor);
-  } else if (hatColor) {
-    const hat = new THREE.Mesh(
-      new THREE.BoxGeometry(0.4, 0.14, 0.44),
-      new THREE.MeshStandardMaterial({ color: hatColor, roughness: 0.45 }),
-    );
-    hat.position.set(0, 1.86, 0.03);
-    root.add(hat);
-  }
-
-  // Legs
-  const legGeo = new THREE.BoxGeometry(0.19, 0.68, 0.21);
-  const leftLeg = new THREE.Mesh(legGeo, pantsMat);
-  leftLeg.position.set(-0.14, 0.36, 0);
-  const rightLeg = new THREE.Mesh(legGeo, pantsMat);
-  rightLeg.position.set(0.14, 0.36, 0);
-  root.add(leftLeg, rightLeg);
-
-  // Arms (pivoted near shoulder)
-  const armGeo = new THREE.BoxGeometry(0.14, 0.56, 0.15);
-  const leftArmPivot = new THREE.Group();
-  leftArmPivot.position.set(-0.35, 1.36, 0);
-  const leftArm = new THREE.Mesh(armGeo, shirtMat);
-  leftArm.position.y = -0.24;
-  leftArmPivot.add(leftArm);
-
-  const rightArmPivot = new THREE.Group();
-  rightArmPivot.position.set(0.35, 1.36, 0);
-  const rightArm = new THREE.Mesh(armGeo, shirtMat);
-  rightArm.position.y = -0.24;
-  rightArmPivot.add(rightArm);
-
-  if (hasBag) {
-    const bag = new THREE.Mesh(
-      new THREE.BoxGeometry(0.28, 0.34, 0.16),
-      new THREE.MeshStandardMaterial({ color: bagColor, roughness: 0.45 }),
-    );
-    bag.position.set(0.04, -0.58, 0.04);
-    rightArmPivot.add(bag);
-  }
-
-  root.add(leftArmPivot, rightArmPivot);
-
-  root.traverse((child) => {
-    if (child.isMesh) {
-      child.castShadow = true;
-      child.receiveShadow = true;
-    }
-  });
-
-  root.userData = { leftLeg, rightLeg, leftArmPivot, rightArmPivot, head };
-  return root;
-}
 
 const SHOPKEEPER_SPECS = [
   {
@@ -190,6 +74,7 @@ const SHOPKEEPER_SPECS = [
     rotY: Math.PI / 2,
     shirtColor: '#09090b',
     pantsColor: '#09090b',
+    shoeColor: '#111827',
     tieColor: '#facc15',
     skinColor: SKIN_TONES[1],
   },
@@ -201,6 +86,7 @@ const SHOPKEEPER_SPECS = [
     rotY: -Math.PI / 2 - 0.25,
     shirtColor: '#dc2626',
     pantsColor: '#111827',
+    shoeColor: '#111827',
     tieColor: '#ffffff',
     skinColor: SKIN_TONES[0],
   },
@@ -223,23 +109,24 @@ const SHOPKEEPER_SPECS = [
     rotY: -0.3,
     shirtColor: '#f8fafc',
     pantsColor: '#e2e8f0',
+    shoeColor: '#94a3b8',
     isAstronaut: true,
   },
 ];
 
-// Safe scenic patrol loops for ambient mall visitors (EG & OG) avoiding obstacles
+// Safe scenic patrol loops for ambient mall visitors (EG & OG), routed cleanly around the Cash Elevator!
 const VISITOR_PATHS = [
   // EG Right Promenade
   {
     y: 0,
     speed: 1.85,
     points: [
-      [6.4, 2.5],
-      [6.4, -22.0],
-      [6.4, -46.5],
+      [6.6, 2.5],
+      [6.6, -22.0],
+      [6.6, -46.5],
       [4.2, -46.5],
       [4.2, -26.0],
-      [6.4, -12.0],
+      [6.6, -12.0],
     ],
   },
   // EG Left Promenade
@@ -247,26 +134,27 @@ const VISITOR_PATHS = [
     y: 0,
     speed: 1.75,
     points: [
-      [-6.4, -4.5],
-      [-6.4, -25.0],
-      [-6.4, -47.0],
+      [-6.6, -4.5],
+      [-6.6, -25.0],
+      [-6.6, -47.0],
       [-4.2, -47.0],
       [-4.2, -26.0],
-      [-6.4, -10.0],
+      [-6.6, -10.0],
     ],
   },
-  // EG Central Avenue & Fountain Loop
+  // EG Fountain & Side-Pass Loop (passes cleanly beside the Cash Elevator at X = ±1.85!)
   {
     y: 0,
     speed: 1.65,
     points: [
-      [0.0, -4.0],
-      [0.0, -25.0],
+      [1.85, -4.0],
+      [1.85, -24.0],
       [3.6, -29.5],
       [3.6, -39.5],
       [-3.6, -39.5],
       [-3.6, -29.5],
-      [0.0, -25.0],
+      [-1.85, -24.0],
+      [-1.85, -4.0],
     ],
   },
   // EG South Concourse Stroll
@@ -275,20 +163,20 @@ const VISITOR_PATHS = [
     speed: 1.55,
     points: [
       [6.8, 5.5],
-      [1.2, 5.5],
-      [0.8, -1.0],
+      [1.4, 5.5],
+      [1.2, -1.0],
       [6.8, -1.5],
     ],
   },
-  // OG Perimeter Gallery Loop (clockwise around the open atrium!)
+  // OG Perimeter Gallery Loop
   {
     y: WORLD_CONFIG.floor2Y,
     speed: 1.75,
     points: [
-      [7.2, -23.0],
+      [7.2, -23.4],
       [7.2, -46.5],
       [-7.2, -46.5],
-      [-7.2, -23.0],
+      [-7.2, -23.4],
     ],
   },
   // OG VIP Deck & Counter-Clockwise Loop
@@ -296,10 +184,10 @@ const VISITOR_PATHS = [
     y: WORLD_CONFIG.floor2Y,
     speed: 1.65,
     points: [
-      [-6.8, -23.2],
+      [-6.8, -23.4],
       [-6.8, -48.0],
       [6.8, -48.0],
-      [6.8, -23.2],
+      [6.8, -23.4],
     ],
   },
 ];
@@ -311,31 +199,31 @@ export function createNPCManager(scene) {
   // 1. Shopkeepers (7)
   const shopkeepers = new Map();
   for (const spec of SHOPKEEPER_SPECS) {
-    const mesh = buildCharacterMesh(spec);
+    const mesh = buildStylizedCharacter(spec);
     mesh.position.set(spec.x, spec.y, spec.z);
     mesh.rotation.y = spec.rotY;
     npcGroup.add(mesh);
     shopkeepers.set(spec.shopId, {
       mesh,
       baseY: spec.y,
-      baseRotY: spec.rotY,
       cheerTimer: 0,
       phase: Math.random() * Math.PI * 2,
     });
   }
 
-  // 2. Ambient Mall Visitors (14 total across EG & OG)
+  // 2. Ambient Mall Visitors (14 across EG & OG)
   const visitors = [];
   for (let i = 0; i < 14; i++) {
     const route = VISITOR_PATHS[i % VISITOR_PATHS.length];
     const startIdx = (i * 2) % route.points.length;
     const [sx, sz] = route.points[startIdx];
-    const jitter = ((i % 3) - 1) * 0.55;
+    const jitter = ((i % 3) - 1) * 0.38;
 
-    const mesh = buildCharacterMesh({
+    const mesh = buildStylizedCharacter({
       shirtColor: OUTFIT_COLORS[i % OUTFIT_COLORS.length],
       pantsColor: i % 2 === 0 ? '#1e293b' : '#334155',
       skinColor: SKIN_TONES[i % SKIN_TONES.length],
+      hairColor: HAIR_COLORS[i % HAIR_COLORS.length],
       hatColor: i % 3 === 0 ? OUTFIT_COLORS[(i + 3) % OUTFIT_COLORS.length] : null,
       hasBag: i % 2 === 0,
       bagColor: BAG_COLORS[i % BAG_COLORS.length],
@@ -363,9 +251,10 @@ export function createNPCManager(scene) {
   ];
   for (let i = 0; i < officerSpecs.length; i++) {
     const sp = officerSpecs[i];
-    const mesh = buildCharacterMesh({
+    const mesh = buildStylizedCharacter({
       shirtColor: '#1e3a8a',
       pantsColor: '#0f172a',
+      shoeColor: '#09090b',
       skinColor: SKIN_TONES[(i + 1) % SKIN_TONES.length],
       hatColor: '#172554',
       isPolice: true,
@@ -390,35 +279,35 @@ export function createNPCManager(scene) {
     time += dt;
     globalBubbleCooldown = Math.max(0, globalBubbleCooldown - dt);
 
-    // Animate Shopkeepers
+    // Animate Shopkeepers (happy wave & elbow bend when cheering!)
     for (const keeper of shopkeepers.values()) {
       keeper.phase += dt * 2.6;
-      const { leftArmPivot, rightArmPivot } = keeper.mesh.userData;
+      const { leftArm, rightArm } = keeper.mesh.userData;
       if (keeper.cheerTimer > 0) {
         keeper.cheerTimer = Math.max(0, keeper.cheerTimer - dt);
-        const wave = Math.sin(time * 18) * 0.55;
-        leftArmPivot.rotation.x = -2.4 + wave;
-        rightArmPivot.rotation.x = -2.4 - wave;
-        keeper.mesh.position.y = keeper.baseY + Math.abs(Math.sin(time * 12)) * 0.14;
+        const wave = Math.sin(time * 18) * 0.45;
+        leftArm.shoulderPivot.rotation.x = -2.4 + wave;
+        rightArm.shoulderPivot.rotation.x = -2.4 - wave;
+        leftArm.elbowPivot.rotation.x = -0.45;
+        rightArm.elbowPivot.rotation.x = -0.45;
+        keeper.mesh.position.y = keeper.baseY + Math.abs(Math.sin(time * 12)) * 0.12;
       } else {
-        leftArmPivot.rotation.x = Math.sin(keeper.phase) * 0.12;
-        rightArmPivot.rotation.x = -0.35 + Math.sin(keeper.phase * 1.4) * 0.22;
+        leftArm.shoulderPivot.rotation.x = Math.sin(keeper.phase) * 0.1;
+        rightArm.shoulderPivot.rotation.x = -0.35 + Math.sin(keeper.phase * 1.4) * 0.18;
+        leftArm.elbowPivot.rotation.x = -0.2;
+        rightArm.elbowPivot.rotation.x = -0.35;
         keeper.mesh.position.y = keeper.baseY;
       }
     }
 
-    // Animate Browsing Visitors
+    // Animate Browsing Visitors with proper Hip + Knee walk cycle!
     for (const v of visitors) {
       const pos = v.mesh.position;
-      const { leftLeg, rightLeg, leftArmPivot, rightArmPivot } = v.mesh.userData;
       v.reactionCooldown = Math.max(0, v.reactionCooldown - dt);
 
       if (v.pauseTimer > 0) {
         v.pauseTimer -= dt;
-        leftLeg.rotation.x *= 0.85;
-        rightLeg.rotation.x *= 0.85;
-        leftArmPivot.rotation.x *= 0.85;
-        rightArmPivot.rotation.x *= 0.85;
+        relaxCharacterLimbs(v.mesh, { holdingCash: false });
         continue;
       }
 
@@ -431,8 +320,8 @@ export function createNPCManager(scene) {
 
       if (dist < 0.35) {
         v.wpIndex = (v.wpIndex + 1) % v.route.points.length;
-        if (Math.random() < 0.32) {
-          v.pauseTimer = 1.0 + Math.random() * 1.5;
+        if (Math.random() < 0.3) {
+          v.pauseTimer = 1.0 + Math.random() * 1.4;
         }
       } else {
         const step = Math.min(dist, v.speed * dt);
@@ -440,15 +329,10 @@ export function createNPCManager(scene) {
         pos.z += (dz / dist) * step;
         v.mesh.rotation.y = Math.atan2(dx, dz);
 
-        v.walkPhase += dt * v.speed * 2.5;
-        const swing = Math.sin(v.walkPhase) * 0.55;
-        leftLeg.rotation.x = swing;
-        rightLeg.rotation.x = -swing;
-        leftArmPivot.rotation.x = -swing * 0.6;
-        rightArmPivot.rotation.x = swing * 0.45;
+        v.walkPhase += dt * v.speed * 3.1;
+        animateCharacterWalk(v.mesh, v.walkPhase, { holdingCash: false, intensity: 0.92 });
       }
 
-      // Occasional playful reaction bubble when player sprints close by
       if (
         onBubble &&
         playerPos &&
@@ -472,9 +356,11 @@ export function createNPCManager(scene) {
       const off = officers[i];
       off.phase += dt * (urgent ? 12 : 4.2);
       off.shoutCooldown = Math.max(0, off.shoutCooldown - dt);
-      const { leftArmPivot, rightArmPivot } = off.mesh.userData;
-      rightArmPivot.rotation.x = -1.6 + Math.sin(off.phase) * (urgent ? 0.8 : 0.35);
-      leftArmPivot.rotation.x = urgent ? -1.4 - Math.sin(off.phase) * 0.6 : -0.35;
+      const { leftArm, rightArm } = off.mesh.userData;
+      rightArm.shoulderPivot.rotation.x = -1.6 + Math.sin(off.phase) * (urgent ? 0.75 : 0.32);
+      rightArm.elbowPivot.rotation.x = -0.35;
+      leftArm.shoulderPivot.rotation.x = urgent ? -1.4 - Math.sin(off.phase) * 0.55 : -0.35;
+      leftArm.elbowPivot.rotation.x = -0.25;
 
       if (urgent && onBubble && globalBubbleCooldown <= 0 && off.shoutCooldown <= 0) {
         off.shoutCooldown = 7;

@@ -130,6 +130,15 @@ export const RUN_UPGRADES = {
     factor: 1.7,
     maxLevel: Infinity,
   },
+  automation: {
+    id: 'automation',
+    name: 'Fließbänder & Aufzug',
+    hotkey: '4',
+    effectLabel: 'Lv.1: EG-Fließbänder • Lv.2: 1.-Stock-Aufzug + Auto-Abladen • Lv.3+: +60 % Durchsatz',
+    baseCost: 600,
+    factor: 2.4,
+    maxLevel: Infinity,
+  },
 };
 
 export const PERM_UPGRADES = {
@@ -164,6 +173,22 @@ export const PERM_UPGRADES = {
     baseCost: 10,
     factor: 2.2,
     maxLevel: 12,
+  },
+  logisticsSpeed: {
+    id: 'logisticsSpeed',
+    name: 'Aufzug- & Band-Tempo',
+    effectLabel: '+35 % Tempo für Fließbänder & Aufzug pro Level',
+    baseCost: 6,
+    factor: 2.0,
+    maxLevel: Infinity,
+  },
+  logisticsCapacity: {
+    id: 'logisticsCapacity',
+    name: 'Aufzug- & Band-Kapa',
+    effectLabel: 'Geld-Kapazität pro Ladung ×2',
+    baseCost: 8,
+    factor: 2.2,
+    maxLevel: Infinity,
   },
 };
 
@@ -279,6 +304,66 @@ export function getBotStats(permUpgrades, runUpgrades, targetShop) {
   const spendRate = targetShop ? getShopSpendRate(targetShop, runUpgrades) * 0.65 : 50;
   const pickupRate = maxCapacity / 1.0;
   return { maxCapacity, moveSpeed, spendRate, pickupRate };
+}
+
+export function getLogisticsSpeedMultiplier(permUpgrades) {
+  return 1 + 0.35 * (permUpgrades?.logisticsSpeed ?? 0);
+}
+
+export function getLogisticsCapacityMultiplier(permUpgrades) {
+  return Math.pow(2, permUpgrades?.logisticsCapacity ?? 0);
+}
+
+export function getHighestUnlockedShopForFloor(runSpent, maxFloor = 2) {
+  let highest = SHOPS[0];
+  for (const shop of SHOPS) {
+    if (shop.floor <= maxFloor && runSpent >= shop.unlockThreshold) {
+      highest = shop;
+    }
+  }
+  return highest;
+}
+
+/**
+ * Berechnet den Status & Durchsatz des temporären Fließband-/Aufzug-Systems
+ * kombiniert mit den permanenten Tempo- und Kapazitäts-Upgrades.
+ */
+export function getAutomationStats(permUpgrades, runUpgrades, runSpent) {
+  const level = runUpgrades?.automation ?? 0;
+  const beltsActive = level >= 1;
+  const elevatorActive = level >= 2;
+  const speedMult = getLogisticsSpeedMultiplier(permUpgrades);
+  const capacityMult = getLogisticsCapacityMultiplier(permUpgrades);
+  const targetShop = getHighestUnlockedShopForFloor(runSpent, elevatorActive ? 2 : 1);
+
+  if (!beltsActive) {
+    return {
+      level: 0,
+      beltsActive: false,
+      elevatorActive: false,
+      targetShop,
+      speedMult,
+      capacityMult,
+      throughputPerSec: 0,
+      autoUnloadRate: 0,
+    };
+  }
+
+  const runMult = Math.pow(1.6, Math.max(0, level - 1));
+  const shopRate = getShopSpendRate(targetShop, runUpgrades);
+  const throughputPerSec = shopRate * 0.45 * runMult * speedMult * capacityMult;
+  const autoUnloadRate = elevatorActive ? shopRate * 2.2 * speedMult : 0;
+
+  return {
+    level,
+    beltsActive,
+    elevatorActive,
+    targetShop,
+    speedMult,
+    capacityMult,
+    throughputPerSec,
+    autoUnloadRate,
+  };
 }
 
 /**

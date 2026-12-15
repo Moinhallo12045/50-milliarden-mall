@@ -7,12 +7,14 @@ export const WORLD_CONFIG = {
   ceilingY: 13.8,
   rampStartZ: -3.0,
   rampEndZ: -21.0,
-  leftRampX: { min: -5.2, max: -2.2 },
-  rightRampX: { min: 2.2, max: 5.2 },
+  leftRampX: { min: -5.5, max: -2.7 },
+  rightRampX: { min: 2.7, max: 5.5 },
   bounds: { minX: -10.0, maxX: 10.0, minZ: -52.8, maxZ: 10.2 },
   atriumVoid: { minX: -5.2, maxX: 5.2, minZ: -44.0, maxZ: -25.0 },
   truckObstacle: { minX: -8.6, maxX: -2.6, minZ: 2.8, maxZ: 9.8 },
   fountainObstacle: { minX: -2.3, maxX: 2.3, minZ: -36.8, maxZ: -32.2 },
+  elevatorObstacle: { minX: -1.08, maxX: 1.08, minZ: -20.85, maxZ: -18.45 },
+  elevatorUnloadZone: { x: 0, y: 0, z: -16.6, radius: 2.35 },
   spawn: { x: 1.8, y: 0, z: 7.4, yaw: 0.16, pitch: -0.04 },
   pickupZone: {
     x: -1.2,
@@ -725,6 +727,51 @@ function makeZoneRing(colorHex, radius) {
   return group;
 }
 
+function buildCurvedPalmTree(scale = 1, leanX = 0.22) {
+  const palm = new THREE.Group();
+  const trunkMat = new THREE.MeshStandardMaterial({ color: '#92400e', roughness: 0.8 });
+  const leafMat = new THREE.MeshStandardMaterial({
+    color: '#16a34a',
+    roughness: 0.5,
+    side: THREE.DoubleSide,
+  });
+
+  // Curved segmented trunk using CatmullRomCurve3 + TubeGeometry
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(leanX * 0.45 * scale, 0.55 * scale, 0.06 * scale),
+    new THREE.Vector3(leanX * scale, 1.25 * scale, 0),
+  ]);
+  const trunk = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.095 * scale, 10, false), trunkMat);
+  palm.add(trunk);
+
+  // 7 arching curved palm fronds around the crown!
+  const topPos = curve.getPoint(1);
+  const crown = new THREE.Group();
+  crown.position.copy(topPos);
+  palm.add(crown);
+
+  const frondShape = new THREE.Shape();
+  frondShape.moveTo(0, 0);
+  frondShape.quadraticCurveTo(0.22 * scale, 0.14 * scale, 0.85 * scale, -0.04 * scale);
+  frondShape.quadraticCurveTo(0.32 * scale, -0.06 * scale, 0, 0);
+  const frondGeo = new THREE.ExtrudeGeometry(frondShape, {
+    depth: 0.03 * scale,
+    bevelEnabled: false,
+    curveSegments: 10,
+  });
+
+  for (let i = 0; i < 7; i++) {
+    const angle = (i / 7) * Math.PI * 2;
+    const frond = new THREE.Mesh(frondGeo, leafMat);
+    frond.rotation.y = angle;
+    frond.rotation.z = -0.32 - (i % 2) * 0.14;
+    crown.add(frond);
+  }
+
+  return palm;
+}
+
 function buildShopProps(shopId, accentColor) {
   const group = new THREE.Group();
   const metalMat = new THREE.MeshStandardMaterial({
@@ -953,18 +1000,18 @@ function buildShopProps(shopId, accentColor) {
     arch.position.set(4.7, 1.35, 0);
     group.add(arch);
   } else if (shopId === 'supercar') {
-    // Rotating red hypercar on glowing showroom turntable
+    // Higher-Poly sculpted aerodynamic red hypercar on glowing showroom turntable
     const spinner = new THREE.Group();
     spinner.position.set(2.45, 0.2, 0);
 
     const disc = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.65, 2.8, 0.24, 32),
-      new THREE.MeshStandardMaterial({ color: '#0f172a', metalness: 0.7, roughness: 0.2 }),
+      new THREE.CylinderGeometry(2.65, 2.85, 0.24, 48),
+      new THREE.MeshStandardMaterial({ color: '#0f172a', metalness: 0.72, roughness: 0.18 }),
     );
     spinner.add(disc);
 
     const neonRim = new THREE.Mesh(
-      new THREE.TorusGeometry(2.7, 0.06, 10, 48),
+      new THREE.TorusGeometry(2.72, 0.06, 14, 64),
       new THREE.MeshStandardMaterial({
         color: '#ef4444',
         emissive: '#ef4444',
@@ -977,103 +1024,147 @@ function buildShopProps(shopId, accentColor) {
 
     const carPaint = new THREE.MeshPhysicalMaterial({
       color: '#ef4444',
-      metalness: 0.72,
-      roughness: 0.14,
+      metalness: 0.75,
+      roughness: 0.12,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
+      clearcoatRoughness: 0.06,
       emissive: '#7f1d1d',
-      emissiveIntensity: 0.22,
+      emissiveIntensity: 0.2,
     });
+    const carbonMat = new THREE.MeshStandardMaterial({ color: '#111827', metalness: 0.65, roughness: 0.25 });
 
-    const carBody = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.58, 4.2), carPaint);
-    carBody.position.y = 0.56;
-    spinner.add(carBody);
+    // Aerodynamic beveled side-profile extruded chassis!
+    const profile = new THREE.Shape();
+    profile.moveTo(-2.15, 0.26);
+    profile.lineTo(2.2, 0.26);
+    profile.quadraticCurveTo(2.38, 0.36, 2.15, 0.56);
+    profile.quadraticCurveTo(1.45, 0.74, 0.85, 0.82);
+    profile.quadraticCurveTo(0.25, 1.24, -0.45, 1.22);
+    profile.quadraticCurveTo(-1.35, 1.12, -2.05, 0.86);
+    profile.lineTo(-2.18, 0.52);
+    profile.closePath();
 
-    const noseSlope = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.32, 1.2), carPaint);
-    noseSlope.position.set(0, 0.44, 1.9);
-    noseSlope.rotation.x = 0.18;
-    spinner.add(noseSlope);
+    const chassisGeo = new THREE.ExtrudeGeometry(profile, {
+      depth: 1.84,
+      bevelEnabled: true,
+      bevelThickness: 0.12,
+      bevelSize: 0.09,
+      bevelSegments: 5,
+      curveSegments: 16,
+    });
+    chassisGeo.center();
+    const chassis = new THREE.Mesh(chassisGeo, carPaint);
+    chassis.rotation.y = -Math.PI / 2;
+    chassis.position.set(0, 0.74, 0.05);
+    spinner.add(chassis);
 
-    const cabin = new THREE.Mesh(
-      new THREE.BoxGeometry(1.52, 0.48, 1.95),
+    // Curved tinted cockpit glass canopy
+    const canopy = new THREE.Mesh(
+      new THREE.SphereGeometry(0.95, 24, 16),
       new THREE.MeshPhysicalMaterial({
         color: '#090d16',
-        metalness: 0.9,
-        roughness: 0.08,
+        metalness: 0.92,
+        roughness: 0.06,
         clearcoat: 1,
       }),
     );
-    cabin.position.set(0, 1.02, -0.15);
-    spinner.add(cabin);
+    canopy.scale.set(0.84, 0.44, 1.28);
+    canopy.position.set(0, 1.02, -0.1);
+    spinner.add(canopy);
 
-    // Glowing LED headlights & red rear light bar
+    // Side mirrors
+    for (const mx of [-1.05, 1.05]) {
+      const mirror = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.14, 6, 10), carPaint);
+      mirror.rotation.z = Math.PI / 2;
+      mirror.position.set(mx, 0.88, 0.45);
+      spinner.add(mirror);
+    }
+
+    // Glowing LED headlights, neon rear light bar & twin chrome exhausts
     const headlightMat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
       emissive: '#e0f2fe',
       emissiveIntensity: 2.2,
     });
     for (const hx of [-0.66, 0.66]) {
-      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.1, 0.08), headlightMat);
-      hl.position.set(hx, 0.56, 2.48);
+      const hl = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.28, 6, 10), headlightMat);
+      hl.rotation.z = Math.PI / 2;
+      hl.position.set(hx, 0.6, 2.22);
       spinner.add(hl);
     }
     const tailBar = new THREE.Mesh(
-      new THREE.BoxGeometry(1.78, 0.1, 0.08),
+      new THREE.CapsuleGeometry(0.05, 1.65, 6, 12),
       new THREE.MeshStandardMaterial({
         color: '#ff1e42',
         emissive: '#ff1e42',
         emissiveIntensity: 2.2,
       }),
     );
-    tailBar.position.set(0, 0.68, -2.11);
+    tailBar.rotation.z = Math.PI / 2;
+    tailBar.position.set(0, 0.74, -2.14);
     spinner.add(tailBar);
 
-    const spoiler = new THREE.Mesh(
-      new THREE.BoxGeometry(1.98, 0.08, 0.38),
-      new THREE.MeshStandardMaterial({ color: '#111827', metalness: 0.7 }),
-    );
-    spoiler.position.set(0, 1.15, -1.9);
-    spinner.add(spoiler);
+    for (const ex of [-0.32, 0.32]) {
+      const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.22, 14), metalMat);
+      exhaust.rotation.x = Math.PI / 2;
+      exhaust.position.set(ex, 0.42, -2.15);
+      spinner.add(exhaust);
+    }
 
-    const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.26, 16);
+    // Carbon rear wing on sculpted twin pylons
+    const spoiler = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.07, 0.4), carbonMat);
+    spoiler.position.set(0, 1.24, -1.92);
+    spoiler.rotation.x = 0.08;
+    spinner.add(spoiler);
+    for (const px of [-0.62, 0.62]) {
+      const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 0.26), carbonMat);
+      pylon.position.set(px, 1.06, -1.9);
+      spinner.add(pylon);
+    }
+
+    // High-segment alloy wheels + red brake calipers
+    const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 24);
     const wheelMat = new THREE.MeshStandardMaterial({ color: '#09090b', roughness: 0.7 });
-    const rimGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.28, 12);
+    const rimGeo = new THREE.CylinderGeometry(0.23, 0.23, 0.3, 18);
+    const caliperMat = new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.3 });
     for (const [wx, wz] of [
-      [-0.98, 1.3],
-      [0.98, 1.3],
-      [-0.98, -1.3],
-      [0.98, -1.3],
+      [-0.98, 1.32],
+      [0.98, 1.32],
+      [-0.98, -1.28],
+      [0.98, -1.28],
     ]) {
       const wheel = new THREE.Mesh(wheelGeo, wheelMat);
       wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(wx, 0.38, wz);
+      wheel.position.set(wx, 0.4, wz);
       const rim = new THREE.Mesh(rimGeo, metalMat);
       rim.rotation.z = Math.PI / 2;
-      rim.position.set(wx, 0.38, wz);
-      spinner.add(wheel, rim);
+      rim.position.set(wx, 0.4, wz);
+      const cal = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.12), caliperMat);
+      cal.position.set(wx * 0.96, 0.44, wz - 0.1);
+      spinner.add(wheel, rim, cal);
     }
 
     spinner.userData.spinSpeed = 0.55;
     group.add(spinner);
     group.userData.spinners = [spinner];
   } else if (shopId === 'island') {
-    // Rotating holographic turquoise island with villa, 2 palms & yacht
+    // Higher-Poly holographic turquoise island with curved palms, villa & pointed megayacht
     const spinner = new THREE.Group();
     spinner.position.set(2.4, 1.05, 0);
 
     const ocean = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.4, 2.4, 0.22, 32),
+      new THREE.CylinderGeometry(2.45, 2.45, 0.22, 48),
       new THREE.MeshStandardMaterial({
         color: '#14b8a6',
         emissive: '#0d9488',
         emissiveIntensity: 0.65,
-        roughness: 0.15,
+        roughness: 0.12,
       }),
     );
     spinner.add(ocean);
 
     const holoRing = new THREE.Mesh(
-      new THREE.TorusGeometry(2.5, 0.05, 10, 48),
+      new THREE.TorusGeometry(2.54, 0.055, 12, 64),
       new THREE.MeshStandardMaterial({
         color: '#5eead4',
         emissive: '#2dd4bf',
@@ -1084,144 +1175,185 @@ function buildShopProps(shopId, accentColor) {
     holoRing.position.y = 0.12;
     spinner.add(holoRing);
 
+    // Smooth dome-like tropical sand island + green hillside
     const sand = new THREE.Mesh(
-      new THREE.ConeGeometry(1.55, 0.74, 20),
+      new THREE.SphereGeometry(1.65, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.48),
       new THREE.MeshStandardMaterial({ color: '#fde68a', roughness: 0.85 }),
     );
-    sand.position.y = 0.42;
+    sand.scale.set(1, 0.45, 0.92);
+    sand.position.y = 0.08;
     spinner.add(sand);
 
-    // Beach villa with warm glowing windows
-    const villa = new THREE.Mesh(
-      new THREE.BoxGeometry(0.8, 0.48, 0.7),
-      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3 }),
+    const grassCap = new THREE.Mesh(
+      new THREE.SphereGeometry(1.15, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.45),
+      new THREE.MeshStandardMaterial({ color: '#22c55e', roughness: 0.7 }),
     );
-    villa.position.set(-0.35, 0.82, -0.15);
+    grassCap.scale.set(1, 0.42, 0.92);
+    grassCap.position.y = 0.34;
+    spinner.add(grassCap);
+
+    // Modern luxury villa with infinity pool
+    const villa = new THREE.Mesh(
+      new THREE.BoxGeometry(0.84, 0.46, 0.7),
+      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.25 }),
+    );
+    villa.position.set(-0.32, 0.84, -0.1);
+    const roof = new THREE.Mesh(
+      new THREE.BoxGeometry(0.96, 0.08, 0.82),
+      new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.35 }),
+    );
+    roof.position.set(-0.32, 1.1, -0.1);
     const villaGlow = new THREE.Mesh(
-      new THREE.BoxGeometry(0.84, 0.18, 0.42),
+      new THREE.BoxGeometry(0.88, 0.18, 0.42),
       new THREE.MeshStandardMaterial({
         color: '#fef08a',
         emissive: '#facc15',
-        emissiveIntensity: 1.2,
+        emissiveIntensity: 1.25,
       }),
     );
-    villaGlow.position.set(-0.35, 0.82, -0.15);
-    spinner.add(villa, villaGlow);
+    villaGlow.position.set(-0.32, 0.82, -0.1);
+    spinner.add(villa, roof, villaGlow);
 
-    // Palm trees
-    for (const [tx, tz, tilt] of [
-      [0.35, 0.15, -0.2],
-      [0.12, -0.55, 0.15],
-    ]) {
-      const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.08, 0.14, 1.35, 8),
-        new THREE.MeshStandardMaterial({ color: '#92400e' }),
-      );
-      trunk.position.set(tx, 1.2, tz);
-      trunk.rotation.z = tilt;
-      const leaves = new THREE.Mesh(
-        new THREE.ConeGeometry(0.88, 0.56, 7),
-        new THREE.MeshStandardMaterial({ color: '#22c55e', roughness: 0.55 }),
-      );
-      leaves.position.set(tx - tilt * 0.7, 1.9, tz);
-      spinner.add(trunk, leaves);
-    }
+    // Two detailed curved palm trees with 7 arching fronds each!
+    const palm1 = buildCurvedPalmTree(1.05, 0.28);
+    palm1.position.set(0.42, 0.65, 0.22);
+    const palm2 = buildCurvedPalmTree(0.88, -0.24);
+    palm2.position.set(0.18, 0.68, -0.52);
+    spinner.add(palm1, palm2);
 
-    // White megayacht
-    const yacht = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.24, 1.08),
-      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.2 }),
+    // Sleek sculpted megayacht with pointed bow & upper bridge deck
+    const hullShape = new THREE.Shape();
+    hullShape.moveTo(-0.24, -0.58);
+    hullShape.lineTo(0.24, -0.58);
+    hullShape.quadraticCurveTo(0.26, 0.25, 0, 0.68);
+    hullShape.quadraticCurveTo(-0.26, 0.25, -0.24, -0.58);
+    const yachtHull = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(hullShape, { depth: 0.2, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03 }),
+      new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.15, clearcoat: 0.9 }),
     );
-    yacht.position.set(-1.42, 0.22, 0.62);
-    spinner.add(yacht);
+    yachtHull.rotation.x = Math.PI / 2;
+    yachtHull.position.set(-1.42, 0.34, 0.62);
+    const yachtCabin = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.14, 0.42, 6, 12),
+      new THREE.MeshStandardMaterial({ color: '#0ea5e9', metalness: 0.7, roughness: 0.15 }),
+    );
+    yachtCabin.rotation.x = Math.PI / 2;
+    yachtCabin.position.set(-1.42, 0.44, 0.56);
+    spinner.add(yachtHull, yachtCabin);
 
     spinner.userData.spinSpeed = 0.45;
     group.add(spinner);
     group.userData.spinners = [spinner];
   } else if (shopId === 'space') {
-    // Centerpiece neon purple rocket, glowing plasma thruster & dual orbital rings
+    // Higher-Poly Lathe aerospace rocket with engine bells, curved ogive nose & launch gantry!
     const spinner = new THREE.Group();
     spinner.position.set(0, 0.3, -2.5);
 
     const pad = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.3, 3.6, 0.4, 32),
-      new THREE.MeshStandardMaterial({ color: '#1e1b4b', metalness: 0.75, roughness: 0.2 }),
+      new THREE.CylinderGeometry(3.3, 3.65, 0.4, 48),
+      new THREE.MeshStandardMaterial({ color: '#1e1b4b', metalness: 0.78, roughness: 0.18 }),
     );
     spinner.add(pad);
 
-    const thrusterGlow = new THREE.Mesh(
-      new THREE.ConeGeometry(0.75, 1.35, 16),
-      new THREE.MeshStandardMaterial({
-        color: '#f0abfc',
-        emissive: '#d946ef',
-        emissiveIntensity: 2.0,
-      }),
-    );
-    thrusterGlow.rotation.x = Math.PI;
-    thrusterGlow.position.y = 0.7;
-    spinner.add(thrusterGlow);
-
-    const body = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.85, 1.0, 4.0, 20),
+    // Smooth LatheGeometry multi-stage rocket hull & curved ogive nose fairing
+    const rocketPts = [
+      new THREE.Vector2(0.0, 1.05),
+      new THREE.Vector2(1.02, 1.15),
+      new THREE.Vector2(1.0, 2.9),
+      new THREE.Vector2(0.86, 3.3),
+      new THREE.Vector2(0.84, 4.75),
+      new THREE.Vector2(0.76, 5.35),
+      new THREE.Vector2(0.48, 6.0),
+      new THREE.Vector2(0.16, 6.45),
+      new THREE.Vector2(0.0, 6.65),
+    ];
+    const rocketHull = new THREE.Mesh(
+      new THREE.LatheGeometry(rocketPts, 32),
       new THREE.MeshPhysicalMaterial({
         color: '#f8fafc',
         metalness: 0.65,
-        roughness: 0.16,
-        clearcoat: 0.9,
+        roughness: 0.14,
+        clearcoat: 0.95,
       }),
     );
-    body.position.y = 2.85;
-    spinner.add(body);
+    spinner.add(rocketHull);
 
-    const windowRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.88, 0.08, 10, 24),
-      new THREE.MeshStandardMaterial({
-        color: '#38bdf8',
-        emissive: '#38bdf8',
-        emissiveIntensity: 1.6,
-      }),
-    );
-    windowRing.rotation.x = Math.PI / 2;
-    windowRing.position.y = 3.75;
-    spinner.add(windowRing);
-
-    const nose = new THREE.Mesh(
-      new THREE.ConeGeometry(0.85, 1.5, 20),
+    // Purple interstage accent collar & glowing cockpit band
+    const stageBand = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.96, 1.01, 0.46, 32),
       new THREE.MeshStandardMaterial({
         color: '#a855f7',
         emissive: '#9333ea',
-        emissiveIntensity: 0.85,
+        emissiveIntensity: 0.75,
+        metalness: 0.5,
       }),
     );
-    nose.position.y = 5.6;
-    spinner.add(nose);
+    stageBand.position.y = 3.05;
+    spinner.add(stageBand);
+
+    const windowRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.86, 0.075, 12, 36),
+      new THREE.MeshStandardMaterial({
+        color: '#38bdf8',
+        emissive: '#38bdf8',
+        emissiveIntensity: 1.65,
+      }),
+    );
+    windowRing.rotation.x = Math.PI / 2;
+    windowRing.position.y = 4.25;
+    spinner.add(windowRing);
+
+    // 4 sculpted rocket engine nozzle bells + glowing plasma plumes!
+    const bellMat = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.85, roughness: 0.25 });
+    const flameMat = new THREE.MeshStandardMaterial({
+      color: '#f0abfc',
+      emissive: '#d946ef',
+      emissiveIntensity: 2.2,
+    });
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 + Math.PI / 4;
+      const nx = Math.cos(a) * 0.45;
+      const nz = Math.sin(a) * 0.45;
+      const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.28, 0.42, 16), bellMat);
+      bell.position.set(nx, 0.95, nz);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.78, 14), flameMat);
+      flame.rotation.x = Math.PI;
+      flame.position.set(nx, 0.42, nz);
+      spinner.add(bell, flame);
+    }
 
     const ringA = new THREE.Mesh(
-      new THREE.TorusGeometry(2.45, 0.08, 10, 48),
+      new THREE.TorusGeometry(2.45, 0.08, 14, 64),
       new THREE.MeshStandardMaterial({
         color: '#e879f9',
         emissive: '#e879f9',
         emissiveIntensity: 1.6,
       }),
     );
-    ringA.position.y = 2.9;
+    ringA.position.y = 3.1;
     ringA.rotation.x = Math.PI / 3;
     spinner.add(ringA);
 
     const ringB = new THREE.Mesh(
-      new THREE.TorusGeometry(2.9, 0.06, 10, 48),
+      new THREE.TorusGeometry(2.9, 0.06, 14, 64),
       new THREE.MeshStandardMaterial({
         color: '#38bdf8',
         emissive: '#38bdf8',
         emissiveIntensity: 1.4,
       }),
     );
-    ringB.position.y = 2.9;
+    ringB.position.y = 3.1;
     ringB.rotation.x = -Math.PI / 4;
     ringB.rotation.y = Math.PI / 4;
     spinner.add(ringB);
 
-    const finGeo = new THREE.BoxGeometry(0.16, 1.3, 1.15);
+    // Sculpted swept aerodynamic delta fins
+    const finShape = new THREE.Shape();
+    finShape.moveTo(0, 0);
+    finShape.lineTo(1.15, -0.25);
+    finShape.quadraticCurveTo(0.85, 0.85, 0, 1.55);
+    finShape.closePath();
+    const finGeo = new THREE.ExtrudeGeometry(finShape, { depth: 0.14, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03 });
     const finMat = new THREE.MeshStandardMaterial({
       color: accentColor,
       emissive: '#7e22ce',
@@ -1230,7 +1362,7 @@ function buildShopProps(shopId, accentColor) {
     for (let i = 0; i < 4; i++) {
       const fin = new THREE.Mesh(finGeo, finMat);
       const angle = (i * Math.PI) / 2;
-      fin.position.set(Math.cos(angle) * 1.1, 1.35, Math.sin(angle) * 1.1);
+      fin.position.set(Math.cos(angle) * 0.92, 1.15, Math.sin(angle) * 0.92);
       fin.rotation.y = -angle;
       spinner.add(fin);
     }
@@ -1288,7 +1420,10 @@ function buildArmoredTruck() {
   windshield.position.set(0, 1.95, 4.91);
   truck.add(windshield);
 
-  const wheelGeo = new THREE.CylinderGeometry(0.56, 0.56, 0.42, 16);
+  // Higher-Poly alloy wheels, bumpers & glowing headlights on the armored truck
+  const wheelGeo = new THREE.CylinderGeometry(0.56, 0.56, 0.44, 24);
+  const rimGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.47, 16);
+  const rimMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.85, roughness: 0.2 });
   for (const [wx, wz] of [
     [-1.45, -1.2],
     [1.45, -1.2],
@@ -1298,8 +1433,15 @@ function buildArmoredTruck() {
     const wheel = new THREE.Mesh(wheelGeo, darkMat);
     wheel.rotation.z = Math.PI / 2;
     wheel.position.set(wx, 0.56, wz);
-    truck.add(wheel);
+    const rim = new THREE.Mesh(rimGeo, rimMat);
+    rim.rotation.z = Math.PI / 2;
+    rim.position.set(wx, 0.56, wz);
+    truck.add(wheel, rim);
   }
+  const rearBumper = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 2.75, 6, 12), rimMat);
+  rearBumper.rotation.z = Math.PI / 2;
+  rearBumper.position.set(0, 0.66, -2.3);
+  truck.add(rearBumper);
 
   // Swung-wide-open rear armored doors
   const doorGeo = new THREE.BoxGeometry(1.25, 2.2, 0.16);
@@ -1499,17 +1641,21 @@ function buildAtriumFountain() {
   const group = new THREE.Group();
   group.position.set(0, 0, -34.5);
 
+  // Higher-Poly 32-segment marble fountain with 8 parabolic water spray arcs!
   const marbleMat = new THREE.MeshPhysicalMaterial({
     color: '#f1f5f9',
-    roughness: 0.18,
-    clearcoat: 0.6,
+    roughness: 0.16,
+    clearcoat: 0.65,
   });
-  const basin = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.3, 0.72, 12), marbleMat);
+  const basin = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.35, 0.72, 32), marbleMat);
   basin.position.y = 0.36;
-  group.add(basin);
+  const basinLip = new THREE.Mesh(new THREE.TorusGeometry(2.14, 0.12, 12, 40), marbleMat);
+  basinLip.rotation.x = Math.PI / 2;
+  basinLip.position.y = 0.72;
+  group.add(basin, basinLip);
 
   const water = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.88, 1.88, 0.12, 16),
+    new THREE.CylinderGeometry(1.96, 1.96, 0.12, 32),
     new THREE.MeshStandardMaterial({
       color: '#38bdf8',
       emissive: '#0284c7',
@@ -1520,9 +1666,27 @@ function buildAtriumFountain() {
   water.position.y = 0.7;
   group.add(water);
 
-  // Glowing fountain water ring
+  // 8 parabolic glowing water arcs arching into the pool!
+  const arcWaterMat = new THREE.MeshStandardMaterial({
+    color: '#e0f2fe',
+    emissive: '#38bdf8',
+    emissiveIntensity: 1.2,
+    transparent: true,
+    opacity: 0.78,
+  });
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const jetCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(Math.cos(a) * 0.48, 1.72, Math.sin(a) * 0.48),
+      new THREE.Vector3(Math.cos(a) * 1.15, 2.05, Math.sin(a) * 1.15),
+      new THREE.Vector3(Math.cos(a) * 1.65, 0.74, Math.sin(a) * 1.65),
+    ]);
+    const jet = new THREE.Mesh(new THREE.TubeGeometry(jetCurve, 12, 0.035, 8, false), arcWaterMat);
+    group.add(jet);
+  }
+
   const jetRing = new THREE.Mesh(
-    new THREE.TorusGeometry(1.2, 0.05, 8, 28),
+    new THREE.TorusGeometry(1.22, 0.05, 10, 40),
     new THREE.MeshStandardMaterial({
       color: '#bae6fd',
       emissive: '#38bdf8',
@@ -1533,8 +1697,8 @@ function buildAtriumFountain() {
   jetRing.position.y = 0.8;
   group.add(jetRing);
 
-  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.55, 1.5, 12), marbleMat);
-  pillar.position.y = 1.3;
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, 1.55, 24), marbleMat);
+  pillar.position.y = 1.32;
   group.add(pillar);
 
   const coinRimMat = new THREE.MeshStandardMaterial({
@@ -1796,8 +1960,9 @@ export function buildMallWorld(scene) {
     mallGroup.add(outerSideWall);
 
     for (const z of pillarZBySide[sideSign]) {
+      // Smooth rounded 20-segment architectural columns with molded base & capital!
       const pillar = new THREE.Mesh(
-        new THREE.BoxGeometry(0.9, WORLD_CONFIG.ceilingY, 0.9),
+        new THREE.CylinderGeometry(0.46, 0.5, WORLD_CONFIG.ceilingY, 20),
         trimMat,
       );
       pillar.position.set(sideSign * 10.6, WORLD_CONFIG.ceilingY / 2, z);
@@ -1805,8 +1970,12 @@ export function buildMallWorld(scene) {
       pillar.receiveShadow = true;
       mallGroup.add(pillar);
 
+      const capRing = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.5, 0.34, 20), trimMat);
+      capRing.position.set(sideSign * 10.6, 0.17, z);
+      mallGroup.add(capRing);
+
       const strip = new THREE.Mesh(
-        new THREE.BoxGeometry(0.08, WORLD_CONFIG.ceilingY - 1.5, 0.16),
+        new THREE.CapsuleGeometry(0.055, WORLD_CONFIG.ceilingY - 1.8, 6, 10),
         columnGlowMat,
       );
       strip.position.set(sideSign * 10.12, WORLD_CONFIG.ceilingY / 2, z);
@@ -1932,9 +2101,11 @@ export function buildMallWorld(scene) {
   addRailing(-5.2, -44.0, 5.2, -44.0);
   addRailing(-5.2, -25.0, -5.2, -44.0);
   addRailing(5.2, -25.0, 5.2, -44.0);
-  addRailing(-10.5, -21.0, -5.2, -21.0);
-  addRailing(-2.2, -21.0, 2.2, -21.0);
-  addRailing(5.2, -21.0, 10.5, -21.0);
+  // Front bridge railings leave gaps for Left Escalator (-5.5..-2.7), Right Escalator (2.7..5.5) & Center Elevator (-1.05..1.05)
+  addRailing(-10.5, -21.0, -5.5, -21.0);
+  addRailing(-2.7, -21.0, -1.05, -21.0);
+  addRailing(1.05, -21.0, 2.7, -21.0);
+  addRailing(5.5, -21.0, 10.5, -21.0);
 
   // =========================================================================
   // COUNTER-DIRECTIONAL ESCALATORS: RIGHT = UP (EG->OG), LEFT = DOWN (OG->EG)
@@ -2095,9 +2266,9 @@ export function buildMallWorld(scene) {
     mallGroup.add(stele);
   }
 
-  const potMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.4, metalness: 0.3 });
-  const leafMat = new THREE.MeshStandardMaterial({ color: '#16a34a', roughness: 0.65 });
-  const woodMat = new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.55 });
+  // Lush higher-poly indoor potted palms instead of blocky dodecahedrons
+  const potMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.35, metalness: 0.35 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.5 });
   for (const [px, pz] of [
     [-9.2, -50.2],
     [9.2, -50.2],
@@ -2106,11 +2277,14 @@ export function buildMallWorld(scene) {
   ]) {
     const planter = new THREE.Group();
     planter.position.set(px, 0, pz);
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.5, 0.88, 12), potMat);
-    pot.position.y = 0.44;
-    const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 0), leafMat);
-    crown.position.y = 1.62;
-    planter.add(pot, crown);
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.48, 0.85, 24), potMat);
+    pot.position.y = 0.425;
+    const potRim = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.06, 10, 28), potMat);
+    potRim.rotation.x = Math.PI / 2;
+    potRim.position.y = 0.85;
+    const palm = buildCurvedPalmTree(1.25, px < 0 ? 0.2 : -0.2);
+    palm.position.y = 0.72;
+    planter.add(pot, potRim, palm);
     enableShadows(planter, true, true);
     mallGroup.add(planter);
   }

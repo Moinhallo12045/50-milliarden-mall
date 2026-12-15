@@ -9,6 +9,7 @@ import {
   calculateHype,
   formatMoney,
   formatTimer,
+  getAutomationStats,
   getBillStyle,
   getBotStats,
   getEscalatorConveyorVz,
@@ -119,5 +120,46 @@ describe('economy formulas & balancing', () => {
     // Riding WITH left DOWN escalator (+Z) -> boost; walking UP (-Z) against it -> resistance
     expect(getEscalatorState('leftRamp', 6)).toMatchObject({ direction: 'down', mode: 'boost', speedDelta: ESCALATOR_SPEED });
     expect(getEscalatorState('leftRamp', -6)).toMatchObject({ direction: 'down', mode: 'against', speedDelta: -ESCALATOR_SPEED });
+  });
+
+  it('scales temporary conveyors/elevator with permanent logistics speed & capacity', () => {
+    const basePerm = {
+      billSize: 0,
+      policeDelay: 0,
+      startCapacity: 0,
+      bots: 0,
+      logisticsSpeed: 0,
+      logisticsCapacity: 0,
+    };
+    const baseRun = { capacity: 0, speed: 0, checkout: 0, automation: 0 };
+
+    // Level 0 inactive
+    const lv0 = getAutomationStats(basePerm, baseRun, 10_000_000);
+    expect(lv0.beltsActive).toBe(false);
+    expect(lv0.elevatorActive).toBe(false);
+    expect(lv0.throughputPerSec).toBe(0);
+
+    // Level 1: EG belts only (caps to Floor 1 shop even if Floor 2 unlocked!)
+    const lv1 = getAutomationStats(basePerm, { ...baseRun, automation: 1 }, 10_000_000);
+    expect(lv1.beltsActive).toBe(true);
+    expect(lv1.elevatorActive).toBe(false);
+    expect(lv1.targetShop.id).toBe('gucci'); // highest EG shop
+    expect(lv1.throughputPerSec).toBeCloseTo(50_000 * 0.45, 5);
+
+    // Level 2: Elevator unlocks 1st Floor (OG) shops + auto-unload!
+    const lv2 = getAutomationStats(basePerm, { ...baseRun, automation: 2 }, 10_000_000);
+    expect(lv2.elevatorActive).toBe(true);
+    expect(lv2.targetShop.id).toBe('supercar');
+    expect(lv2.autoUnloadRate).toBeGreaterThan(0);
+
+    // Permanent speed (+35%/lvl) and capacity (x2/lvl) scale throughput directly
+    const boosted = getAutomationStats(
+      { ...basePerm, logisticsSpeed: 2, logisticsCapacity: 3 },
+      { ...baseRun, automation: 2 },
+      10_000_000,
+    );
+    expect(boosted.speedMult).toBeCloseTo(1.7, 5);
+    expect(boosted.capacityMult).toBe(8);
+    expect(boosted.throughputPerSec).toBeCloseTo(lv2.throughputPerSec * 1.7 * 8, 2);
   });
 });

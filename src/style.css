@@ -132,6 +132,17 @@ body {
   font-weight: 600;
 }
 
+.hud-auto-line {
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.hud-auto-line.active {
+  color: #86efac;
+}
+
 .escalator-pill {
   margin-top: 7px;
   padding: 5px 10px;
@@ -589,7 +600,7 @@ kbd {
 }
 
 .modal-wide {
-  max-width: 880px;
+  max-width: 960px;
 }
 
 .modal-compact {
@@ -781,13 +792,13 @@ kbd {
 /* Upgrade Cards */
 .upgrade-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 11px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
   margin-bottom: 14px;
 }
 
 .perm-grid {
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
 }
 
 .upgrade-card {
@@ -1029,19 +1040,27 @@ kbd {
   border: 1px solid rgba(244, 63, 94, 0.35);
 }
 
+@media (max-width: 1260px) {
+  .quick-buy-row {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    gap: 5px;
+  }
+}
+
 @media (max-width: 1080px) {
   .hud-top-center {
     width: min(420px, calc(100vw - 32px));
     min-width: 280px;
   }
   .hud-top-left {
-    top: 164px;
+    top: 168px;
     left: 16px;
     min-width: 0;
     padding: 9px 12px;
   }
   .hud-top-right {
-    top: 164px;
+    top: 168px;
     right: 16px;
     padding: 9px 12px;
   }

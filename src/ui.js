@@ -9,10 +9,13 @@ import {
   formatInteger,
   formatMoney,
   formatTimer,
+  getAutomationStats,
   getBillStyle,
   getBillValueMultiplier,
   getCheckoutMultiplier,
   getHighestUnlockedShop,
+  getLogisticsCapacityMultiplier,
+  getLogisticsSpeedMultiplier,
   getMaxCapacity,
   getNextLockedShop,
   getPermUpgradeCost,
@@ -46,6 +49,7 @@ export function createUIController({
     floorBadge: document.getElementById('hud-floor-badge'),
     botsBadge: document.getElementById('hud-bots-badge'),
     bestShop: document.getElementById('hud-best-shop'),
+    autoBadge: document.getElementById('hud-auto-badge'),
     endlessTag: document.getElementById('hud-endless-tag'),
     timer: document.getElementById('hud-timer'),
     spentLabel: document.getElementById('hud-spent-label'),
@@ -58,6 +62,7 @@ export function createUIController({
     qbCapacity: document.getElementById('qb-capacity'),
     qbSpeed: document.getElementById('qb-speed'),
     qbCheckout: document.getElementById('qb-checkout'),
+    qbAutomation: document.getElementById('qb-automation'),
     crosshair: document.getElementById('crosshair'),
     prompt: document.getElementById('hud-prompt'),
     promptText: document.getElementById('hud-prompt-text'),
@@ -163,7 +168,7 @@ export function createUIController({
     el.upgCashbackValue.textContent = formatMoney(run.cashback);
     el.runUpgradesList.innerHTML = '';
 
-    for (const key of ['capacity', 'speed', 'checkout']) {
+    for (const key of ['capacity', 'speed', 'checkout', 'automation']) {
       const def = RUN_UPGRADES[key];
       const level = run.runUpgrades[key] ?? 0;
       const isMax = level >= def.maxLevel;
@@ -185,6 +190,20 @@ export function createUIController({
         const cur = getCheckoutMultiplier(run.runUpgrades);
         const nxt = getCheckoutMultiplier({ ...run.runUpgrades, checkout: level + 1 });
         valuePreview = `×${cur.toFixed(2)} → ×${nxt.toFixed(2)}`;
+      } else if (key === 'automation') {
+        const curStats = getAutomationStats(meta.permUpgrades, run.runUpgrades, run.runSpent);
+        const nxtStats = getAutomationStats(
+          meta.permUpgrades,
+          { ...run.runUpgrades, automation: level + 1 },
+          run.runSpent,
+        );
+        if (level === 0) {
+          valuePreview = `Aus → EG-Fließbänder (${formatMoney(nxtStats.throughputPerSec)}/s)`;
+        } else if (level === 1) {
+          valuePreview = `EG-Bänder → + 1.-Stock-Aufzug (${formatMoney(nxtStats.throughputPerSec)}/s)`;
+        } else {
+          valuePreview = `${formatMoney(curStats.throughputPerSec)}/s → ${formatMoney(nxtStats.throughputPerSec)}/s`;
+        }
       }
 
       const card = document.createElement('div');
@@ -233,11 +252,18 @@ export function createUIController({
     el.prestigeRunSpent.textContent = formatMoney(run.runSpent);
     el.prestigeHypeEarned.textContent = `+${formatInteger(run.lastHypeEarned)} Hype`;
     el.prestigeBestRun.textContent = formatMoney(meta.bestRunSpent);
-    el.prestigeBotSpent.textContent = formatMoney(run.botSpent);
+    el.prestigeBotSpent.textContent = formatMoney((run.botSpent ?? 0) + (run.automationSpent ?? 0));
     el.btnNextRun.textContent = `Run #${meta.runNumber} starten`;
 
     el.permUpgradesList.innerHTML = '';
-    for (const key of ['billSize', 'policeDelay', 'startCapacity', 'bots']) {
+    for (const key of [
+      'billSize',
+      'policeDelay',
+      'startCapacity',
+      'bots',
+      'logisticsSpeed',
+      'logisticsCapacity',
+    ]) {
       const def = PERM_UPGRADES[key];
       const level = meta.permUpgrades[key] ?? 0;
       const isMax = level >= def.maxLevel;
@@ -258,6 +284,13 @@ export function createUIController({
         preview = `Start: ${formatMoney(curStart)} → ${formatMoney(curStart * 2)}`;
       } else if (key === 'bots') {
         preview = isMax ? `${level} aktive Bots (MAX)` : `${level} Bots → ${level + 1} Bots`;
+      } else if (key === 'logisticsSpeed') {
+        const cur = getLogisticsSpeedMultiplier(meta.permUpgrades);
+        const nxt = getLogisticsSpeedMultiplier({ ...meta.permUpgrades, logisticsSpeed: level + 1 });
+        preview = `×${cur.toFixed(2)} Tempo → ×${nxt.toFixed(2)} Tempo`;
+      } else if (key === 'logisticsCapacity') {
+        const cur = getLogisticsCapacityMultiplier(meta.permUpgrades);
+        preview = `×${formatInteger(cur)} Kapa → ×${formatInteger(cur * 2)} Kapa`;
       }
 
       const card = document.createElement('div');
@@ -350,6 +383,16 @@ export function createUIController({
     const bestRate = getShopSpendRate(bestShop, run.runUpgrades);
     el.bestShop.textContent = `Top-Laden: ${bestShop.shortName} (${bestShop.floorLabel} • ${formatMoney(bestRate)}/s)`;
 
+    const autoStats = getAutomationStats(meta.permUpgrades, run.runUpgrades, run.runSpent);
+    el.autoBadge.classList.toggle('active', autoStats.beltsActive);
+    if (!autoStats.beltsActive) {
+      el.autoBadge.textContent = 'Logistik: Inaktiv ([4] Fließbänder & Aufzug)';
+    } else if (!autoStats.elevatorActive) {
+      el.autoBadge.textContent = `EG-Fließbänder aktiv • ${formatMoney(autoStats.throughputPerSec)}/s`;
+    } else {
+      el.autoBadge.textContent = `Aufzug & Bänder (1. OG) • ${formatMoney(autoStats.throughputPerSec)}/s`;
+    }
+
     // Top Center Progress Bars
     el.spentLabel.textContent = formatMoney(run.runSpent);
     const goalPct = Math.min(100, (run.runSpent / GOAL_AMOUNT) * 100);
@@ -383,6 +426,7 @@ export function createUIController({
       ['capacity', el.qbCapacity],
       ['speed', el.qbSpeed],
       ['checkout', el.qbCheckout],
+      ['automation', el.qbAutomation],
     ];
     for (const [id, chip] of chipMap) {
       const def = RUN_UPGRADES[id];
@@ -429,6 +473,24 @@ export function createUIController({
             ? 'Nehme Bargeld auf…'
             : '[E] gedrückt halten – Bargeld aufnehmen';
         el.promptSub.textContent = `${formatMoney(run.carriedCash)} / ${formatMoney(maxCap)}`;
+        el.promptBarWrap.classList.remove('hidden');
+        el.promptBar.style.width = `${fillRatio * 100}%`;
+      }
+    } else if (activeZone.type === 'elevator') {
+      if (!autoStats.elevatorActive) {
+        el.prompt.classList.add('locked');
+        el.promptText.textContent = 'Geld-Aufzug (1. Stock) noch inaktiv';
+        el.promptSub.textContent = 'Kaufe „Fließbänder & Aufzug“ Lv. 2 mit [4] oder [Tab / U]';
+        el.promptBarWrap.classList.add('hidden');
+      } else if (run.carriedCash <= 0.01) {
+        el.prompt.classList.remove('locked');
+        el.promptText.textContent = 'Geld-Aufzug bereit zum Auto-Abladen';
+        el.promptSub.textContent = `Liefert automatisch an ${autoStats.targetShop.name} (${autoStats.targetShop.floorLabel})`;
+        el.promptBarWrap.classList.add('hidden');
+      } else {
+        el.prompt.classList.remove('locked');
+        el.promptText.textContent = `⚡ Automatisches Abladen → ${autoStats.targetShop.name}`;
+        el.promptSub.textContent = `Tempo: ${formatMoney(autoStats.autoUnloadRate)}/Sek. • +20 % Cashback`;
         el.promptBarWrap.classList.remove('hidden');
         el.promptBar.style.width = `${fillRatio * 100}%`;
       }

@@ -2,6 +2,17 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 1.4 – 2026-12-15
+
+### Neu
+- **Automatisierung: Fließbänder & Geld-Aufzug in den 1. Stock:**
+  - Neues temporäres Run-Upgrade **`Fließbänder & Aufzug` (`[4]`)**: Schaltet auf Lv. 1 sichtbare animierte EG-Fließbänder mit fahrenden `ue`-Geldkisten zu allen freigeschalteten EG-Läden frei, auf Lv. 2 den gläsernen **Geld-Aufzug direkt zwischen den Rolltreppen** samt OG-Fließbändern und einer **Auto-Abladezone** im EG (automatisches Abladen direkt in den höchsten freigeschalteten Laden ohne Hochlaufen), ab Lv. 3+ jeweils `+60 %` Durchsatz.
+  - Zwei neue permanente Prestige-Upgrades über Hype: **`Aufzug- & Band-Tempo`** (`+35 %` Förder-Geschwindigkeit) und **`Aufzug- & Band-Kapa`** (`×2` Ladungs-Kapazität).
+- **Higher-Poly 3D-Upgrade:** Aerodynamisch modellierter Supersportwagen (beveled Extrude-Silhouette, Bremssättel, Auspuffrohre, Seitenspiegel), Lathe-Raumfahrtrakete mit 4 Triebwerksglocken & Delta-Flossen, geschwungene mehrwedelige Palmen & Spitzbug-Megayacht auf der Privatinsel, 32-Segment-Atrium-Brunnen mit 8 parabolischen Wasserstrahlen, gerundete Mall-Säulen sowie feiner modellierte First-Person-Hand mit Fingern & Armbanduhr.
+
+### Behoben
+- **Natürliche Lauf-Animation ohne Knie-Pivot:** Komplett neues hierarchisches Charakter-Rig (`characterRig.js`) mit rund modellierten Körperteilen für alle NPCs und Mitläufer-Bots – Beine schwingen jetzt sauber aus der Hüfte und beugen sich realistisch am Knie nach hinten, statt um das Knie zu rotieren.
+
 ## 1.3.1.1 – 2026-12-15
 
 ### Behoben

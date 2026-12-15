@@ -6,8 +6,15 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import './style.css';
 import { createAudioEngine } from './audio.js';
+import { createAutomationSystem } from './automation.js';
 import { createBotManager } from './bots.js';
-import { RUN_UPGRADES, formatMoney, getMaxCapacity, isShopUnlocked } from './economy.js';
+import {
+  RUN_UPGRADES,
+  formatMoney,
+  getAutomationStats,
+  getMaxCapacity,
+  isShopUnlocked,
+} from './economy.js';
 import { createNPCManager } from './npcs.js';
 import { createPlayerController } from './player.js';
 import { createGameState } from './state.js';
@@ -56,6 +63,7 @@ composer.addPass(outputPass);
 const gameState = createGameState();
 const audio = createAudioEngine(gameState.meta.muted);
 const world = buildMallWorld(scene);
+const automation = createAutomationSystem(scene);
 const player = createPlayerController(camera);
 const bots = createBotManager(scene);
 const npcs = createNPCManager(scene);
@@ -152,6 +160,7 @@ function startRun() {
   gameState.startNewRun();
   player.resetToSpawn();
   world.resetShopVisuals();
+  automation.reset();
   ui.clearFloatingTexts();
   bots.syncCount(gameState.meta.permUpgrades.bots ?? 0);
   bots.resetAllBots();
@@ -190,7 +199,13 @@ function buyRunUpgrade(upgradeId) {
   if (res.ok) {
     audio.playUpgradeBuy();
     const def = RUN_UPGRADES[upgradeId];
-    ui.showToast(`${def.name} auf Lv. ${res.newLevel} verbessert!`, '#facc15');
+    if (upgradeId === 'automation' && res.newLevel === 1) {
+      ui.showToast('EG-Fließbänder zu den Läden aktiviert!', '#38bdf8');
+    } else if (upgradeId === 'automation' && res.newLevel === 2) {
+      ui.showToast('Geld-Aufzug in den 1. Stock & Auto-Abladen aktiv!', '#4ade80');
+    } else {
+      ui.showToast(`${def.name} auf Lv. ${res.newLevel} verbessert!`, '#facc15');
+    }
   } else {
     audio.playError();
   }
@@ -257,6 +272,7 @@ function resetSave() {
   applyGraphicsQuality();
   bots.syncCount(0);
   world.resetShopVisuals();
+  automation.reset();
   ui.clearFloatingTexts();
   player.resetToSpawn();
   ui.syncPhase();
@@ -384,6 +400,11 @@ window.addEventListener('keydown', (e) => {
       if (gameState.phase === 'upgrades') ui.renderRunUpgradesModal();
       return;
     }
+    if (e.code === 'Digit4') {
+      buyRunUpgrade('automation');
+      if (gameState.phase === 'upgrades') ui.renderRunUpgradesModal();
+      return;
+    }
   }
 
   if (gameState.phase === 'playing') {
@@ -471,8 +492,37 @@ function tick() {
     });
 
     // 3. Classical [E] hold interaction at Armored Truck & Shop Buy Zones
+    //    + AUTOMATIC unload right at the Glass Cash Elevator (no [E] hold needed!)
     activeAction = null;
-    if (player.keys.interact && activeZone) {
+    if (activeZone?.type === 'elevator' && gameState.run.carriedCash > 0) {
+      const unloadRes = gameState.autoUnloadAtElevator(dt);
+      if (unloadRes.spent > 0) {
+        activeAction = 'spend';
+        if (unloadRes.targetShop) {
+          npcs.triggerShopCheer(unloadRes.targetShop.id);
+          audio.playCashSpend(unloadRes.targetShop.tier);
+          spendPopupShopId = unloadRes.targetShop.id;
+          spendPopupAccum += unloadRes.spent;
+          spendPopupTimer += dt;
+          flushSpendPopup(false);
+        }
+        particleSpawnAccum += dt;
+        if (particleSpawnAccum >= 0.07) {
+          particleSpawnAccum = 0;
+          player.getHandWorldPosition(handWorldPos);
+          world.cashParticles.spawn(
+            handWorldPos,
+            automation.getElevatorTargetPos(),
+            gameState.meta.permUpgrades.billSize,
+            2,
+          );
+        }
+        handleShopUnlocks(unloadRes.newlyUnlocked);
+        if (unloadRes.triggeredVictory) {
+          handleVictoryTriggered();
+        }
+      }
+    } else if (player.keys.interact && activeZone) {
       if (activeZone.type === 'pickup') {
         const gained = gameState.pickupCash(dt);
         if (gained > 0) {
@@ -558,6 +608,37 @@ function tick() {
           }
         },
       });
+    }
+
+    // 4b. Conveyors & 1st-Floor Cash Elevator Automation
+    if (gameState.phase === 'playing') {
+      const autoStats = getAutomationStats(
+        gameState.meta.permUpgrades,
+        gameState.run.runUpgrades,
+        gameState.run.runSpent,
+      );
+      const autoRes = gameState.spendAutomationCash(dt);
+      automation.update(dt, {
+        stats: autoStats,
+        unlockedShopIds: gameState.run.unlockedShopIds,
+        billSizeLevel: gameState.meta.permUpgrades.billSize,
+        activeZoneId: activeZone?.id ?? null,
+        onDeliverFX(fromPos, toPos, shop) {
+          world.cashParticles.spawn(fromPos, toPos, gameState.meta.permUpgrades.billSize, 3);
+          if (shop) npcs.triggerShopCheer(shop.id);
+        },
+      });
+      const autoPopup = automation.consumeDeliveryPopup();
+      if (autoPopup > 0 && autoStats.targetShop && SHOP_LAYOUTS[autoStats.targetShop.id]) {
+        const target = SHOP_LAYOUTS[autoStats.targetShop.id].counterTarget
+          .clone()
+          .add(new THREE.Vector3(0, 1.0, 0));
+        ui.spawnFloatingText(target, `+${formatMoney(autoPopup)}`, '#38bdf8', false);
+      }
+      handleShopUnlocks(autoRes.newlyUnlocked);
+      if (autoRes.triggeredVictory) {
+        handleVictoryTriggered();
+      }
     }
 
     // 5. Ambient Mall NPCs (Shopkeepers, Visitors & Entrance Police)

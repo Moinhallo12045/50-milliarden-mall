@@ -100,6 +100,41 @@ describe('game state, progression, prestige & persistence', () => {
     expect(gs.phase).toBe('playing');
   });
 
+  it('supports temporary conveyors/elevator, auto-unload and permanent logistics persistence', () => {
+    const storage = createMemoryStorage();
+    const gs = createGameState(storage);
+    gs.startNewRun();
+
+    // Give cashback to buy automation Lv 1 (600 €) and Lv 2 (1.440 €)
+    gs.spendBotCashAtShop('kiosk', 12_000); // 2.400 € cashback, unlocks Sneaker
+    expect(gs.buyRunUpgrade('automation').ok).toBe(true);
+    expect(gs.run.runUpgrades.automation).toBe(1);
+
+    // Passive conveyor spend works at Lv 1, but elevator auto-unload requires Lv 2
+    const auto1 = gs.spendAutomationCash(1.0);
+    expect(auto1.spent).toBeGreaterThan(0);
+    expect(gs.run.automationSpent).toBeCloseTo(auto1.spent, 5);
+
+    gs.pickupCash(2.0);
+    expect(gs.autoUnloadAtElevator(1.0).spent).toBe(0);
+
+    // Upgrade to Lv 2 (Elevator!) -> auto-unload drains carried cash directly into best shop
+    expect(gs.buyRunUpgrade('automation').ok).toBe(true);
+    const unload = gs.autoUnloadAtElevator(1.0);
+    expect(unload.spent).toBeCloseTo(500, 5);
+    expect(gs.run.carriedCash).toBeCloseTo(0, 5);
+
+    // Prestige and buy permanent logistics speed & capacity
+    gs.spendBotCashAtShop('kiosk', 500_000);
+    gs.finishRunToPrestige();
+    expect(gs.buyPermUpgrade('logisticsSpeed').ok).toBe(true);
+    expect(gs.buyPermUpgrade('logisticsCapacity').ok).toBe(true);
+
+    const reloaded = createGameState(storage);
+    expect(reloaded.meta.permUpgrades.logisticsSpeed).toBe(1);
+    expect(reloaded.meta.permUpgrades.logisticsCapacity).toBe(1);
+  });
+
   it('safely recovers from corrupted localStorage data', () => {
     const storage = createMemoryStorage();
     storage.setItem(STORAGE_KEY, '{broken json!!!');
