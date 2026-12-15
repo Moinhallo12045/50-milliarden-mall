@@ -574,6 +574,7 @@ function tick() {
     ui.updateFloatingTexts(dt, camera);
     ui.updateHUD({
       floor: player.floor,
+      escalatorInfo: player.escalatorInfo,
       activeZone,
       activeAction,
     });
@@ -587,6 +588,7 @@ function tick() {
     ui.updateFloatingTexts(dt, camera);
     ui.updateHUD({
       floor: player.floor,
+      escalatorInfo: null,
       activeZone: null,
       activeAction: null,
     });

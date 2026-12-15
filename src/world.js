@@ -177,7 +177,11 @@ function makeLuxuryMarbleTexture(baseHex = '#e6ecf5', altHex = '#f5f8fc', veinHe
   return tex;
 }
 
-function makeRampChevronTexture() {
+function makeEscalatorTexture(direction = 'up') {
+  const isUp = direction === 'up';
+  const railColor = isUp ? '#22c55e' : '#f97316';
+  const chevronColor = isUp ? '#86efac' : '#fdba74';
+
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 512;
@@ -186,27 +190,33 @@ function makeRampChevronTexture() {
   ctx.fillStyle = '#0f172a';
   ctx.fillRect(0, 0, 256, 512);
 
-  // Subtle metallic tread lines
+  // Metallic escalator step grooves
   ctx.fillStyle = '#1e293b';
   for (let y = 0; y < 512; y += 16) {
     ctx.fillRect(16, y, 224, 6);
   }
 
   // Glowing side accent rails
-  ctx.fillStyle = '#38bdf8';
+  ctx.fillStyle = railColor;
   ctx.fillRect(0, 0, 14, 512);
   ctx.fillRect(242, 0, 14, 512);
 
-  // Bright cyan chevrons pointing upward
-  ctx.strokeStyle = '#7dd3fc';
+  // Direction chevrons pointing UP (toward -Z) or DOWN (toward +Z)
+  ctx.strokeStyle = chevronColor;
   ctx.lineWidth = 14;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (let y = 76; y < 512; y += 128) {
     ctx.beginPath();
-    ctx.moveTo(52, y + 36);
-    ctx.lineTo(128, y - 22);
-    ctx.lineTo(204, y + 36);
+    if (isUp) {
+      ctx.moveTo(52, y + 36);
+      ctx.lineTo(128, y - 22);
+      ctx.lineTo(204, y + 36);
+    } else {
+      ctx.moveTo(52, y - 22);
+      ctx.lineTo(128, y + 36);
+      ctx.lineTo(204, y - 22);
+    }
     ctx.stroke();
   }
 
@@ -216,6 +226,33 @@ function makeRampChevronTexture() {
   tex.repeat.set(1, 3.2);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
+  return tex;
+}
+
+function makeEscalatorBadgeTexture(label, sublabel, accentColor, bgColor = '#0f172a') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 160;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, 512, 160);
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 10;
+  ctx.strokeRect(8, 8, 496, 144);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 44px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, 256, 62);
+
+  ctx.fillStyle = accentColor;
+  ctx.font = '800 28px system-ui, -apple-system, sans-serif';
+  ctx.fillText(sublabel, 256, 116);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -296,29 +333,16 @@ function makeTruckDecalTexture() {
 
   ctx.fillStyle = '#1e3a5f';
   ctx.fillRect(0, 0, 512, 192);
-  ctx.fillStyle = '#a855f7';
-  ctx.fillRect(0, 0, 512, 16);
   ctx.fillStyle = '#facc15';
-  ctx.fillRect(0, 144, 512, 22);
-
-  // Subtle UE badge on the left
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(22, 34, 88, 88);
-  ctx.strokeStyle = '#c084fc';
-  ctx.lineWidth = 5;
-  ctx.strokeRect(22, 34, 88, 88);
-  ctx.fillStyle = '#facc15';
-  ctx.font = '900 40px system-ui, -apple-system, sans-serif';
+  ctx.fillRect(0, 140, 512, 24);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 44px system-ui, -apple-system, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('UE', 66, 80);
-
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 38px system-ui, -apple-system, sans-serif';
-  ctx.fillText('UE-BANK EXPRESS', 302, 62);
+  ctx.fillText('BANK-EXPRESS', 256, 66);
   ctx.fillStyle = '#4ade80';
-  ctx.font = '800 32px system-ui, -apple-system, sans-serif';
-  ctx.fillText('50.000.000.000 €', 302, 112);
+  ctx.font = '800 34px system-ui, -apple-system, sans-serif';
+  ctx.fillText('50.000.000.000 €', 256, 114);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -367,42 +391,70 @@ function makeUECoinTexture() {
   return tex;
 }
 
-function makeUENeonLogoTexture(subtitle = '50-MRD.-MALL') {
+function makeMonopolyPosterTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
 
-  const grad = ctx.createLinearGradient(0, 0, 512, 256);
-  grad.addColorStop(0, '#1e1038');
-  grad.addColorStop(1, '#0f172a');
-  ctx.fillStyle = grad;
+  // Classic pastel mint board-game card look!
+  ctx.fillStyle = '#d1fae5';
   ctx.fillRect(0, 0, 512, 256);
-
-  // Glowing purple + cyan double border
-  ctx.strokeStyle = '#c084fc';
-  ctx.lineWidth = 12;
+  ctx.strokeStyle = '#064e3b';
+  ctx.lineWidth = 10;
   ctx.strokeRect(10, 10, 492, 236);
-  ctx.strokeStyle = '#38bdf8';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(24, 24, 464, 208);
 
-  ctx.shadowColor = '#d946ef';
-  ctx.shadowBlur = 22;
-  ctx.fillStyle = '#facc15';
-  ctx.font = '900 120px system-ui, -apple-system, sans-serif';
+  // Red banner bar
+  ctx.fillStyle = '#dc2626';
+  ctx.fillRect(36, 30, 440, 68);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 36px system-ui, -apple-system, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('UE', 256, 114);
+  ctx.fillText('MONOPOLY-GELD', 256, 65);
 
-  ctx.shadowBlur = 8;
-  ctx.fillStyle = '#e9d5ff';
-  ctx.font = '800 32px system-ui, -apple-system, sans-serif';
-  ctx.fillText(subtitle, 256, 202);
+  ctx.fillStyle = '#064e3b';
+  ctx.font = '800 30px system-ui, -apple-system, sans-serif';
+  ctx.fillText('WIRD HIER AKZEPTIERT!', 256, 144);
+
+  ctx.fillStyle = '#047857';
+  ctx.font = '700 22px system-ui, -apple-system, sans-serif';
+  ctx.fillText('GEHE NICHT ÜBER LOS • GIB ALLES AUS', 256, 198);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+function buildSpeziCrate() {
+  const group = new THREE.Group();
+  const crateMat = new THREE.MeshStandardMaterial({ color: '#4c1d95', roughness: 0.55 });
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.42, 0.54), crateMat);
+  box.position.y = 0.21;
+  group.add(box);
+
+  const stripeMat = new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.45 });
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.1, 0.56), stripeMat);
+  stripe.position.y = 0.22;
+  group.add(stripe);
+
+  // Bottle tops peeking out of the crate
+  const bottleMat = new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.25 });
+  const capMat = new THREE.MeshStandardMaterial({ color: '#facc15', metalness: 0.6, roughness: 0.3 });
+  const neckGeo = new THREE.CylinderGeometry(0.035, 0.045, 0.16, 8);
+  const capGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.03, 8);
+  for (let ix = -2; ix <= 2; ix++) {
+    for (let iz = -1; iz <= 1; iz++) {
+      const neck = new THREE.Mesh(neckGeo, bottleMat);
+      neck.position.set(ix * 0.13, 0.48, iz * 0.14);
+      const cap = new THREE.Mesh(capGeo, capMat);
+      cap.position.set(ix * 0.13, 0.57, iz * 0.14);
+      group.add(neck, cap);
+    }
+  }
+
+  enableShadows(group, true, true);
+  return group;
 }
 
 function makeSpeziCanTexture() {
@@ -477,10 +529,10 @@ function makeSpeziMachineFrontTexture() {
     }
   }
 
-  // Cheeky slogan badge
+  // Cheeky slogan badge (no forced UE- prefix!)
   ctx.fillStyle = '#4ade80';
-  ctx.font = '800 18px system-ui, sans-serif';
-  ctx.fillText('EISKALTE UE-SPEZI', 128, 404);
+  ctx.font = '800 19px system-ui, sans-serif';
+  ctx.fillText('EISKALTE SPEZI', 128, 404);
   ctx.fillStyle = '#fda4af';
   ctx.font = '700 15px system-ui, sans-serif';
   ctx.fillText('0 % MEZZO MIX!', 128, 428);
@@ -580,13 +632,13 @@ function makeDirectorySteleTexture() {
   ctx.strokeRect(8, 8, 240, 496);
 
   ctx.fillStyle = '#facc15';
-  ctx.font = '900 24px system-ui, sans-serif';
+  ctx.font = '900 26px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('UE • 50-MRD.-MALL', 128, 54);
+  ctx.fillText('50-MRD.-MALL', 128, 56);
 
-  ctx.fillStyle = '#c084fc';
-  ctx.font = '800 16px system-ui, sans-serif';
-  ctx.fillText('WEGWEISER • SPEZI IM EG', 128, 84);
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '700 17px system-ui, sans-serif';
+  ctx.fillText('WEGWEISER', 128, 86);
 
   const lines = [
     ['OG (RAMPEN ↑)', '#facc15'],
@@ -1874,17 +1926,28 @@ export function buildMallWorld(scene) {
   addRailing(5.2, -21.0, 10.5, -21.0);
 
   // =========================================================================
-  // TWIN WIDE EXPRESS RAMPS (EG Y=0 -> OG Y=5.5, Z=-3 -> Z=-21)
+  // COUNTER-DIRECTIONAL ESCALATORS: RIGHT = UP (EG->OG), LEFT = DOWN (OG->EG)
   // =========================================================================
   const rampLenHoriz = WORLD_CONFIG.rampStartZ - WORLD_CONFIG.rampEndZ;
   const rampSlopeLen = Math.hypot(rampLenHoriz, WORLD_CONFIG.floor2Y);
   const rampAngle = Math.atan2(WORLD_CONFIG.floor2Y, rampLenHoriz);
-  const rampTex = makeRampChevronTexture();
-  const rampDeckMat = new THREE.MeshStandardMaterial({
-    map: rampTex,
-    emissive: '#0ea5e9',
-    emissiveMap: rampTex,
-    emissiveIntensity: 0.45,
+
+  const rampUpTex = makeEscalatorTexture('up');
+  const rampDownTex = makeEscalatorTexture('down');
+
+  const rampUpMat = new THREE.MeshStandardMaterial({
+    map: rampUpTex,
+    emissive: '#22c55e',
+    emissiveMap: rampUpTex,
+    emissiveIntensity: 0.48,
+    roughness: 0.35,
+    metalness: 0.25,
+  });
+  const rampDownMat = new THREE.MeshStandardMaterial({
+    map: rampDownTex,
+    emissive: '#f97316',
+    emissiveMap: rampDownTex,
+    emissiveIntensity: 0.48,
     roughness: 0.35,
     metalness: 0.25,
   });
@@ -1894,13 +1957,17 @@ export function buildMallWorld(scene) {
     metalness: 0.48,
   });
 
-  function buildRamp(xMin, xMax) {
+  function buildEscalator(xMin, xMax, direction) {
+    const isUp = direction === 'up';
     const width = xMax - xMin;
     const centerX = (xMin + xMax) / 2;
     const midZ = (WORLD_CONFIG.rampStartZ + WORLD_CONFIG.rampEndZ) / 2;
     const midY = WORLD_CONFIG.floor2Y / 2;
 
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(width, 0.32, rampSlopeLen), rampDeckMat);
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(width, 0.32, rampSlopeLen),
+      isUp ? rampUpMat : rampDownMat,
+    );
     deck.position.set(centerX, midY - 0.14, midZ);
     deck.rotation.x = rampAngle;
     deck.receiveShadow = true;
@@ -1934,53 +2001,62 @@ export function buildMallWorld(scene) {
       bar.rotation.x = rampAngle;
       mallGroup.add(bar);
     }
+
+    // Clear illuminated direction portal signs at bottom (EG) & top (OG)
+    const bottomSignTex = isUp
+      ? makeEscalatorBadgeTexture('↑ HOCH INS OG', '+4,5 m/s SPEED-BOOST', '#4ade80', '#052e16')
+      : makeEscalatorBadgeTexture('↓ AUSGANG EG', 'GEGENRICHTUNG (-SPEED)', '#fb923c', '#2a1205');
+    const bottomSign = makeDoubleSidedSign(2.8, 0.88, bottomSignTex);
+    bottomSign.position.set(centerX, 2.75, WORLD_CONFIG.rampStartZ + 0.05);
+    mallGroup.add(bottomSign);
+
+    const topSignTex = isUp
+      ? makeEscalatorBadgeTexture('↑ ANKUNFT OG', 'GEGENRICHTUNG (-SPEED)', '#4ade80', '#052e16')
+      : makeEscalatorBadgeTexture('↓ RUNTER INS EG', '+4,5 m/s SPEED-BOOST', '#fb923c', '#2a1205');
+    const topSign = makeDoubleSidedSign(2.8, 0.88, topSignTex);
+    topSign.position.set(centerX, WORLD_CONFIG.floor2Y + 2.55, WORLD_CONFIG.rampEndZ - 0.15);
+    mallGroup.add(topSign);
   }
 
-  buildRamp(WORLD_CONFIG.leftRampX.min, WORLD_CONFIG.leftRampX.max);
-  buildRamp(WORLD_CONFIG.rightRampX.min, WORLD_CONFIG.rightRampX.max);
+  // Left Escalator = DOWN (OG -> EG), Right Escalator = UP (EG -> OG)
+  buildEscalator(WORLD_CONFIG.leftRampX.min, WORLD_CONFIG.leftRampX.max, 'down');
+  buildEscalator(WORLD_CONFIG.rightRampX.min, WORLD_CONFIG.rightRampX.max, 'up');
 
   const upperGuideTex = makeSignTexture(
-    'UE-OBERGESCHOSS • LUXUS-ETAGE',
-    'Tier 5 Sportwagen  •  Tier 6 Privatinsel  •  Tier 7 Raumfahrt',
+    'OBERGESCHOSS • LUXUS-ETAGE',
+    'Rechts ↑ Hoch (+Speed)  •  Links ↓ Runter (+Speed)',
     '#facc15',
     '#1e1b4b',
-    '↑ RAMPEN',
+    'ROLLTREPPEN',
   );
   const upperGuideSign = makeDoubleSidedSign(9.6, 2.2, upperGuideTex);
-  upperGuideSign.position.set(0, WORLD_CONFIG.floor2Y + 2.9, -20.8);
+  upperGuideSign.position.set(0, WORLD_CONFIG.floor2Y + 3.65, -20.8);
   mallGroup.add(upperGuideSign);
 
-  // Glowing UE Neon Logos mounted high in the Mall Atrium & above Entrance
-  const ueMainLogoTex = makeUENeonLogoTexture('UE-EDITION • 50 MRD.');
-  const ueEntranceLogo = makeDoubleSidedSign(4.6, 2.2, ueMainLogoTex);
-  ueEntranceLogo.position.set(0, 9.6, -2.2);
-  mallGroup.add(ueEntranceLogo);
+  // Subtle authentic Huebi Easter Eggs: Monopoly-Geld Poster + Spezi Crates + 2nd Spezi Machine on OG!
+  const monopolyTex = makeMonopolyPosterTexture();
+  const monopolyPoster = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.4, 1.7),
+    new THREE.MeshBasicMaterial({ map: monopolyTex }),
+  );
+  monopolyPoster.position.set(-10.06, 2.75, -10.0);
+  monopolyPoster.rotation.y = Math.PI / 2;
+  mallGroup.add(monopolyPoster);
 
-  const ueWallTex = makeUENeonLogoTexture('RILD • LUXUS-MALL');
-  const ueWallMat = new THREE.MeshStandardMaterial({
-    map: ueWallTex,
-    emissive: '#ffffff',
-    emissiveMap: ueWallTex,
-    emissiveIntensity: 0.5,
-    roughness: 0.25,
-  });
-  for (const [wx, wy, wz, rotY] of [
-    [-10.05, 8.6, -12.0, Math.PI / 2],
-    [10.05, 8.6, -12.0, -Math.PI / 2],
-    [-10.05, 9.2, -47.0, Math.PI / 2],
-    [10.05, 9.2, -47.0, -Math.PI / 2],
-  ]) {
-    const emblem = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.8), ueWallMat);
-    emblem.position.set(wx, wy, wz);
-    emblem.rotation.y = rotY;
-    mallGroup.add(emblem);
-  }
+  const kioskSpeziCrate = buildSpeziCrate();
+  kioskSpeziCrate.position.set(9.45, 0, -4.1);
+  kioskSpeziCrate.rotation.y = -0.22;
+  mallGroup.add(kioskSpeziCrate);
 
-  // Second glowing Spezi Vending Machine on the Upper Floor VIP Deck!
   const upperSpezi = buildSpeziVendingMachine();
   upperSpezi.position.set(-9.4, WORLD_CONFIG.floor2Y, -49.6);
   upperSpezi.rotation.y = Math.PI / 2;
   mallGroup.add(upperSpezi);
+
+  const upperSpeziCrate = buildSpeziCrate();
+  upperSpeziCrate.position.set(-9.4, WORLD_CONFIG.floor2Y, -48.1);
+  upperSpeziCrate.rotation.y = 0.15;
+  mallGroup.add(upperSpeziCrate);
 
   // =========================================================================
   // CRASHED ARMORED TRUCK + POLICE CRUISER + CRASH TAPE + FOUNTAIN + DECOR
@@ -2255,7 +2331,9 @@ export function buildMallWorld(scene) {
   function update(dt, timeRemaining, activeZoneId) {
     animTime += dt;
 
-    rampTex.offset.y -= dt * 0.58;
+    // Scroll counter-directional escalator belts in opposite directions!
+    rampUpTex.offset.y -= dt * 0.78;
+    rampDownTex.offset.y += dt * 0.78;
 
     fountain.userData.coin.rotation.y += dt * 1.15;
     fountain.userData.jetRing.scale.setScalar(1 + Math.sin(animTime * 4) * 0.06);

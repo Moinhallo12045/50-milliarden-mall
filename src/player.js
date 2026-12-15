@@ -1,5 +1,12 @@
 import * as THREE from 'three';
-import { SHOPS, SPRINT_MULTIPLIER, getBillStyle, getWalkSpeed } from './economy.js';
+import {
+  SHOPS,
+  SPRINT_MULTIPLIER,
+  getBillStyle,
+  getEscalatorConveyorVz,
+  getEscalatorState,
+  getWalkSpeed,
+} from './economy.js';
 import { SHOP_LAYOUTS, WORLD_CONFIG, getRampY } from './world.js';
 
 const EYE_HEIGHT = 1.68;
@@ -19,20 +26,16 @@ function makeBillTexture(style) {
   ctx.lineWidth = 8;
   ctx.strokeRect(8, 8, 240, 112);
 
-  // Center currency strap with subtle UE crest
+  // Center currency strap
   ctx.fillStyle = '#f8fafc';
   ctx.fillRect(102, 0, 52, 128);
   ctx.fillStyle = style.bandColor;
   ctx.fillRect(106, 0, 44, 128);
 
-  ctx.fillStyle = '#fef08a';
-  ctx.font = '900 22px system-ui, -apple-system, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('UE', 128, 64);
-
   ctx.fillStyle = '#ffffff';
   ctx.font = '900 30px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
   ctx.fillText(style.label, 52, 64, 82);
   ctx.fillText(style.label, 204, 64, 82);
 
@@ -131,6 +134,7 @@ export function createPlayerController(camera) {
   let yaw = WORLD_CONFIG.spawn.yaw;
   let pitch = WORLD_CONFIG.spawn.pitch;
   let surface = 'ground'; // 'ground' | 'leftRamp' | 'rightRamp' | 'upper'
+  let escalatorInfo = null;
   let bobTimer = 0;
   let actionPulse = 0;
 
@@ -145,17 +149,18 @@ export function createPlayerController(camera) {
 
   const hand = buildHandCashStack(camera);
 
+  // Recessed ramp underside boxes so PLAYER_RADIUS never blocks the south ramp entrance (Z = -3.0)
   const leftRampBox = {
     minX: WORLD_CONFIG.leftRampX.min,
     maxX: WORLD_CONFIG.leftRampX.max,
     minZ: WORLD_CONFIG.rampEndZ,
-    maxZ: WORLD_CONFIG.rampStartZ - 0.12,
+    maxZ: WORLD_CONFIG.rampStartZ - 0.85,
   };
   const rightRampBox = {
     minX: WORLD_CONFIG.rightRampX.min,
     maxX: WORLD_CONFIG.rightRampX.max,
     minZ: WORLD_CONFIG.rampEndZ,
-    maxZ: WORLD_CONFIG.rampStartZ - 0.12,
+    maxZ: WORLD_CONFIG.rampStartZ - 0.85,
   };
 
   function syncCamera(bobOffset = 0) {
@@ -171,6 +176,7 @@ export function createPlayerController(camera) {
     yaw = WORLD_CONFIG.spawn.yaw;
     pitch = WORLD_CONFIG.spawn.pitch;
     surface = 'ground';
+    escalatorInfo = null;
     bobTimer = 0;
     actionPulse = 0;
     clearKeys();
@@ -227,17 +233,19 @@ export function createPlayerController(camera) {
       WORLD_CONFIG;
 
     if (surface === 'ground') {
-      // Check smooth entry onto Left or Right Ramp from the south mouth (Z = -3)
-      const enteringFromFront = prevZ >= rampStartZ - 0.55 && pos.z < rampStartZ;
-      if (enteringFromFront && pos.x >= leftRampX.min + 0.12 && pos.x <= leftRampX.max - 0.12) {
+      // Smooth entry onto Left or Right Escalator at the south mouth (Z = -3.0)
+      const enteringFromFront = prevZ >= rampStartZ - 0.45 && pos.z <= rampStartZ;
+      if (enteringFromFront && pos.x >= leftRampX.min + 0.05 && pos.x <= leftRampX.max - 0.05) {
         surface = 'leftRamp';
         pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.32, leftRampX.max - 0.32);
+        pos.z = Math.min(pos.z, rampStartZ - 0.08);
         pos.y = getRampY(pos.z);
         return;
       }
-      if (enteringFromFront && pos.x >= rightRampX.min + 0.12 && pos.x <= rightRampX.max - 0.12) {
+      if (enteringFromFront && pos.x >= rightRampX.min + 0.05 && pos.x <= rightRampX.max - 0.05) {
         surface = 'rightRamp';
         pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.32, rightRampX.max - 0.32);
+        pos.z = Math.min(pos.z, rampStartZ - 0.08);
         pos.y = getRampY(pos.z);
         return;
       }
@@ -252,38 +260,44 @@ export function createPlayerController(camera) {
       pos.y = 0;
     } else if (surface === 'leftRamp') {
       pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.32, leftRampX.max - 0.32);
-      if (pos.z > rampStartZ) {
+      if (pos.z > rampStartZ + 0.05) {
         surface = 'ground';
+        pos.z = rampStartZ + 0.25;
         pos.y = 0;
-      } else if (pos.z < rampEndZ) {
+      } else if (pos.z < rampEndZ - 0.05) {
         surface = 'upper';
+        pos.z = rampEndZ - 0.25;
         pos.y = floor2Y;
       } else {
         pos.y = getRampY(pos.z);
       }
     } else if (surface === 'rightRamp') {
       pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.32, rightRampX.max - 0.32);
-      if (pos.z > rampStartZ) {
+      if (pos.z > rampStartZ + 0.05) {
         surface = 'ground';
+        pos.z = rampStartZ + 0.25;
         pos.y = 0;
-      } else if (pos.z < rampEndZ) {
+      } else if (pos.z < rampEndZ - 0.05) {
         surface = 'upper';
+        pos.z = rampEndZ - 0.25;
         pos.y = floor2Y;
       } else {
         pos.y = getRampY(pos.z);
       }
     } else if (surface === 'upper') {
-      // Check smooth descent onto Left or Right Ramp across Z = -21
-      if (pos.z > rampEndZ) {
-        if (pos.x >= leftRampX.min + 0.12 && pos.x <= leftRampX.max - 0.12) {
+      // Smooth descent onto Left or Right Escalator across Z = -21.0
+      if (pos.z >= rampEndZ) {
+        if (pos.x >= leftRampX.min + 0.05 && pos.x <= leftRampX.max - 0.05) {
           surface = 'leftRamp';
           pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.32, leftRampX.max - 0.32);
+          pos.z = Math.max(pos.z, rampEndZ + 0.08);
           pos.y = getRampY(pos.z);
           return;
         }
-        if (pos.x >= rightRampX.min + 0.12 && pos.x <= rightRampX.max - 0.12) {
+        if (pos.x >= rightRampX.min + 0.05 && pos.x <= rightRampX.max - 0.05) {
           surface = 'rightRamp';
           pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.32, rightRampX.max - 0.32);
+          pos.z = Math.max(pos.z, rampEndZ + 0.08);
           pos.y = getRampY(pos.z);
           return;
         }
@@ -327,6 +341,9 @@ export function createPlayerController(camera) {
     const moveX = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     const isMoving = moveX !== 0 || moveZ !== 0;
 
+    let playerVx = 0;
+    let playerVz = 0;
+
     if (isMoving) {
       const baseSpeed = getWalkSpeed(runUpgrades);
       const speed = keys.sprint ? baseSpeed * SPRINT_MULTIPLIER : baseSpeed;
@@ -336,18 +353,29 @@ export function createPlayerController(camera) {
       const rightX = Math.cos(yaw);
       const rightZ = -Math.sin(yaw);
 
-      let vx = forwardX * moveZ + rightX * moveX;
-      let vz = forwardZ * moveZ + rightZ * moveX;
-      const len = Math.hypot(vx, vz) || 1;
-      vx = (vx / len) * speed;
-      vz = (vz / len) * speed;
+      const rawX = forwardX * moveZ + rightX * moveX;
+      const rawZ = forwardZ * moveZ + rightZ * moveX;
+      const len = Math.hypot(rawX, rawZ) || 1;
+      playerVx = (rawX / len) * speed;
+      playerVz = (rawZ / len) * speed;
+    }
 
+    // Counter-directional escalator conveyor physics (+Speed with direction, -Speed against!)
+    const conveyorVz = getEscalatorConveyorVz(surface);
+    const totalVx = playerVx;
+    const totalVz = playerVz + conveyorVz;
+
+    if (totalVx !== 0 || totalVz !== 0) {
       const prevX = pos.x;
       const prevZ = pos.z;
-      pos.x += vx * dt;
-      pos.z += vz * dt;
+      pos.x += totalVx * dt;
+      pos.z += totalVz * dt;
       resolveMovement(prevX, prevZ);
+    }
 
+    escalatorInfo = getEscalatorState(surface, playerVz);
+
+    if (isMoving) {
       bobTimer += dt * (keys.sprint ? 12.5 : 8.5);
     } else {
       bobTimer = 0;
@@ -403,6 +431,9 @@ export function createPlayerController(camera) {
     },
     get surface() {
       return surface;
+    },
+    get escalatorInfo() {
+      return escalatorInfo;
     },
     setKey,
     clearKeys,

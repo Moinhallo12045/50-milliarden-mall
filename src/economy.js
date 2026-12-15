@@ -6,6 +6,7 @@ export const BASE_CARRY_CAPACITY = 500; // 500 € Start-Kapazität
 export const BASE_WALK_SPEED = 6; // 6 m/s
 export const SPRINT_MULTIPLIER = 1.48;
 export const PICKUP_FILL_SECONDS = 0.85; // Volles Inventar am Transporter in ~0,85s
+export const ESCALATOR_SPEED = 4.5; // Förderband-Tempo (m/s): Rechts hoch (-Z), Links runter (+Z)
 
 export const SHOPS = [
   {
@@ -278,6 +279,36 @@ export function getBotStats(permUpgrades, runUpgrades, targetShop) {
   const spendRate = targetShop ? getShopSpendRate(targetShop, runUpgrades) * 0.65 : 50;
   const pickupRate = maxCapacity / 1.0;
   return { maxCapacity, moveSpeed, spendRate, pickupRate };
+}
+
+/**
+ * Liefert die Z-Förderbandgeschwindigkeit der gegenläufigen Rolltreppen:
+ * - rightRamp: fährt hoch (EG -> OG, Richtung -Z) => -ESCALATOR_SPEED
+ * - leftRamp:  fährt runter (OG -> EG, Richtung +Z) => +ESCALATOR_SPEED
+ * - ground/upper: 0
+ */
+export function getEscalatorConveyorVz(surface) {
+  if (surface === 'rightRamp') return -ESCALATOR_SPEED;
+  if (surface === 'leftRamp') return ESCALATOR_SPEED;
+  return 0;
+}
+
+/**
+ * Bewertet den aktuellen Rolltreppen-Zustand für HUD-Feedback:
+ * 'boost' (mit Fahrtrichtung / Mitfahren), 'against' (gegen Fahrtrichtung), oder null.
+ */
+export function getEscalatorState(surface, playerMoveVz = 0) {
+  const conveyorVz = getEscalatorConveyorVz(surface);
+  if (conveyorVz === 0) return null;
+  const direction = conveyorVz < 0 ? 'up' : 'down';
+  const against =
+    (conveyorVz < 0 && playerMoveVz > 0.25) || (conveyorVz > 0 && playerMoveVz < -0.25);
+  return {
+    direction,
+    conveyorVz,
+    mode: against ? 'against' : 'boost',
+    speedDelta: against ? -ESCALATOR_SPEED : ESCALATOR_SPEED,
+  };
 }
 
 export function formatMoney(value) {

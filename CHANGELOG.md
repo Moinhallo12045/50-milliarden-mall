@@ -2,6 +2,15 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 1.3 – 2026-12-15
+
+### Neu
+- **Gegenläufige Rolltreppen mit Förderband-Physik (`+Speed` / `-Speed`):** Die rechte Rolltreppe fährt ins Obergeschoss (grüne `↑`-Pfeile), die linke Rolltreppe fährt zurück ins Erdgeschoss (orange `↓`-Pfeile). Mit der Fahrtrichtung gibt es einen `+4,5 m/s` Speed-Boost (inkl. automatischem Mitfahren im Stehen), gegen die Fahrtrichtung `-4,5 m/s` Gegenwind – inkl. klaren Richtungsschildern, HUD-Anzeige und schlauen Mitläufer-Bots, die automatisch die richtige Rolltreppe nehmen.
+- **Natürliche Huebi-Easter-Eggs:** Gestapelte Spezi-Kästen neben Kiosk & OG-Automat sowie ein „Monopoly-Geld wird hier akzeptiert!“-Poster in der Mall.
+
+### Geändert
+- **Branding verschlankt:** Übertriebene „UE-“-Präfixe auf Transporter, Obergeschoss-Schild, Wegweiser, Geldscheinen, Spezi-Automat und UI entfernt – es bleiben die dezenten, organischen Easter-Eggs (Spezi-Pyramide & -Automaten, einzelne goldene `UE`-Brunnen-Münze, Spezi-Kästen, Monopoly-Poster und lockere NPC-Sprüche).
+
 ## 1.2 – 2026-12-15
 
 ### Neu

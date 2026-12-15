@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getBillStyle, getBotStats, getHighestUnlockedShop } from './economy.js';
+import { ESCALATOR_SPEED, getBillStyle, getBotStats, getHighestUnlockedShop } from './economy.js';
 import { SHOP_LAYOUTS, WORLD_CONFIG, getRampY } from './world.js';
 
 const BOT_COLORS = [
@@ -79,50 +79,91 @@ function createBotMesh(colorHex) {
   return root;
 }
 
-function buildRouteToShop(shop, laneJitter, useRightRamp) {
+function buildRouteToShop(shop, laneJitter) {
   const layout = SHOP_LAYOUTS[shop.id];
   const points = [];
 
   if (layout.floor === 1) {
-    // Ground floor route around ramps & fountain safely through outer aisles
+    // Ground floor route around escalators & fountain safely through outer aisles
     const aisleX = layout.side === 'left' ? -7.4 + laneJitter * 0.4 : 7.4 + laneJitter * 0.4;
     points.push({ x: aisleX, z: 0.6, mode: 'ground' });
-    points.push({ x: layout.zoneX + laneJitter * 0.4, z: layout.zoneZ + laneJitter * 0.35, mode: 'ground' });
+    points.push({
+      x: layout.zoneX + laneJitter * 0.4,
+      z: layout.zoneZ + laneJitter * 0.35,
+      mode: 'ground',
+    });
   } else {
-    // Upper floor route smoothly climbing either Left or Right Express Ramp!
-    const rampX = (useRightRamp ? 3.7 : -3.7) + laneJitter * 0.35;
+    // Upper floor route ALWAYS rides the RIGHT (UP) Escalator for the +Speed boost!
+    const rampX = 3.7 + laneJitter * 0.32;
     points.push({ x: rampX, z: -1.8, mode: 'ground' });
-    points.push({ x: rampX, z: WORLD_CONFIG.rampStartZ, mode: 'ramp' });
-    points.push({ x: rampX, z: WORLD_CONFIG.rampEndZ, mode: 'ramp' });
+    points.push({ x: rampX, z: WORLD_CONFIG.rampStartZ, mode: 'rampUp' });
+    points.push({ x: rampX, z: WORLD_CONFIG.rampEndZ, mode: 'rampUp' });
     points.push({ x: rampX, z: -23.0, mode: 'upper' });
 
     if (layout.side === 'right') {
       points.push({ x: 7.6 + laneJitter * 0.3, z: -23.0, mode: 'upper' });
-      points.push({ x: layout.zoneX + laneJitter * 0.3, z: layout.zoneZ + laneJitter * 0.3, mode: 'upper' });
+      points.push({
+        x: layout.zoneX + laneJitter * 0.3,
+        z: layout.zoneZ + laneJitter * 0.3,
+        mode: 'upper',
+      });
     } else if (layout.side === 'left') {
       points.push({ x: -7.6 + laneJitter * 0.3, z: -23.0, mode: 'upper' });
-      points.push({ x: layout.zoneX + laneJitter * 0.3, z: layout.zoneZ + laneJitter * 0.3, mode: 'upper' });
+      points.push({
+        x: layout.zoneX + laneJitter * 0.3,
+        z: layout.zoneZ + laneJitter * 0.3,
+        mode: 'upper',
+      });
     } else {
-      // Back centerpiece (Tier 7 Raumfahrt-Kiosk): use outer gallery to bypass atrium well!
-      const galleryX = useRightRamp ? 7.6 : -7.6;
-      points.push({ x: galleryX + laneJitter * 0.25, z: -23.0, mode: 'upper' });
-      points.push({ x: galleryX + laneJitter * 0.25, z: -47.2, mode: 'upper' });
-      points.push({ x: layout.zoneX + laneJitter * 0.8, z: layout.zoneZ + laneJitter * 0.3, mode: 'upper' });
+      // Tier 7 Raumfahrt-Kiosk: ride up Right Escalator -> Right Gallery -> VIP Deck
+      points.push({ x: 7.6 + laneJitter * 0.25, z: -23.0, mode: 'upper' });
+      points.push({ x: 7.6 + laneJitter * 0.25, z: -47.2, mode: 'upper' });
+      points.push({
+        x: layout.zoneX + laneJitter * 0.8,
+        z: layout.zoneZ + laneJitter * 0.3,
+        mode: 'upper',
+      });
     }
   }
 
   return points;
 }
 
-function buildRouteToTruck(shop, laneJitter, useRightRamp) {
-  const toShop = buildRouteToShop(shop, laneJitter, useRightRamp);
-  const reversed = [...toShop].reverse().slice(1);
-  reversed.push({
+function buildRouteToTruck(shop, laneJitter) {
+  const layout = SHOP_LAYOUTS[shop.id];
+  if (layout.floor === 1) {
+    const toShop = buildRouteToShop(shop, laneJitter);
+    const reversed = [...toShop].reverse().slice(1);
+    reversed.push({
+      x: WORLD_CONFIG.pickupZone.x + laneJitter * 0.6,
+      z: WORLD_CONFIG.pickupZone.z + laneJitter * 0.5,
+      mode: 'ground',
+    });
+    return reversed;
+  }
+
+  // Descending from Upper Floor: ALWAYS ride the LEFT (DOWN) Escalator for the +Speed boost!
+  const rampX = -3.7 + laneJitter * 0.32;
+  const points = [];
+  if (layout.side === 'right') {
+    points.push({ x: 7.6 + laneJitter * 0.3, z: -23.0, mode: 'upper' });
+  } else if (layout.side === 'left') {
+    points.push({ x: -7.6 + laneJitter * 0.3, z: -23.0, mode: 'upper' });
+  } else {
+    points.push({ x: -7.6 + laneJitter * 0.25, z: -47.2, mode: 'upper' });
+    points.push({ x: -7.6 + laneJitter * 0.25, z: -23.0, mode: 'upper' });
+  }
+
+  points.push({ x: rampX, z: -23.0, mode: 'upper' });
+  points.push({ x: rampX, z: WORLD_CONFIG.rampEndZ, mode: 'rampDown' });
+  points.push({ x: rampX, z: WORLD_CONFIG.rampStartZ, mode: 'rampDown' });
+  points.push({ x: rampX, z: -1.8, mode: 'ground' });
+  points.push({
     x: WORLD_CONFIG.pickupZone.x + laneJitter * 0.6,
     z: WORLD_CONFIG.pickupZone.z + laneJitter * 0.5,
     mode: 'ground',
   });
-  return reversed;
+  return points;
 }
 
 export function createBotManager(scene) {
@@ -190,24 +231,26 @@ export function createBotManager(scene) {
     const dz = wp.z - pos.z;
     const dist = Math.hypot(dx, dz);
 
+    const isOnEscalator = wp.mode === 'rampUp' || wp.mode === 'rampDown';
+    const effectiveSpeed = isOnEscalator ? speed + ESCALATOR_SPEED : speed;
+
     if (dist < 0.25) {
       pos.x = wp.x;
       pos.z = wp.z;
       bot.wpIndex += 1;
     } else {
-      const step = Math.min(dist, speed * dt);
+      const step = Math.min(dist, effectiveSpeed * dt);
       pos.x += (dx / dist) * step;
       pos.z += (dz / dist) * step;
       bot.mesh.rotation.y = Math.atan2(dx, dz);
     }
 
-    // Smooth elevation across ground, ramps, and upper floor
+    // Smooth elevation across ground, escalators, and upper floor
     if (wp.mode === 'upper') {
       pos.y = WORLD_CONFIG.floor2Y;
-    } else if (wp.mode === 'ramp') {
+    } else if (isOnEscalator) {
       pos.y = getRampY(pos.z);
     } else {
-      // If currently descending past rampStartZ, keep smooth Y
       if (pos.z < WORLD_CONFIG.rampStartZ && pos.z > WORLD_CONFIG.rampEndZ && pos.y > 0.05) {
         pos.y = getRampY(pos.z);
       } else {
@@ -245,7 +288,7 @@ export function createBotManager(scene) {
 
         if (bot.carriedCash >= stats.maxCapacity - 0.01) {
           bot.targetShop = bestShop;
-          bot.waypoints = buildRouteToShop(bot.targetShop, bot.laneJitter, bot.useRightRamp);
+          bot.waypoints = buildRouteToShop(bot.targetShop, bot.laneJitter);
           bot.wpIndex = 0;
           bot.state = 'toShop';
         }
@@ -286,7 +329,7 @@ export function createBotManager(scene) {
         if (bot.carriedCash <= 0.01) {
           bot.carriedCash = 0;
           bot.mesh.userData.cashStack.visible = false;
-          bot.waypoints = buildRouteToTruck(bot.targetShop ?? bestShop, bot.laneJitter, bot.useRightRamp);
+          bot.waypoints = buildRouteToTruck(bot.targetShop ?? bestShop, bot.laneJitter);
           bot.wpIndex = 0;
           bot.state = 'toTruck';
         }

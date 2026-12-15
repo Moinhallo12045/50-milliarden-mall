@@ -46,6 +46,7 @@ export function createUIController({
     floorBadge: document.getElementById('hud-floor-badge'),
     botsBadge: document.getElementById('hud-bots-badge'),
     bestShop: document.getElementById('hud-best-shop'),
+    escalatorBadge: document.getElementById('hud-escalator-badge'),
     endlessTag: document.getElementById('hud-endless-tag'),
     timer: document.getElementById('hud-timer'),
     spentLabel: document.getElementById('hud-spent-label'),
@@ -327,7 +328,7 @@ export function createUIController({
     if (phase === 'victory') renderVictoryModal();
   }
 
-  function updateHUD({ floor, activeZone, activeAction }) {
+  function updateHUD({ floor, escalatorInfo, activeZone, activeAction }) {
     const { meta, run, phase } = gameState;
     const maxCap = getMaxCapacity(meta.permUpgrades, run.runUpgrades);
     const fillRatio = maxCap > 0 ? Math.min(1, run.carriedCash / maxCap) : 0;
@@ -349,6 +350,18 @@ export function createUIController({
     const bestShop = getHighestUnlockedShop(run.runSpent);
     const bestRate = getShopSpendRate(bestShop, run.runUpgrades);
     el.bestShop.textContent = `Top-Laden: ${bestShop.shortName} (${bestShop.floorLabel} • ${formatMoney(bestRate)}/s)`;
+
+    if (escalatorInfo) {
+      el.escalatorBadge.classList.remove('hidden');
+      const isAgainst = escalatorInfo.mode === 'against';
+      el.escalatorBadge.classList.toggle('against', isAgainst);
+      const arrow = escalatorInfo.direction === 'up' ? '↑' : '↓';
+      el.escalatorBadge.textContent = isAgainst
+        ? `Rolltreppe ${arrow} Gegenrichtung (-4,5 m/s)`
+        : `Rolltreppe ${arrow} Speed-Boost (+4,5 m/s)`;
+    } else {
+      el.escalatorBadge.classList.add('hidden');
+    }
 
     // Top Center Progress Bars
     el.spentLabel.textContent = formatMoney(run.runSpent);

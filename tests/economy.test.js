@@ -3,6 +3,7 @@ import {
   BASE_CARRY_CAPACITY,
   BASE_RUN_DURATION,
   BASE_WALK_SPEED,
+  ESCALATOR_SPEED,
   GOAL_AMOUNT,
   SHOPS,
   calculateHype,
@@ -10,6 +11,8 @@ import {
   formatTimer,
   getBillStyle,
   getBotStats,
+  getEscalatorConveyorVz,
+  getEscalatorState,
   getHighestUnlockedShop,
   getMaxCapacity,
   getNextLockedShop,
@@ -97,5 +100,24 @@ describe('economy formulas & balancing', () => {
     expect(formatMoney(50_000_000_000)).toBe('50,00 Mrd. €');
     expect(formatTimer(90)).toBe('01:30.0');
     expect(formatTimer(14.85)).toBe('00:14.8');
+  });
+
+  it('computes counter-directional escalator conveyor boost and resistance', () => {
+    expect(getEscalatorConveyorVz('ground')).toBe(0);
+    expect(getEscalatorConveyorVz('upper')).toBe(0);
+    // Right escalator rides UP (toward -Z)
+    expect(getEscalatorConveyorVz('rightRamp')).toBe(-ESCALATOR_SPEED);
+    // Left escalator rides DOWN (toward +Z)
+    expect(getEscalatorConveyorVz('leftRamp')).toBe(ESCALATOR_SPEED);
+
+    expect(getEscalatorState('ground', -6)).toBeNull();
+    // Standing still or riding WITH right escalator -> boost
+    expect(getEscalatorState('rightRamp', 0)).toMatchObject({ direction: 'up', mode: 'boost', speedDelta: ESCALATOR_SPEED });
+    expect(getEscalatorState('rightRamp', -6)).toMatchObject({ direction: 'up', mode: 'boost', speedDelta: ESCALATOR_SPEED });
+    // Walking DOWN (+Z) against right UP escalator -> resistance
+    expect(getEscalatorState('rightRamp', 6)).toMatchObject({ direction: 'up', mode: 'against', speedDelta: -ESCALATOR_SPEED });
+    // Riding WITH left DOWN escalator (+Z) -> boost; walking UP (-Z) against it -> resistance
+    expect(getEscalatorState('leftRamp', 6)).toMatchObject({ direction: 'down', mode: 'boost', speedDelta: ESCALATOR_SPEED });
+    expect(getEscalatorState('leftRamp', -6)).toMatchObject({ direction: 'down', mode: 'against', speedDelta: -ESCALATOR_SPEED });
   });
 });

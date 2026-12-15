@@ -132,6 +132,24 @@ body {
   font-weight: 600;
 }
 
+.escalator-pill {
+  margin-top: 7px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  border: 1px solid rgba(74, 222, 128, 0.55);
+  background: rgba(34, 197, 94, 0.22);
+  color: #dcfce7;
+}
+
+.escalator-pill.against {
+  border-color: rgba(251, 146, 60, 0.75);
+  background: rgba(249, 115, 22, 0.24);
+  color: #ffedd5;
+}
+
 .hud-top-center {
   top: 16px;
   left: 50%;
