@@ -2,6 +2,12 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 1.3.1.1 – 2026-12-15
+
+### Behoben
+- **Erdgeschoss-Ladenschilder nicht mehr abgeschnitten:** Ladenhöhe (`3,45 m`) und Schildposition (`Y = 3,51–4,83 m`) im Erdgeschoss passen jetzt sauber unter die Zwischendecke des Obergeschosses (`Y = 4,95 m`).
+- **Keine Säulen mehr vor Ladenöffnungen:** Die Wand-Säulen entlang beider Mall-Seiten stehen jetzt strikt zwischen den Ladenfronten statt mitten vor Elektronik-Markt, Sneaker-Store, Gucci-Boutique oder Privatinsel-Makler.
+
 ## 1.3.1 – 2026-12-15
 
 ### Geändert

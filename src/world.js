@@ -734,15 +734,15 @@ function buildShopProps(shopId, accentColor) {
   });
 
   if (shopId === 'kiosk') {
-    // Striped kiosk awning + counter + POS screen + colorful candy shelves
+    // Striped kiosk awning + counter + POS screen + Spezi pyramid & vending machine
     const awningColors = ['#38bdf8', '#f8fafc'];
     for (let i = 0; i < 8; i++) {
       const stripe = new THREE.Mesh(
-        new THREE.BoxGeometry(1.1, 0.14, 0.92),
+        new THREE.BoxGeometry(1.0, 0.12, 0.92),
         new THREE.MeshStandardMaterial({ color: awningColors[i % 2], roughness: 0.45 }),
       );
-      stripe.position.set(0.45, 3.65, -3.2 + i * 0.92);
-      stripe.rotation.z = -0.28;
+      stripe.position.set(0.45, 3.05, -3.2 + i * 0.92);
+      stripe.rotation.z = -0.26;
       group.add(stripe);
     }
 
@@ -804,10 +804,10 @@ function buildShopProps(shopId, accentColor) {
     group.add(speziMachine);
 
     const shelf = new THREE.Mesh(
-      new THREE.BoxGeometry(0.65, 2.8, 4.2),
+      new THREE.BoxGeometry(0.65, 2.55, 4.2),
       new THREE.MeshStandardMaterial({ color: '#e0f2fe', roughness: 0.4 }),
     );
-    shelf.position.set(4.5, 1.4, 1.1);
+    shelf.position.set(4.5, 1.28, 1.1);
     group.add(shelf);
   } else if (shopId === 'sneaker') {
     // Illuminated sneaker gallery pedestals + backlit shoe wall
@@ -862,7 +862,7 @@ function buildShopProps(shopId, accentColor) {
           emissiveIntensity: 0.95,
         }),
       );
-      bar.position.set(4.8, 1.2 + row * 1.0, 0);
+      bar.position.set(4.8, 1.0 + row * 0.85, 0);
       group.add(bar);
     }
   } else if (shopId === 'electronics') {
@@ -870,14 +870,14 @@ function buildShopProps(shopId, accentColor) {
     const screenColors = ['#38bdf8', '#818cf8', '#22d3ee'];
     for (let i = 0; i < 3; i++) {
       const frame = new THREE.Mesh(
-        new THREE.BoxGeometry(0.18, 1.65, 2.2),
+        new THREE.BoxGeometry(0.18, 1.5, 2.2),
         new THREE.MeshStandardMaterial({ color: '#090d16', metalness: 0.7, roughness: 0.2 }),
       );
-      frame.position.set(4.5, 2.35, -2.45 + i * 2.45);
+      frame.position.set(4.5, 2.02, -2.45 + i * 2.45);
       group.add(frame);
 
       const screen = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.02, 1.44),
+        new THREE.PlaneGeometry(2.02, 1.3),
         new THREE.MeshStandardMaterial({
           color: screenColors[i],
           emissive: screenColors[i],
@@ -885,7 +885,7 @@ function buildShopProps(shopId, accentColor) {
         }),
       );
       screen.rotation.y = -Math.PI / 2;
-      screen.position.set(4.39, 2.35, -2.45 + i * 2.45);
+      screen.position.set(4.39, 2.02, -2.45 + i * 2.45);
       group.add(screen);
     }
 
@@ -948,9 +948,9 @@ function buildShopProps(shopId, accentColor) {
     }
 
     // Golden back arch
-    const arch = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.12, 12, 32, Math.PI), goldMat);
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(1.65, 0.12, 12, 32, Math.PI), goldMat);
     arch.rotation.y = Math.PI / 2;
-    arch.position.set(4.7, 1.6, 0);
+    arch.position.set(4.7, 1.35, 0);
     group.add(arch);
   } else if (shopId === 'supercar') {
     // Rotating red hypercar on glowing showroom turntable
@@ -1777,12 +1777,16 @@ export function buildMallWorld(scene) {
   backWall.receiveShadow = true;
   mallGroup.add(backWall);
 
-  // Side corridor walls + architectural columns with glowing vertical accent strips
+  // Side corridor walls + architectural columns placed strictly BETWEEN storefronts (never blocking shops!)
   const columnGlowMat = new THREE.MeshStandardMaterial({
     color: '#e0f2fe',
     emissive: '#38bdf8',
     emissiveIntensity: 0.9,
   });
+  const pillarZBySide = {
+    [-1]: [8, -2, -12.5, -24, -32.2, -48.5],
+    [1]: [8, -2, -14, -24, -38.5, -48.5],
+  };
   for (const sideSign of [-1, 1]) {
     const outerSideWall = new THREE.Mesh(
       new THREE.BoxGeometry(1.0, WORLD_CONFIG.ceilingY, 72),
@@ -1791,7 +1795,7 @@ export function buildMallWorld(scene) {
     outerSideWall.position.set(sideSign * 16.5, WORLD_CONFIG.ceilingY / 2, -22);
     mallGroup.add(outerSideWall);
 
-    for (let z = 8; z >= -52; z -= 12) {
+    for (const z of pillarZBySide[sideSign]) {
       const pillar = new THREE.Mesh(
         new THREE.BoxGeometry(0.9, WORLD_CONFIG.ceilingY, 0.9),
         trimMat,
@@ -1801,7 +1805,10 @@ export function buildMallWorld(scene) {
       pillar.receiveShadow = true;
       mallGroup.add(pillar);
 
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.08, WORLD_CONFIG.ceilingY - 1.5, 0.16), columnGlowMat);
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, WORLD_CONFIG.ceilingY - 1.5, 0.16),
+        columnGlowMat,
+      );
       strip.position.set(sideSign * 10.12, WORLD_CONFIG.ceilingY / 2, z);
       mallGroup.add(strip);
     }
@@ -2151,8 +2158,10 @@ export function buildMallWorld(scene) {
     }
     shopGroup.add(facadeGroup);
 
+    const isGroundFloor = layout.floor === 1;
     const alcoveWidth = isBack ? 11.5 : 8.2;
-    const alcoveHeight = isBack ? 5.6 : 4.5;
+    // Keep Ground Floor alcove + sign strictly below Floor 2 ceiling slab (Y = 4.95m)!
+    const alcoveHeight = isBack ? 5.6 : isGroundFloor ? 3.45 : 4.5;
     const alcoveDepth = 5.4;
 
     const shopBgMat = new THREE.MeshStandardMaterial({
@@ -2221,12 +2230,15 @@ export function buildMallWorld(scene) {
       shop.id === 'gucci' ? '#09090b' : '#0f172a',
       `TIER ${shop.tier}`,
     );
+    const signWidth = isBack ? 9.4 : isGroundFloor ? 6.6 : 7.0;
+    const signHeight = isGroundFloor ? 1.32 : 2.0;
+    const signCenterY = isGroundFloor ? alcoveHeight + 0.72 : alcoveHeight + 0.85;
     const signMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(isBack ? 9.4 : 7.0, 2.0),
+      new THREE.PlaneGeometry(signWidth, signHeight),
       new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide }),
     );
     signMesh.rotation.y = -Math.PI / 2;
-    signMesh.position.set(-0.12, alcoveHeight + 0.85, 0);
+    signMesh.position.set(-0.12, signCenterY, 0);
     facadeGroup.add(signMesh);
 
     const props = buildShopProps(shop.id, shop.color);
@@ -2259,11 +2271,11 @@ export function buildMallWorld(scene) {
 
     const lockTex = makeLockBannerTexture(shop);
     const lockBanner = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.4, 1.65),
+      new THREE.PlaneGeometry(isGroundFloor ? 4.0 : 4.4, isGroundFloor ? 1.45 : 1.65),
       new THREE.MeshBasicMaterial({ map: lockTex, side: THREE.DoubleSide }),
     );
     lockBanner.rotation.y = -Math.PI / 2;
-    lockBanner.position.set(-0.32, 2.15, 0);
+    lockBanner.position.set(-0.32, alcoveHeight * 0.48, 0);
     barrierGroup.add(lockBanner);
 
     facadeGroup.add(barrierGroup);
