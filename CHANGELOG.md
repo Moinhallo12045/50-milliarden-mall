@@ -2,6 +2,12 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 1.3.1 – 2026-12-15
+
+### Geändert
+- **Echtes `ue`-Logo auf allem Geld:** Das authentische geschwungene `ue`-Logo ersetzt jetzt den Text auf den Geldscheinen in der First-Person-Hand, auf den Geldstapeln am Transporter sowie auf der goldenen Atrium-Brunnen-Münze.
+- **Saubere Rolltreppen-Optik:** Die auffälligen Richtungstafeln, Speed-Texte und das Rolltreppen-HUD-Badge wurden entfernt – die animierten grünen (`↑`) und orangen (`↓`) Stufen sprechen jetzt ganz natürlich für sich, während die Förderband-Physik (`+4,5 m/s` / `-4,5 m/s`) unverändert aktiv bleibt.
+
 ## 1.3 – 2026-12-15
 
 ### Neu

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SHOPS, formatMoney, getBillStyle } from './economy.js';
+import { drawTintedUELogo, onUELogoReady } from './ueLogo.js';
 
 export const WORLD_CONFIG = {
   floor2Y: 5.5,
@@ -229,30 +230,26 @@ function makeEscalatorTexture(direction = 'up') {
   return tex;
 }
 
-function makeEscalatorBadgeTexture(label, sublabel, accentColor, bgColor = '#0f172a') {
+function makeTruckCashTopTexture() {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 160;
+  canvas.width = 256;
+  canvas.height = 128;
   const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = bgColor;
-  ctx.fillRect(0, 0, 512, 160);
-  ctx.strokeStyle = accentColor;
-  ctx.lineWidth = 10;
-  ctx.strokeRect(8, 8, 496, 144);
-
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 44px system-ui, -apple-system, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(label, 256, 62);
-
-  ctx.fillStyle = accentColor;
-  ctx.font = '800 28px system-ui, -apple-system, sans-serif';
-  ctx.fillText(sublabel, 256, 116);
-
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+
+  function render() {
+    ctx.fillStyle = '#4ade80';
+    ctx.fillRect(0, 0, 256, 128);
+    ctx.strokeStyle = '#14532d';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(8, 8, 240, 112);
+    drawTintedUELogo(ctx, 128, 64, 150, 82, '#14532d', 0.94);
+    tex.needsUpdate = true;
+  }
+
+  render();
+  onUELogoReady(render);
   return tex;
 }
 
@@ -354,40 +351,39 @@ function makeUECoinTexture() {
   canvas.width = 512;
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
-
-  const grad = ctx.createRadialGradient(256, 256, 30, 256, 256, 256);
-  grad.addColorStop(0, '#fef08a');
-  grad.addColorStop(0.65, '#facc15');
-  grad.addColorStop(1, '#ca8a04');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Embossed outer ring
-  ctx.strokeStyle = '#78350f';
-  ctx.lineWidth = 18;
-  ctx.beginPath();
-  ctx.arc(256, 256, 222, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.strokeStyle = '#fef9c3';
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.arc(256, 256, 198, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Bold UE monogram
-  ctx.fillStyle = '#451a03';
-  ctx.font = '900 205px system-ui, -apple-system, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('UE', 256, 252);
-
-  ctx.fillStyle = '#78350f';
-  ctx.font = '800 34px system-ui, -apple-system, sans-serif';
-  ctx.fillText('★ 50 MRD. ★', 256, 386);
-
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+
+  function render() {
+    const grad = ctx.createRadialGradient(256, 256, 30, 256, 256, 256);
+    grad.addColorStop(0, '#fef08a');
+    grad.addColorStop(0.65, '#facc15');
+    grad.addColorStop(1, '#ca8a04');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Embossed outer coin rings
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 18;
+    ctx.beginPath();
+    ctx.arc(256, 256, 222, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#fef9c3';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(256, 256, 198, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Real handwritten UE logo embossed on the golden coin (subtle highlight + deep bronze)
+    drawTintedUELogo(ctx, 259, 259, 310, 200, '#fef08a', 0.65);
+    drawTintedUELogo(ctx, 256, 256, 310, 200, '#451a03', 0.96);
+
+    tex.needsUpdate = true;
+  }
+
+  render();
+  onUELogoReady(render);
   return tex;
 }
 
@@ -1343,15 +1339,23 @@ function buildArmoredTruck() {
     [-0.25, 0.2, -3.65],
     [0.42, 0.2, -3.55],
   ];
+  const cashTopMat = new THREE.MeshStandardMaterial({
+    map: makeTruckCashTopTexture(),
+    emissive: '#16a34a',
+    emissiveIntensity: 0.28,
+    roughness: 0.35,
+  });
+  const bundleMats = [cashMat, cashMat, cashTopMat, cashMat, cashMat, cashMat];
   for (const [cx, cy, cz] of stackPositions) {
-    const bundle = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.26, 0.34), cashMat);
+    const bundle = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.26, 0.34), bundleMats);
     bundle.position.set(cx, cy, cz);
     bundle.rotation.y = (cx + cz) * 1.3;
     truck.add(bundle);
 
-    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.28, 0.36), bandMat);
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.28, 0.36), bandMat);
     strap.position.copy(bundle.position);
     strap.rotation.copy(bundle.rotation);
+    strap.translateX(-0.14);
     truck.add(strap);
   }
 
@@ -2001,21 +2005,6 @@ export function buildMallWorld(scene) {
       bar.rotation.x = rampAngle;
       mallGroup.add(bar);
     }
-
-    // Clear illuminated direction portal signs at bottom (EG) & top (OG)
-    const bottomSignTex = isUp
-      ? makeEscalatorBadgeTexture('↑ HOCH INS OG', '+4,5 m/s SPEED-BOOST', '#4ade80', '#052e16')
-      : makeEscalatorBadgeTexture('↓ AUSGANG EG', 'GEGENRICHTUNG (-SPEED)', '#fb923c', '#2a1205');
-    const bottomSign = makeDoubleSidedSign(2.8, 0.88, bottomSignTex);
-    bottomSign.position.set(centerX, 2.75, WORLD_CONFIG.rampStartZ + 0.05);
-    mallGroup.add(bottomSign);
-
-    const topSignTex = isUp
-      ? makeEscalatorBadgeTexture('↑ ANKUNFT OG', 'GEGENRICHTUNG (-SPEED)', '#4ade80', '#052e16')
-      : makeEscalatorBadgeTexture('↓ RUNTER INS EG', '+4,5 m/s SPEED-BOOST', '#fb923c', '#2a1205');
-    const topSign = makeDoubleSidedSign(2.8, 0.88, topSignTex);
-    topSign.position.set(centerX, WORLD_CONFIG.floor2Y + 2.55, WORLD_CONFIG.rampEndZ - 0.15);
-    mallGroup.add(topSign);
   }
 
   // Left Escalator = DOWN (OG -> EG), Right Escalator = UP (EG -> OG)
@@ -2024,13 +2013,13 @@ export function buildMallWorld(scene) {
 
   const upperGuideTex = makeSignTexture(
     'OBERGESCHOSS • LUXUS-ETAGE',
-    'Rechts ↑ Hoch (+Speed)  •  Links ↓ Runter (+Speed)',
+    'Tier 5 Sportwagen  •  Tier 6 Privatinsel  •  Tier 7 Raumfahrt',
     '#facc15',
     '#1e1b4b',
-    'ROLLTREPPEN',
+    '↑ OG',
   );
   const upperGuideSign = makeDoubleSidedSign(9.6, 2.2, upperGuideTex);
-  upperGuideSign.position.set(0, WORLD_CONFIG.floor2Y + 3.65, -20.8);
+  upperGuideSign.position.set(0, WORLD_CONFIG.floor2Y + 2.9, -20.8);
   mallGroup.add(upperGuideSign);
 
   // Subtle authentic Huebi Easter Eggs: Monopoly-Geld Poster + Spezi Crates + 2nd Spezi Machine on OG!

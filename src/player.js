@@ -7,6 +7,7 @@ import {
   getEscalatorState,
   getWalkSpeed,
 } from './economy.js';
+import { drawTintedUELogo, onUELogoReady } from './ueLogo.js';
 import { SHOP_LAYOUTS, WORLD_CONFIG, getRampY } from './world.js';
 
 const EYE_HEIGHT = 1.68;
@@ -15,32 +16,46 @@ const MAX_STACK_BUNDLES = 16;
 
 function makeBillTexture(style) {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 128;
+  canvas.width = 512;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = style.color;
-  ctx.fillRect(0, 0, 256, 128);
-
-  ctx.strokeStyle = style.bandColor;
-  ctx.lineWidth = 8;
-  ctx.strokeRect(8, 8, 240, 112);
-
-  // Center currency strap
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(102, 0, 52, 128);
-  ctx.fillStyle = style.bandColor;
-  ctx.fillRect(106, 0, 44, 128);
-
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 30px system-ui, -apple-system, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(style.label, 52, 64, 82);
-  ctx.fillText(style.label, 204, 64, 82);
-
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+
+  function render() {
+    ctx.clearRect(0, 0, 512, 256);
+
+    // Rich banknote base
+    ctx.fillStyle = style.color;
+    ctx.fillRect(0, 0, 512, 256);
+
+    // Ornate banknote inner & outer framing lines
+    ctx.strokeStyle = style.bandColor;
+    ctx.lineWidth = 14;
+    ctx.strokeRect(14, 14, 484, 228);
+    ctx.lineWidth = 4;
+    ctx.strokeRect(30, 30, 452, 196);
+
+    // Subtle guilloche oval emblem in the middle
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(256, 128, 138, 86, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sleek currency strap on the side (leaves center open for the real UE logo!)
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(72, 0, 54, 256);
+    ctx.fillStyle = style.bandColor;
+    ctx.fillRect(78, 0, 42, 256);
+
+    // Genuine handwritten UE logo right in the center of the bill (no text!)
+    drawTintedUELogo(ctx, 276, 128, 220, 128, style.bandColor, 0.96);
+
+    tex.needsUpdate = true;
+  }
+
+  render();
+  onUELogoReady(render);
   return tex;
 }
 
