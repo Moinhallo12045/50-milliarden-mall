@@ -104,10 +104,25 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
     callback(permission === 'pointerLock');
   });
+  session.defaultSession.setPermissionCheckHandler((_webContents, permission) => {
+    return permission === 'pointerLock';
+  });
 
   // Minimaler whitelisted IPC-Handler für den „Spiel beenden“-Button im Hauptmenü
   ipcMain.on('desktop:quit', () => {
     app.quit();
+  });
+
+  // Automatisches PointerLock-Capturing in der Desktop-App (statisch, kein Renderer-Code, nur bei fokussiertem Fenster)
+  ipcMain.on('desktop:lockPointer', (event) => {
+    const senderWin = BrowserWindow.fromWebContents(event.sender);
+    if (!senderWin || senderWin.isDestroyed() || !senderWin.isFocused()) return;
+    event.sender
+      .executeJavaScript(
+        '(() => { const c = document.getElementById("game-canvas"); if (c && document.pointerLockElement !== c && c.requestPointerLock) { const p = c.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } })()',
+        true,
+      )
+      .catch(() => {});
   });
 
   // Streng gewhitelisteter Handler für externe GitHub-Issue-Links aus dem Feedback-Modal

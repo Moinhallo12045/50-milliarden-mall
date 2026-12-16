@@ -5,4 +5,5 @@ contextBridge.exposeInMainWorld('desktopApp', {
   platform: process.platform,
   quit: () => ipcRenderer.send('desktop:quit'),
   openExternal: (url) => ipcRenderer.send('desktop:openExternal', url),
+  lockPointer: () => ipcRenderer.send('desktop:lockPointer'),
 });

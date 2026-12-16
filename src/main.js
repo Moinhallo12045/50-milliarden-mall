@@ -85,11 +85,11 @@ let spendPopupAccum = 0;
 let spendPopupTimer = 0;
 let spendPopupShopId = null;
 
-// Stabilisierte PointerLock-Steuerung (inkl. Chromium-/Electron-Cooldown-Handling!)
+// Automatisches Maus-Capturing (PointerLock + nahtloser Free-Look-Fallback ohne Klick-Zwang)
 let suppressPauseOnUnlock = false;
 let wasPointerLocked = false;
-let lastPointerUnlockAt = 0;
-let isDraggingLook = false;
+let lastEscapeUnlockAt = 0;
+let lastFallbackMouse = null;
 let relockTimerId = null;
 
 let titleOrbitTime = 0;
@@ -164,16 +164,21 @@ function applyGraphicsQuality() {
   composer.setSize(window.innerWidth, window.innerHeight);
 }
 
-function updateLockHint() {
-  const unlockedWhilePlaying =
-    gameState.phase === 'playing' && document.pointerLockElement !== canvas;
-  ui.setLockHintVisible(unlockedWhilePlaying);
+function syncCaptureMode() {
+  const modalOpen =
+    ui.isSettingsOpen() || ui.isHowtoOpen() || ui.isCreditsOpen() || ui.isFeedbackOpen();
+  const capturing = gameState.phase === 'playing' && !modalOpen;
+  document.body.classList.toggle('playing-capture', capturing);
+  ui.setLockHintVisible(false);
+  if (!capturing) {
+    lastFallbackMouse = null;
+  }
 }
 
 function requestPointerLockSafe({ allowDeferredRetry = true } = {}) {
+  syncCaptureMode();
   if (gameState.phase !== 'playing') return;
   if (document.pointerLockElement === canvas) {
-    updateLockHint();
     return;
   }
   if (relockTimerId) {
@@ -183,33 +188,35 @@ function requestPointerLockSafe({ allowDeferredRetry = true } = {}) {
 
   const attempt = () => {
     if (gameState.phase !== 'playing' || document.pointerLockElement === canvas) return;
+    // In der Desktop-App (Electron) per User-Gesture-IPC auch ohne Klick sofort einrasten
+    if (window.desktopApp?.lockPointer) {
+      window.desktopApp.lockPointer();
+    }
     try {
       if (canvas.requestPointerLock) {
         const maybePromise = canvas.requestPointerLock();
         if (maybePromise && typeof maybePromise.catch === 'function') {
           maybePromise.catch(() => {
-            updateLockHint();
+            // Free-Look-Fallback uebernimmt nahtlos bis zur naechsten Eingabe
           });
         }
       }
     } catch {
-      updateLockHint();
+      // Free-Look-Fallback uebernimmt nahtlos
     }
   };
 
-  // Respektiere den Chromium-/Electron-PointerLock-Cooldown (~1,25 s nach Escape), statt still zu scheitern!
-  const elapsedSinceUnlock = performance.now() - lastPointerUnlockAt;
-  if (allowDeferredRetry && elapsedSinceUnlock < 1300) {
+  // Respektiere den Chromium-/Electron-PointerLock-Cooldown (~1,25 s) nur nach echtem Escape-Unlock
+  const elapsedSinceEscape = performance.now() - lastEscapeUnlockAt;
+  if (allowDeferredRetry && lastEscapeUnlockAt > 0 && elapsedSinceEscape < 1300) {
     attempt();
     relockTimerId = window.setTimeout(() => {
       relockTimerId = null;
       attempt();
-      updateLockHint();
-    }, Math.max(80, 1320 - elapsedSinceUnlock));
+    }, Math.max(80, 1320 - elapsedSinceEscape));
   } else {
     attempt();
   }
-  updateLockHint();
 }
 
 function exitPointerLockSafe() {
@@ -217,6 +224,7 @@ function exitPointerLockSafe() {
     window.clearTimeout(relockTimerId);
     relockTimerId = null;
   }
+  lastFallbackMouse = null;
   try {
     if (document.pointerLockElement && document.exitPointerLock) {
       suppressPauseOnUnlock = true;
@@ -225,7 +233,7 @@ function exitPointerLockSafe() {
   } catch {
     // ignore
   }
-  ui.setLockHintVisible(false);
+  syncCaptureMode();
 }
 
 function pauseFromFocusLoss() {
@@ -632,19 +640,9 @@ ui.syncPhase();
 }
 
 // =========================================================================
-// INPUT, STABILER POINTERLOCK & AUTO-PAUSE BEI TAB-/FENSTERWECHSEL
+// INPUT, AUTOMATISCHES MAUS-CAPTURING & AUTO-PAUSE BEI TAB-/FENSTERWECHSEL
 // =========================================================================
-canvas.addEventListener('mousedown', (e) => {
-  if (e.button === 0 && gameState.phase === 'playing') {
-    audio.unlock();
-    if (document.pointerLockElement !== canvas) {
-      isDraggingLook = true;
-      requestPointerLockSafe({ allowDeferredRetry: false });
-    }
-  }
-});
-
-canvas.addEventListener('click', () => {
+window.addEventListener('pointerdown', () => {
   if (gameState.phase === 'playing' && document.pointerLockElement !== canvas) {
     audio.unlock();
     requestPointerLockSafe({ allowDeferredRetry: false });
@@ -655,37 +653,61 @@ document.addEventListener('pointerlockchange', () => {
   const isLocked = document.pointerLockElement === canvas;
   if (isLocked) {
     wasPointerLocked = true;
-    isDraggingLook = false;
-    updateLockHint();
+    lastFallbackMouse = null;
+    syncCaptureMode();
     return;
   }
-  lastPointerUnlockAt = performance.now();
+  const wasProgrammatic = suppressPauseOnUnlock;
+  if (!wasProgrammatic) {
+    lastEscapeUnlockAt = performance.now();
+  }
   player.clearKeys();
-  const shouldPause = wasPointerLocked && !suppressPauseOnUnlock;
+  const shouldPause = wasPointerLocked && !wasProgrammatic;
   wasPointerLocked = false;
   suppressPauseOnUnlock = false;
   if (shouldPause && gameState.phase === 'playing') {
     gameState.setPhase('paused');
     ui.syncPhase();
   }
-  updateLockHint();
+  syncCaptureMode();
 });
 
 document.addEventListener('pointerlockerror', () => {
-  updateLockHint();
+  syncCaptureMode();
 });
 
-window.addEventListener('mouseup', () => {
-  isDraggingLook = false;
+document.addEventListener('mouseleave', () => {
+  lastFallbackMouse = null;
+});
+
+window.addEventListener('focus', () => {
+  lastFallbackMouse = null;
+  if (gameState.phase === 'playing' && document.pointerLockElement !== canvas) {
+    requestPointerLockSafe();
+  }
 });
 
 document.addEventListener('mousemove', (e) => {
-  if (
-    gameState.phase === 'playing' &&
-    (document.pointerLockElement === canvas || isDraggingLook)
-  ) {
+  if (gameState.phase !== 'playing') return;
+  if (ui.isSettingsOpen() || ui.isHowtoOpen() || ui.isCreditsOpen() || ui.isFeedbackOpen()) return;
+
+  if (document.pointerLockElement === canvas) {
+    lastFallbackMouse = null;
     player.onMouseMove(e.movementX, e.movementY);
+    return;
   }
+
+  // Nahtloser Free-Look-Fallback ohne Klick-Zwang, falls Browser-PointerLock noch kurz auf eine Taste wartet
+  if (lastFallbackMouse !== null) {
+    const rawDx = e.clientX - lastFallbackMouse.x;
+    const rawDy = e.clientY - lastFallbackMouse.y;
+    const dx = Math.max(-90, Math.min(90, rawDx));
+    const dy = Math.max(-90, Math.min(90, rawDy));
+    if (dx !== 0 || dy !== 0) {
+      player.onMouseMove(dx, dy);
+    }
+  }
+  lastFallbackMouse = { x: e.clientX, y: e.clientY };
 });
 
 // Auto-Pause bei Tab-Wechsel oder Fensterverlust!
@@ -762,8 +784,8 @@ window.addEventListener('keydown', (e) => {
     }
   }
 
-  // [E] im Terminal oder an der geheimen Slotmachine öffnet das jeweilige Menü
-  if (e.code === 'KeyE' && !e.repeat && gameState.phase === 'playing') {
+  // [F] im Terminal oder an der geheimen Slotmachine öffnet das jeweilige Menü
+  if (e.code === 'KeyF' && !e.repeat && gameState.phase === 'playing') {
     if (activeZone?.type === 'terminal') {
       openUpgradesModal();
       return;
@@ -808,6 +830,7 @@ window.addEventListener('keydown', (e) => {
     if (gameState.phase === 'playing' && document.pointerLockElement !== canvas) {
       player.clearKeys();
       gameState.setPhase('paused');
+      syncCaptureMode();
       ui.syncPhase();
       return;
     }
@@ -831,6 +854,10 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (gameState.phase === 'playing') {
+    if (document.pointerLockElement !== canvas) {
+      audio.unlock();
+      requestPointerLockSafe({ allowDeferredRetry: false });
+    }
     player.setKey(e.code, true);
   }
 });
@@ -1058,7 +1085,7 @@ function tick() {
       }
     }
 
-    // 3. Aufnehmen & Ausgeben ([E] ODER automatisch mit „Geld-Staubsauger“!)
+    // 3. Aufnehmen & Ausgeben ([F] ODER automatisch mit „Geld-Staubsauger“!)
     const hasAutoE = (gameState.meta.permUpgrades.autoInteract ?? 0) >= 1;
     activeAction = null;
 

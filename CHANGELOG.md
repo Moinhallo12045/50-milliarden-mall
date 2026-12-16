@@ -2,6 +2,12 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.3.1 – 2026-12-16
+
+### Verbessert
+- **Automatisches Maus-Capturing ohne Klick-Zwang:** Im aktiven Spiel (`playing`) wird die Maus jetzt direkt automatisch erfasst (in der Desktop-App über einen sicheren Electron-IPC-Handler `desktop:lockPointer` auch direkt nach dem Intro-Ende und Menü-Schließen ohne extra Klick; im Browser per sofortigem, nahtlosem Free-Look-Fallback ohne Klick plus automatischem Hardware-PointerLock-Einrasten bei der ersten Taste/Eingabe). Der störende Hinweis *„Klicke ins Bild zum Umsehen“* entfällt, und der Chromium-Escape-Cooldown greift nicht mehr unnötig nach dem Schließen von Upgrade-/Slotmachine-Menüs.
+- **Interaktionen vollständig auf `[F]` verlegt:** Aufnehmen am Transporter, Ausgeben in den Läden sowie das Öffnen von 3D-Upgrade-Terminal und geheimer Slotmachine liegen jetzt durchgängig auf **`[F]`** (inkl. aller HUD-Prompts, 3D-Terminal-Grafik, Skilltree-Texte, Hauptmenü & Anleitung).
+
 ## 3.3 – 2026-12-16
 
 ### Neu

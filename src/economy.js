@@ -258,7 +258,7 @@ export const PERM_UPGRADES = {
     parentId: null,
     x: 31,
     y: 22,
-    effectLabel: 'Automatisches Aufnehmen am Van & Ausgeben in allen Läden (kein [E] mehr nötig)',
+    effectLabel: 'Automatisches Aufnehmen am Van & Ausgeben in allen Läden (kein [F] mehr nötig)',
     baseCost: 2,
     factor: 1.0,
     maxLevel: 1,

@@ -2329,7 +2329,7 @@ function makeTerminalScreenTexture() {
 
   ctx.fillStyle = '#14422f';
   ctx.font = '900 27px system-ui, -apple-system, sans-serif';
-  ctx.fillText('[E] / [Tab] / [U] ÖFFNEN', 256, 322);
+  ctx.fillText('[F] / [Tab] / [U] ÖFFNEN', 256, 322);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

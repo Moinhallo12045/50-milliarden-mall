@@ -925,8 +925,8 @@ export function createUIController({
 
     if (key === 'autoInteract') {
       return isMax
-        ? 'Aktiv: Auto-Aufnehmen & Auto-Ausgeben (kein [E] nötig)'
-        : 'Manuell [E] → Vollautomatisch im Zonen-Radius';
+        ? 'Aktiv: Auto-Aufnehmen & Auto-Ausgeben (kein [F] nötig)'
+        : 'Manuell [F] → Vollautomatisch im Zonen-Radius';
     }
     if (key === 'mobileBanking') {
       return isMax
@@ -1594,14 +1594,14 @@ export function createUIController({
           ? '🧲 Geld-Staubsauger nimmt automatisch auf…'
           : activeAction === 'pickup'
             ? 'Nehme Huebenthaler auf…'
-            : '[E] gedrückt halten – Huebenthaler aufnehmen';
+            : '[F] gedrückt halten – Huebenthaler aufnehmen';
         setMoney(el.promptSub, pickupRate, { prefix: 'Tempo: ', suffix: '/Sek.' });
         el.promptBarWrap.classList.remove('hidden');
         el.promptBar.style.width = `${fillRatio * 100}%`;
       }
     } else if (activeZone.type === 'terminal') {
       el.prompt.classList.remove('locked');
-      el.promptText.textContent = '🖥️ [E] / [Tab] / [U] – Upgrade-Terminal öffnen';
+      el.promptText.textContent = '🖥️ [F] / [Tab] / [U] – Upgrade-Terminal öffnen';
       setMoney(el.promptSub, run.cashback, {
         prefix: anyAffordable ? 'Cashback bereit: ' : 'Cashback: ',
         suffix: ' • Schnell-Kauf [1]–[5] & MAX',
@@ -1609,7 +1609,7 @@ export function createUIController({
       el.promptBarWrap.classList.add('hidden');
     } else if (activeZone.type === 'slotmachine') {
       el.prompt.classList.remove('locked');
-      el.promptText.textContent = '🪙 [E] – Geheimer Huebenthaler-Automat';
+      el.promptText.textContent = '🪙 [F] – Geheimer Huebenthaler-Automat';
       el.promptSub.textContent = 'Nur Cashback-Einsatz • > 130 % Ø-Auszahlung + Kronkorken!';
       el.promptBarWrap.classList.add('hidden');
     } else if (activeZone.type === 'belt') {
@@ -1669,7 +1669,7 @@ export function createUIController({
           ? `🧲 Auto-Kauf bei ${shop.name}…`
           : activeAction === 'spend'
             ? `Gibst Huebenthaler aus bei ${shop.name}…`
-            : `[E] gedrückt halten – Ausgeben bei ${shop.name}`;
+            : `[F] gedrückt halten – Ausgeben bei ${shop.name}`;
         setMoney(el.promptSub, rate, { prefix: 'Tempo: ', suffix: '/Sek. • +20 % Cashback' });
         el.promptBarWrap.classList.remove('hidden');
         el.promptBar.style.width = `${fillRatio * 100}%`;

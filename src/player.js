@@ -251,7 +251,7 @@ export function createPlayerController(camera) {
       case 'ShiftRight':
         keys.sprint = pressed;
         break;
-      case 'KeyE':
+      case 'KeyF':
         keys.interact = pressed;
         break;
       default:
