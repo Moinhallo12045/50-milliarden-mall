@@ -1,16 +1,19 @@
 import {
   CASHBACK_RATE,
   DEFAULT_BOT_NAMES,
-  GAMBA_DURATION,
+  GOLD_CASE_DURATION,
   GOAL_AMOUNT,
+  LOCKED_FIRST_BOT_NAME,
   PERM_UPGRADES,
   PERM_UPGRADE_IDS,
   RUN_UPGRADES,
   SHOPS,
+  SLOT_MIN_BET,
   TURBO_COOLDOWN,
   TURBO_DURATION,
-  calculateHype,
-  calculateTotalInvestedHype,
+  calculateKronkorken,
+  calculateMaxAffordableRunUpgrade,
+  calculateTotalInvestedKronkorken,
   getAutomationStats,
   getMaxCapacity,
   getPermUpgradeCost,
@@ -21,20 +24,55 @@ import {
   getShopSpendRate,
   isPermUpgradeUnlocked,
   isShopUnlocked,
+  rollSlotOutcome,
 } from './economy.js';
 
 export const STORAGE_KEY = 'mall_50b_save_v1';
+
+// Deterministischer Integritäts-Schlüssel & Multi-Round-Hash (erkennt manuelles Editieren im localStorage)
+const INTEGRITY_SALT = '50MrdMall::Huebenthaler::Kronkorken::v3#91a7c4';
+
+function canonicalStringify(value) {
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalStringify(item)).join(',')}]`;
+  }
+  const keys = Object.keys(value).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalStringify(value[k])}`).join(',')}}`;
+}
+
+export function computeSaveSignature(meta) {
+  const payload = `${INTEGRITY_SALT}|${canonicalStringify(meta)}`;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b1;
+  for (let i = 0; i < payload.length; i++) {
+    const ch = payload.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= ch + ((i * 31) & 0xff);
+    h2 = Math.imul(h2 ^ (h2 >>> 13), 0x85ebca6b) >>> 0;
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 0x22468225) >>> 0;
+  h2 = Math.imul(h2 ^ (h2 >>> 15), 0xc2b2ae35) >>> 0;
+  return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+}
 
 function createDefaultPermUpgrades() {
   return {
     autoInteract: 0,
     mobileBanking: 0,
+    startSpeed: 0,
     policeDelay: 0,
     billSize: 0,
-    gambaDrops: 0,
+    goldCaseDrops: 0,
+    startCheckout: 0,
     startCapacity: 0,
+    startPickup: 0,
     turboSkill: 0,
     bots: 0,
+    startAutomation: 0,
     logisticsSpeed: 0,
     logisticsCapacity: 0,
   };
@@ -42,14 +80,16 @@ function createDefaultPermUpgrades() {
 
 function createDefaultMeta() {
   return {
-    version: 2,
-    hype: 0,
+    version: 3,
+    kronkorken: 0,
     runNumber: 1,
     bestRunSpent: 0,
     totalLifetimeSpent: 0,
     victories: 0,
     bestVictorySeconds: null,
     muted: false,
+    volume: 0.75,
+    mouseSensitivity: 1.0,
     highQuality: true,
     introSeen: false,
     botNames: [...DEFAULT_BOT_NAMES],
@@ -72,10 +112,12 @@ function createRunState(meta) {
     victoryTriggered: false,
     victoryIsNewPB: false,
     endlessContinued: false,
-    lastHypeEarned: 0,
-    // Active Escalation Buffs (v2.0)
-    gambaTimer: 0,
-    gambaPickups: 0,
+    lastKronkorkenEarned: 0,
+    slotKronkorkenEarned: 0,
+    slotSpins: 0,
+    // Aktive Buffs (v3.0 — Goldkoffer + [Q]-Turbo)
+    goldCaseTimer: 0,
+    goldCasePickups: 0,
     turboActiveTimer: 0,
     turboCooldown: 0,
     runUpgrades: {
@@ -83,41 +125,62 @@ function createRunState(meta) {
       speed: 0,
       checkout: 0,
       automation: 0,
+      pickup: 0,
     },
   };
 }
 
 function sanitizeBotNames(rawNames) {
   const result = [...DEFAULT_BOT_NAMES];
-  if (!Array.isArray(rawNames)) return result;
-  for (let i = 0; i < result.length; i++) {
-    const val = rawNames[i];
-    if (typeof val === 'string') {
-      const cleaned = val.trim().slice(0, 20);
-      if (cleaned.length > 0) result[i] = cleaned;
+  if (Array.isArray(rawNames)) {
+    for (let i = 1; i < result.length; i++) {
+      const val = rawNames[i];
+      if (typeof val === 'string') {
+        const cleaned = val
+          .replace(/[<>&"'`]/g, '')
+          .trim()
+          .slice(0, 20);
+        if (cleaned.length > 0) result[i] = cleaned;
+      }
     }
   }
+  // Bot #1 ist IMMER fest „Thomas“!
+  result[0] = LOCKED_FIRST_BOT_NAME;
   return result;
 }
 
 function sanitizeMeta(raw) {
   const defaults = createDefaultMeta();
-  if (!raw || typeof raw !== 'object') return defaults;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return defaults;
 
   const num = (v, fallback = 0) =>
     typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback;
   const int = (v, fallback = 0) => Math.floor(num(v, fallback));
+  const clamp = (v, min, max, fallback) =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
 
-  const perm = raw.permUpgrades && typeof raw.permUpgrades === 'object' ? raw.permUpgrades : {};
+  const perm =
+    raw.permUpgrades && typeof raw.permUpgrades === 'object' && !Array.isArray(raw.permUpgrades)
+      ? raw.permUpgrades
+      : {};
+
   const permUpgrades = createDefaultPermUpgrades();
   for (const id of PERM_UPGRADE_IDS) {
     const maxLv = PERM_UPGRADES[id].maxLevel;
-    permUpgrades[id] = Math.min(maxLv, int(perm[id], 0));
+    // Einmal-Migration von v2 `gambaDrops` -> `goldCaseDrops`
+    const rawVal =
+      id === 'goldCaseDrops' && perm.goldCaseDrops === undefined
+        ? perm.gambaDrops
+        : perm[id];
+    permUpgrades[id] = Math.min(maxLv, int(rawVal, 0));
   }
 
+  // Einmal-Migration von v1/v2 `hype` -> `kronkorken`
+  const rawKronkorken = raw.kronkorken !== undefined ? raw.kronkorken : raw.hype;
+
   return {
-    version: 2,
-    hype: int(raw.hype, 0),
+    version: 3,
+    kronkorken: int(rawKronkorken, 0),
     runNumber: Math.max(1, int(raw.runNumber, 1)),
     bestRunSpent: num(raw.bestRunSpent, 0),
     totalLifetimeSpent: num(raw.totalLifetimeSpent, 0),
@@ -129,7 +192,10 @@ function sanitizeMeta(raw) {
         ? raw.bestVictorySeconds
         : null,
     muted: Boolean(raw.muted),
-    highQuality: raw.highQuality === undefined ? true : Boolean(raw.highQuality),
+    volume: clamp(raw.volume, 0, 1, 0.75),
+    mouseSensitivity: clamp(raw.mouseSensitivity, 0.4, 2.5, 1.0),
+    // Hohe Grafik als Standard (bei Migration von alten Saves ohne v3-Flag ebenfalls auf true heben)
+    highQuality: raw.version >= 3 ? Boolean(raw.highQuality) : true,
     introSeen: Boolean(raw.introSeen),
     botNames: sanitizeBotNames(raw.botNames),
     permUpgrades,
@@ -140,40 +206,71 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
   const state = {
     meta: createDefaultMeta(),
     run: null,
-    // 'title' | 'intro' | 'playing' | 'paused' | 'upgrades' | 'prestige' | 'outro' | 'victory'
+    // 'title' | 'intro' | 'playing' | 'paused' | 'upgrades' | 'slotmachine' | 'prestige' | 'victory'
     phase: 'title',
+    tamperDetected: false,
   };
 
   function getBuffs() {
     return {
-      gambaTimer: state.run?.gambaTimer ?? 0,
+      goldCaseTimer: state.run?.goldCaseTimer ?? 0,
       turboActiveTimer: state.run?.turboActiveTimer ?? 0,
     };
   }
 
+  function save() {
+    if (!storage) return false;
+    try {
+      const envelope = {
+        format: 'mall50b_v3',
+        data: state.meta,
+        sig: computeSaveSignature(state.meta),
+      };
+      storage.setItem(STORAGE_KEY, JSON.stringify(envelope));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function load() {
+    state.tamperDetected = false;
     if (!storage) {
       state.meta = createDefaultMeta();
     } else {
       try {
-        const raw = storage.getItem(STORAGE_KEY);
-        state.meta = raw ? sanitizeMeta(JSON.parse(raw)) : createDefaultMeta();
+        const rawStr = storage.getItem(STORAGE_KEY);
+        if (!rawStr) {
+          state.meta = createDefaultMeta();
+        } else {
+          const parsed = JSON.parse(rawStr);
+          if (parsed && parsed.format === 'mall50b_v3' && parsed.data && typeof parsed.sig === 'string') {
+            const sanitized = sanitizeMeta(parsed.data);
+            const expectedSig = computeSaveSignature(sanitized);
+            if (parsed.sig !== expectedSig) {
+              // Manipulation im localStorage erkannt -> sicher zurücksetzen!
+              state.tamperDetected = true;
+              state.meta = createDefaultMeta();
+              save();
+            } else {
+              state.meta = sanitized;
+            }
+          } else if (parsed && typeof parsed === 'object' && !parsed.format) {
+            // Saubere Einmal-Migration bestehender v1/v2-Spielstände auf signiertes v3-Format
+            state.meta = sanitizeMeta(parsed);
+            save();
+          } else {
+            state.tamperDetected = true;
+            state.meta = createDefaultMeta();
+            save();
+          }
+        }
       } catch {
         state.meta = createDefaultMeta();
       }
     }
     state.run = createRunState(state.meta);
     return state.meta;
-  }
-
-  function save() {
-    if (!storage) return false;
-    try {
-      storage.setItem(STORAGE_KEY, JSON.stringify(state.meta));
-      return true;
-    } catch {
-      return false;
-    }
   }
 
   function resetSave() {
@@ -184,6 +281,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
         // ignore storage errors
       }
     }
+    state.tamperDetected = false;
     state.meta = createDefaultMeta();
     state.run = createRunState(state.meta);
     state.phase = 'title';
@@ -264,7 +362,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       return { spent: 0, newlyUnlocked: [], triggeredVictory: false };
     }
 
-    const rate = getShopSpendRate(shop, state.run.runUpgrades, getBuffs());
+    const rate = getShopSpendRate(shop, state.run.runUpgrades, getBuffs(), state.meta.permUpgrades);
     const spent = Math.min(state.run.carriedCash, rate * dt);
     state.run.carriedCash = Math.max(0, state.run.carriedCash - spent);
     return applySpentAmount(spent);
@@ -320,10 +418,10 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     return { ...res, targetShop: stats.targetShop };
   }
 
-  function triggerGambaDrop() {
-    state.run.gambaTimer = GAMBA_DURATION;
-    state.run.gambaPickups += 1;
-    return { duration: GAMBA_DURATION };
+  function triggerGoldCaseDrop() {
+    state.run.goldCaseTimer = GOLD_CASE_DURATION;
+    state.run.goldCasePickups += 1;
+    return { duration: GOLD_CASE_DURATION };
   }
 
   function activateTurboSkill() {
@@ -338,6 +436,54 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     return { ok: true, duration: TURBO_DURATION, cooldown: TURBO_COOLDOWN };
   }
 
+  /**
+   * Geheime Slotmachine hinter dem Huebenthaler-Poster:
+   * - Einsatz NUR aus Cashback (nie Kronkorken!)
+   * - Kann Short-Term-Loss verursachen (Niete = 0×), hat aber langfristig positive Quote (~131,6 % EV)
+   * - Gewinnt mehr Cashback + Bonus-Kronkorken (gedeckelt je Run gegen Infinite-Glitch)
+   */
+  function spinSecretSlotmachine(betFraction = 0.25, rand = Math.random()) {
+    const frac = Math.min(0.5, Math.max(0.1, Number(betFraction) || 0.25));
+    if (state.run.cashback < SLOT_MIN_BET) {
+      return { ok: false, reason: 'insufficient_cashback', minBet: SLOT_MIN_BET };
+    }
+    const bet = Math.max(SLOT_MIN_BET, Math.floor(state.run.cashback * frac));
+    if (bet > state.run.cashback + 1e-6) {
+      return { ok: false, reason: 'insufficient_cashback', minBet: SLOT_MIN_BET };
+    }
+
+    state.run.cashback = Math.max(0, state.run.cashback - bet);
+    state.run.slotSpins += 1;
+
+    const outcome = rollSlotOutcome(rand);
+    const cashbackWon = Math.round(bet * outcome.cashbackMult);
+    state.run.cashback += cashbackWon;
+
+    // Bonus-Kronkorken sind an das Run-Niveau gekoppelt & gedeckelt (verhindert Infinite-Kronkorken-Glitch!)
+    const runKronkorkenCap = Math.max(6, Math.floor(calculateKronkorken(state.run.runSpent) * 0.35) + 6);
+    const remainingCap = Math.max(0, runKronkorkenCap - state.run.slotKronkorkenEarned);
+    let kronkorkenWon = 0;
+    if (outcome.kronkorkenBonus > 0 && remainingCap > 0) {
+      const scale = Math.max(1, Math.floor(Math.log10(Math.max(100, bet)) - 1));
+      kronkorkenWon = Math.min(remainingCap, outcome.kronkorkenBonus * scale);
+      if (kronkorkenWon > 0) {
+        state.run.slotKronkorkenEarned += kronkorkenWon;
+        state.meta.kronkorken += kronkorkenWon;
+        save();
+      }
+    }
+
+    return {
+      ok: true,
+      bet,
+      outcome,
+      cashbackWon,
+      netCashback: cashbackWon - bet,
+      kronkorkenWon,
+      capReached: remainingCap <= 0 && outcome.kronkorkenBonus > 0,
+    };
+  }
+
   function buyRunUpgrade(upgradeId) {
     const def = RUN_UPGRADES[upgradeId];
     if (!def) return { ok: false, reason: 'unknown' };
@@ -350,7 +496,28 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
 
     state.run.cashback = Math.max(0, state.run.cashback - cost);
     state.run.runUpgrades[upgradeId] = level + 1;
-    return { ok: true, newLevel: level + 1, cost };
+    return { ok: true, newLevel: level + 1, bought: 1, cost };
+  }
+
+  function buyMaxRunUpgrade(upgradeId) {
+    const def = RUN_UPGRADES[upgradeId];
+    if (!def) return { ok: false, reason: 'unknown' };
+
+    const level = state.run.runUpgrades[upgradeId] ?? 0;
+    if (level >= def.maxLevel) return { ok: false, reason: 'max_level' };
+
+    const { count, totalCost } = calculateMaxAffordableRunUpgrade(
+      upgradeId,
+      level,
+      state.run.cashback,
+    );
+    if (count <= 0) {
+      return { ok: false, reason: 'insufficient_funds', cost: getRunUpgradeCost(upgradeId, level) };
+    }
+
+    state.run.cashback = Math.max(0, state.run.cashback - totalCost);
+    state.run.runUpgrades[upgradeId] = level + count;
+    return { ok: true, newLevel: level + count, bought: count, cost: totalCost };
   }
 
   function buyPermUpgrade(upgradeId) {
@@ -365,29 +532,57 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     if (level >= def.maxLevel) return { ok: false, reason: 'max_level' };
 
     const cost = getPermUpgradeCost(upgradeId, level);
-    if (state.meta.hype < cost) return { ok: false, reason: 'insufficient_hype', cost };
+    if (state.meta.kronkorken < cost) return { ok: false, reason: 'insufficient_kronkorken', cost };
 
-    state.meta.hype -= cost;
+    state.meta.kronkorken -= cost;
     state.meta.permUpgrades[upgradeId] = level + 1;
     save();
     return { ok: true, newLevel: level + 1, cost };
   }
 
   function respecPermUpgrades() {
-    const refunded = calculateTotalInvestedHype(state.meta.permUpgrades);
+    const refunded = calculateTotalInvestedKronkorken(state.meta.permUpgrades);
     if (refunded <= 0) return { ok: false, refunded: 0 };
-    state.meta.hype += refunded;
+    state.meta.kronkorken += refunded;
     state.meta.permUpgrades = createDefaultPermUpgrades();
     save();
     return { ok: true, refunded };
   }
 
   function setBotName(index, nextName) {
-    if (index < 0 || index >= DEFAULT_BOT_NAMES.length) return false;
-    const cleaned = typeof nextName === 'string' ? nextName.trim().slice(0, 20) : '';
+    // Bot #1 (Index 0) ist IMMER fest „Thomas“ und kann nicht geändert werden!
+    if (index === 0) {
+      state.meta.botNames[0] = LOCKED_FIRST_BOT_NAME;
+      return false;
+    }
+    if (index < 1 || index >= DEFAULT_BOT_NAMES.length) return false;
+    const cleaned =
+      typeof nextName === 'string'
+        ? nextName
+            .replace(/[<>&"'`]/g, '')
+            .trim()
+            .slice(0, 20)
+        : '';
     state.meta.botNames[index] = cleaned || DEFAULT_BOT_NAMES[index];
     save();
     return true;
+  }
+
+  function setVolume(nextVol) {
+    const clamped = Math.min(1, Math.max(0, Number(nextVol) || 0));
+    state.meta.volume = Math.round(clamped * 100) / 100;
+    if (state.meta.volume > 0 && state.meta.muted) {
+      state.meta.muted = false;
+    }
+    save();
+    return state.meta.volume;
+  }
+
+  function setMouseSensitivity(nextSens) {
+    const clamped = Math.min(2.5, Math.max(0.4, Number(nextSens) || 1.0));
+    state.meta.mouseSensitivity = Math.round(clamped * 100) / 100;
+    save();
+    return state.meta.mouseSensitivity;
   }
 
   function tickTimer(dt) {
@@ -396,8 +591,8 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     }
     state.run.elapsed += dt;
     state.run.timeRemaining = Math.max(0, state.run.timeRemaining - dt);
-    if (state.run.gambaTimer > 0) {
-      state.run.gambaTimer = Math.max(0, state.run.gambaTimer - dt);
+    if (state.run.goldCaseTimer > 0) {
+      state.run.goldCaseTimer = Math.max(0, state.run.goldCaseTimer - dt);
     }
     if (state.run.turboActiveTimer > 0) {
       state.run.turboActiveTimer = Math.max(0, state.run.turboActiveTimer - dt);
@@ -413,9 +608,9 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
   }
 
   function finishRunToPrestige() {
-    const hypeEarned = calculateHype(state.run.runSpent);
-    state.run.lastHypeEarned = hypeEarned;
-    state.meta.hype += hypeEarned;
+    const earned = calculateKronkorken(state.run.runSpent);
+    state.run.lastKronkorkenEarned = earned;
+    state.meta.kronkorken += earned;
     state.meta.totalLifetimeSpent += state.run.runSpent;
     if (state.run.runSpent > state.meta.bestRunSpent) {
       state.meta.bestRunSpent = state.run.runSpent;
@@ -423,7 +618,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     state.meta.runNumber += 1;
     state.phase = 'prestige';
     save();
-    return { hypeEarned };
+    return { kronkorkenEarned: earned };
   }
 
   function continueEndlessAfterVictory() {
@@ -455,6 +650,9 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     get phase() {
       return state.phase;
     },
+    get tamperDetected() {
+      return state.tamperDetected;
+    },
     getBuffs,
     setPhase(nextPhase) {
       state.phase = nextPhase;
@@ -469,12 +667,16 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     spendBotCashAtShop,
     spendAutomationCash,
     autoUnloadAtElevator,
-    triggerGambaDrop,
+    triggerGoldCaseDrop,
     activateTurboSkill,
+    spinSecretSlotmachine,
     buyRunUpgrade,
+    buyMaxRunUpgrade,
     buyPermUpgrade,
     respecPermUpgrades,
     setBotName,
+    setVolume,
+    setMouseSensitivity,
     tickTimer,
     finishRunToPrestige,
     continueEndlessAfterVictory,

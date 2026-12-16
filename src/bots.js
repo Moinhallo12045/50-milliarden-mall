@@ -7,6 +7,7 @@ import {
 import {
   DEFAULT_BOT_NAMES,
   ESCALATOR_SPEED,
+  LOCKED_FIRST_BOT_NAME,
   getBillStyle,
   getBotStats,
   getHighestUnlockedShop,
@@ -56,14 +57,14 @@ function makeNametagTexture(name, accentColor) {
   ctx.quadraticCurveTo(12, 12, 12 + r, 12);
   ctx.closePath();
 
-  ctx.fillStyle = 'rgba(10, 15, 29, 0.88)';
+  ctx.fillStyle = 'rgba(247, 243, 232, 0.94)';
   ctx.fill();
   ctx.strokeStyle = accentColor;
   ctx.lineWidth = 6;
   ctx.stroke();
 
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 38px system-ui, -apple-system, sans-serif';
+  ctx.fillStyle = '#181816';
+  ctx.font = '900 36px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(name, 192, 50, 320);
@@ -92,7 +93,7 @@ function buildRouteToShop(shop, laneJitter) {
   const points = [];
 
   if (layout.floor === 1) {
-    const aisleX = layout.side === 'left' ? -7.4 + laneJitter * 0.4 : 7.4 + laneJitter * 0.4;
+    const aisleX = layout.side === 'left' ? -8.8 + laneJitter * 0.45 : 8.8 + laneJitter * 0.45;
     points.push({ x: aisleX, z: 0.6, mode: 'ground' });
     points.push({
       x: layout.zoneX + laneJitter * 0.4,
@@ -101,29 +102,29 @@ function buildRouteToShop(shop, laneJitter) {
     });
   } else {
     const rampCenterX = (WORLD_CONFIG.rightRampX.min + WORLD_CONFIG.rightRampX.max) / 2;
-    const rampX = rampCenterX + laneJitter * 0.28;
-    points.push({ x: rampX, z: -1.8, mode: 'ground' });
+    const rampX = rampCenterX + laneJitter * 0.25;
+    points.push({ x: rampX, z: -1.4, mode: 'ground' });
     points.push({ x: rampX, z: WORLD_CONFIG.rampStartZ, mode: 'rampUp' });
     points.push({ x: rampX, z: WORLD_CONFIG.rampEndZ, mode: 'rampUp' });
     points.push({ x: rampX, z: -23.2, mode: 'upper' });
 
     if (layout.side === 'right') {
-      points.push({ x: 7.6 + laneJitter * 0.3, z: -23.2, mode: 'upper' });
+      points.push({ x: 9.2 + laneJitter * 0.3, z: -23.2, mode: 'upper' });
       points.push({
         x: layout.zoneX + laneJitter * 0.3,
         z: layout.zoneZ + laneJitter * 0.3,
         mode: 'upper',
       });
     } else if (layout.side === 'left') {
-      points.push({ x: -7.6 + laneJitter * 0.3, z: -23.2, mode: 'upper' });
+      points.push({ x: -9.2 + laneJitter * 0.3, z: -23.2, mode: 'upper' });
       points.push({
         x: layout.zoneX + laneJitter * 0.3,
         z: layout.zoneZ + laneJitter * 0.3,
         mode: 'upper',
       });
     } else {
-      points.push({ x: 7.6 + laneJitter * 0.25, z: -23.2, mode: 'upper' });
-      points.push({ x: 7.6 + laneJitter * 0.25, z: -47.2, mode: 'upper' });
+      points.push({ x: 9.2 + laneJitter * 0.25, z: -23.2, mode: 'upper' });
+      points.push({ x: 9.2 + laneJitter * 0.25, z: -47.2, mode: 'upper' });
       points.push({
         x: layout.zoneX + laneJitter * 0.8,
         z: layout.zoneZ + laneJitter * 0.3,
@@ -149,21 +150,21 @@ function buildRouteToTruck(shop, laneJitter) {
   }
 
   const rampCenterX = (WORLD_CONFIG.leftRampX.min + WORLD_CONFIG.leftRampX.max) / 2;
-  const rampX = rampCenterX + laneJitter * 0.28;
+  const rampX = rampCenterX + laneJitter * 0.25;
   const points = [];
   if (layout.side === 'right') {
-    points.push({ x: 7.6 + laneJitter * 0.3, z: -23.2, mode: 'upper' });
+    points.push({ x: 9.2 + laneJitter * 0.3, z: -23.2, mode: 'upper' });
   } else if (layout.side === 'left') {
-    points.push({ x: -7.6 + laneJitter * 0.3, z: -23.2, mode: 'upper' });
+    points.push({ x: -9.2 + laneJitter * 0.3, z: -23.2, mode: 'upper' });
   } else {
-    points.push({ x: -7.6 + laneJitter * 0.25, z: -47.2, mode: 'upper' });
-    points.push({ x: -7.6 + laneJitter * 0.25, z: -23.2, mode: 'upper' });
+    points.push({ x: -9.2 + laneJitter * 0.25, z: -47.2, mode: 'upper' });
+    points.push({ x: -9.2 + laneJitter * 0.25, z: -23.2, mode: 'upper' });
   }
 
   points.push({ x: rampX, z: -23.2, mode: 'upper' });
   points.push({ x: rampX, z: WORLD_CONFIG.rampEndZ, mode: 'rampDown' });
   points.push({ x: rampX, z: WORLD_CONFIG.rampStartZ, mode: 'rampDown' });
-  points.push({ x: rampX, z: -1.8, mode: 'ground' });
+  points.push({ x: rampX, z: -1.4, mode: 'ground' });
   points.push({
     x: WORLD_CONFIG.pickupZone.x + laneJitter * 0.6,
     z: WORLD_CONFIG.pickupZone.z + laneJitter * 0.5,
@@ -233,7 +234,8 @@ export function createBotManager(scene) {
   function syncNames(botNames = DEFAULT_BOT_NAMES) {
     for (let i = 0; i < bots.length; i++) {
       const bot = bots[i];
-      const nextName = botNames[i] ?? DEFAULT_BOT_NAMES[i] ?? `Bot ${i + 1}`;
+      const nextName =
+        i === 0 ? LOCKED_FIRST_BOT_NAME : (botNames[i] ?? DEFAULT_BOT_NAMES[i] ?? `Bot ${i + 1}`);
       if (bot.name !== nextName) {
         bot.name = nextName;
         if (bot.nametag.material.map) {

@@ -1,30 +1,43 @@
 import * as THREE from 'three';
-import { SHOPS, formatMoney, getBillStyle } from './economy.js';
+import { SHOPS, formatAmountNumber, getBillStyle } from './economy.js';
 import { drawTintedUELogo, onUELogoReady } from './ueLogo.js';
 
 export const WORLD_CONFIG = {
   floor2Y: 5.5,
   ceilingY: 13.8,
-  rampStartZ: -3.0,
-  rampEndZ: -21.0,
-  leftRampX: { min: -5.5, max: -2.7 },
-  rightRampX: { min: 2.7, max: 5.5 },
-  bounds: { minX: -10.0, maxX: 10.0, minZ: -52.8, maxZ: 10.2 },
-  atriumVoid: { minX: -5.2, maxX: 5.2, minZ: -44.0, maxZ: -25.0 },
-  truckObstacle: { minX: -8.6, maxX: -2.6, minZ: 2.8, maxZ: 9.8 },
+  // Echte 3D-Rolltreppen-Stufenstrecke (-3.4..-20.6) + flache Sicherheits-Kammplatten an beiden Enden!
+  rampStartZ: -3.4,
+  rampEndZ: -20.6,
+  rampBottomSafetyZ: -1.6,
+  rampTopSafetyZ: -22.4,
+  leftRampX: { min: -5.6, max: -2.6 },
+  rightRampX: { min: 2.6, max: 5.6 },
+  // Deutlich breitere Mall (±13.0 Innenbreite -> großzügige Laufwege in EG & OG!)
+  bounds: { minX: -12.35, maxX: 12.35, minZ: -52.8, maxZ: 10.2 },
+  atriumVoid: { minX: -5.4, maxX: 5.4, minZ: -44.0, maxZ: -25.0 },
+  truckObstacle: { minX: -9.8, maxX: -3.8, minZ: 2.8, maxZ: 9.8 },
   fountainObstacle: { minX: -2.3, maxX: 2.3, minZ: -36.8, maxZ: -32.2 },
   elevatorObstacle: { minX: -1.08, maxX: 1.08, minZ: -20.85, maxZ: -18.45 },
-  elevatorUnloadZone: { x: 0, y: 0, z: -16.6, radius: 2.35 },
-  terminalObstacle: { minX: 4.55, maxX: 5.75, minZ: 4.45, maxZ: 5.65 },
-  terminalZone: { x: 3.9, y: 0, z: 4.0, radius: 2.45 },
-  spawn: { x: 1.8, y: 0, z: 7.4, yaw: 0.16, pitch: -0.04 },
+  elevatorUnloadZone: { x: 0, y: 0, z: -16.4, radius: 2.35 },
+  // Sauber getrennte Zonen (über 2,9 m freier Abstand zwischen Transporter- und Terminal-Ring!)
+  terminalObstacle: { minX: 6.55, maxX: 7.85, minZ: 4.5, maxZ: 5.7 },
+  terminalZone: { x: 5.8, y: 0, z: 4.1, radius: 2.35 },
+  spawn: { x: 1.6, y: 0, z: 7.4, yaw: 0.14, pitch: -0.04 },
   pickupZone: {
-    x: -1.2,
+    x: -2.5,
     y: 0,
-    z: 2.8,
-    radius: 3.4,
-    particleOrigin: new THREE.Vector3(-3.3, 1.3, 4.0),
+    z: 2.9,
+    radius: 3.05,
+    particleOrigin: new THREE.Vector3(-4.5, 1.3, 4.1),
   },
+  // Versteckte Geheimkammer hinter dem durchlaufbaren „Huebenthaler“-Poster (links im EG)
+  secretPassage: {
+    wallX: -12.35,
+    chamberMinX: -17.1,
+    minZ: -31.5,
+    maxZ: -28.5,
+  },
+  slotZone: { x: -15.2, y: 0, z: -30.0, radius: 1.85 },
 };
 
 export const SHOP_LAYOUTS = {
@@ -32,67 +45,67 @@ export const SHOP_LAYOUTS = {
     side: 'right',
     floor: 1,
     y: 0,
-    x: 10.5,
+    x: 13.0,
     z: -8.0,
-    zoneX: 8.1,
+    zoneX: 10.4,
     zoneZ: -8.0,
     zoneRadius: 2.9,
-    counterTarget: new THREE.Vector3(11.4, 1.6, -8.0),
+    counterTarget: new THREE.Vector3(14.0, 1.6, -8.0),
   },
   sneaker: {
     side: 'left',
     floor: 1,
     y: 0,
-    x: -10.5,
+    x: -13.0,
     z: -18.0,
-    zoneX: -8.1,
+    zoneX: -10.4,
     zoneZ: -18.0,
     zoneRadius: 2.9,
-    counterTarget: new THREE.Vector3(-11.4, 1.6, -18.0),
+    counterTarget: new THREE.Vector3(-14.0, 1.6, -18.0),
   },
   electronics: {
     side: 'right',
     floor: 1,
     y: 0,
-    x: 10.5,
+    x: 13.0,
     z: -30.0,
-    zoneX: 8.1,
+    zoneX: 10.4,
     zoneZ: -30.0,
     zoneRadius: 2.9,
-    counterTarget: new THREE.Vector3(11.4, 1.6, -30.0),
+    counterTarget: new THREE.Vector3(14.0, 1.6, -30.0),
   },
   gucci: {
     side: 'left',
     floor: 1,
     y: 0,
-    x: -10.5,
+    x: -13.0,
     z: -42.0,
-    zoneX: -8.1,
+    zoneX: -10.4,
     zoneZ: -42.0,
     zoneRadius: 2.9,
-    counterTarget: new THREE.Vector3(-11.4, 1.6, -42.0),
+    counterTarget: new THREE.Vector3(-14.0, 1.6, -42.0),
   },
   supercar: {
     side: 'right',
     floor: 2,
     y: WORLD_CONFIG.floor2Y,
-    x: 10.5,
+    x: 13.0,
     z: -32.0,
-    zoneX: 8.1,
+    zoneX: 10.4,
     zoneZ: -32.0,
     zoneRadius: 3.0,
-    counterTarget: new THREE.Vector3(11.6, WORLD_CONFIG.floor2Y + 1.8, -32.0),
+    counterTarget: new THREE.Vector3(14.0, WORLD_CONFIG.floor2Y + 1.8, -32.0),
   },
   island: {
     side: 'left',
     floor: 2,
     y: WORLD_CONFIG.floor2Y,
-    x: -10.5,
+    x: -13.0,
     z: -38.0,
-    zoneX: -8.1,
+    zoneX: -10.4,
     zoneZ: -38.0,
     zoneRadius: 3.0,
-    counterTarget: new THREE.Vector3(-11.6, WORLD_CONFIG.floor2Y + 1.8, -38.0),
+    counterTarget: new THREE.Vector3(-14.0, WORLD_CONFIG.floor2Y + 1.8, -38.0),
   },
   space: {
     side: 'back',
@@ -182,55 +195,190 @@ function makeLuxuryMarbleTexture(baseHex = '#e6ecf5', altHex = '#f5f8fc', veinHe
   return tex;
 }
 
-function makeEscalatorTexture(direction = 'up') {
-  const isUp = direction === 'up';
-  const railColor = isUp ? '#22c55e' : '#f97316';
-  const chevronColor = isUp ? '#86efac' : '#fdba74';
+function drawCenteredTextWithUE(
+  ctx,
+  prefix,
+  suffix,
+  cx,
+  cy,
+  font,
+  color,
+  logoW = 46,
+  logoH = 28,
+) {
+  ctx.font = font;
+  ctx.fillStyle = color;
+  ctx.textBaseline = 'middle';
+  const gap = 8;
+  const wPre = prefix ? ctx.measureText(prefix).width : 0;
+  const wSuf = suffix ? ctx.measureText(suffix).width : 0;
+  const totalW = wPre + gap + logoW + (suffix ? gap + wSuf : 0);
+  let x = cx - totalW / 2;
 
+  ctx.textAlign = 'left';
+  if (prefix) {
+    ctx.fillText(prefix, x, cy);
+    x += wPre + gap;
+  }
+  const drawn = drawTintedUELogo(ctx, x + logoW / 2, cy, logoW, logoH, color, 0.98);
+  if (!drawn) {
+    ctx.fillText('HT', x, cy);
+  }
+  x += logoW + gap;
+  if (suffix) {
+    ctx.fillText(suffix, x, cy);
+  }
+}
+
+function makeEscalatorTreadTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
-  canvas.height = 512;
+  canvas.height = 128;
   const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, 0, 256, 512);
-
-  // Metallic escalator step grooves
-  ctx.fillStyle = '#1e293b';
-  for (let y = 0; y < 512; y += 16) {
-    ctx.fillRect(16, y, 224, 6);
+  ctx.fillStyle = '#272c35';
+  ctx.fillRect(0, 0, 256, 128);
+  ctx.fillStyle = '#3f4756';
+  for (let x = 8; x < 256; x += 12) {
+    ctx.fillRect(x, 0, 5, 128);
   }
-
-  // Glowing side accent rails
-  ctx.fillStyle = railColor;
-  ctx.fillRect(0, 0, 14, 512);
-  ctx.fillRect(242, 0, 14, 512);
-
-  // Direction chevrons pointing UP (toward -Z) or DOWN (toward +Z)
-  ctx.strokeStyle = chevronColor;
-  ctx.lineWidth = 14;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (let y = 76; y < 512; y += 128) {
-    ctx.beginPath();
-    if (isUp) {
-      ctx.moveTo(52, y + 36);
-      ctx.lineTo(128, y - 22);
-      ctx.lineTo(204, y + 36);
-    } else {
-      ctx.moveTo(52, y - 22);
-      ctx.lineTo(128, y + 36);
-      ctx.lineTo(204, y - 22);
-    }
-    ctx.stroke();
-  }
-
+  ctx.fillStyle = '#d4a843';
+  ctx.fillRect(0, 0, 256, 8);
+  ctx.fillRect(0, 120, 256, 8);
   const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1, 3.2);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
+  return tex;
+}
+
+function makeCombPlateTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(0, 0, 256, 128);
+  // Subtle ribbed stainless steel safety deck + thin yellow-black safety edge strip
+  ctx.fillStyle = '#cbd5e1';
+  for (let x = 6; x < 256; x += 14) {
+    ctx.fillRect(x, 18, 6, 92);
+  }
+  ctx.fillStyle = '#eab308';
+  ctx.fillRect(0, 0, 256, 12);
+  ctx.fillStyle = '#18181b';
+  for (let x = 0; x < 256; x += 32) {
+    ctx.fillRect(x, 0, 16, 12);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+function makeSignTexture(
+  title,
+  subtitle,
+  accentColor,
+  bgColor = '#143326',
+  badgeText = '',
+  ueSubtitle = null,
+) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 768;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+
+  function render() {
+    const grad = ctx.createLinearGradient(0, 0, 768, 256);
+    grad.addColorStop(0, bgColor);
+    grad.addColorStop(1, '#1c2b24');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 768, 256);
+
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 10;
+    ctx.strokeRect(10, 10, 748, 236);
+    ctx.strokeStyle = 'rgba(247, 243, 232, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(22, 22, 724, 212);
+
+    if (badgeText) {
+      ctx.fillStyle = accentColor;
+      ctx.fillRect(36, 30, 175, 42);
+      ctx.fillStyle = '#141412';
+      ctx.font = '900 23px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badgeText, 123, 52);
+    }
+
+    ctx.fillStyle = '#f8f5ec';
+    ctx.font = '900 52px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(title, 384, badgeText ? 126 : 104, 700);
+
+    if (ueSubtitle) {
+      drawCenteredTextWithUE(
+        ctx,
+        ueSubtitle.prefix,
+        ueSubtitle.suffix,
+        384,
+        198,
+        '700 32px system-ui, -apple-system, sans-serif',
+        accentColor,
+        52,
+        30,
+      );
+    } else {
+      ctx.fillStyle = accentColor;
+      ctx.font = '700 32px system-ui, -apple-system, sans-serif';
+      ctx.fillText(subtitle, 384, 198, 700);
+    }
+    tex.needsUpdate = true;
+  }
+
+  render();
+  onUELogoReady(render);
+  return tex;
+}
+
+function makeTruckDecalTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 192;
+  const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  function render() {
+    ctx.fillStyle = '#18362a';
+    ctx.fillRect(0, 0, 512, 192);
+    ctx.fillStyle = '#d4a843';
+    ctx.fillRect(0, 144, 512, 20);
+    ctx.fillStyle = '#f8f5ec';
+    ctx.font = '900 42px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('BANK-EXPRESS', 256, 62);
+    drawCenteredTextWithUE(
+      ctx,
+      '50.000.000.000',
+      '',
+      256,
+      112,
+      '800 32px system-ui, -apple-system, sans-serif',
+      '#86efac',
+      50,
+      28,
+    );
+    tex.needsUpdate = true;
+  }
+
+  render();
+  onUELogoReady(render);
   return tex;
 }
 
@@ -254,99 +402,6 @@ function makeTruckCashTopTexture() {
 
   render();
   onUELogoReady(render);
-  return tex;
-}
-
-function makeHazardTapeTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = '#facc15';
-  ctx.fillRect(0, 0, 512, 64);
-  ctx.fillStyle = '#0f172a';
-  for (let x = -64; x < 576; x += 64) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x + 28, 0);
-    ctx.lineTo(x + 4, 64);
-    ctx.lineTo(x - 24, 64);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(4, 1);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function makeSignTexture(title, subtitle, accentColor, bgColor = '#0f172a', badgeText = '') {
-  const canvas = document.createElement('canvas');
-  canvas.width = 768;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-
-  const grad = ctx.createLinearGradient(0, 0, 768, 256);
-  grad.addColorStop(0, bgColor);
-  grad.addColorStop(1, '#1e293b');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 768, 256);
-
-  ctx.strokeStyle = accentColor;
-  ctx.lineWidth = 12;
-  ctx.strokeRect(10, 10, 748, 236);
-
-  if (badgeText) {
-    ctx.fillStyle = accentColor;
-    ctx.fillRect(36, 28, 175, 44);
-    ctx.fillStyle = '#090d16';
-    ctx.font = '900 24px system-ui, -apple-system, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(badgeText, 123, 51);
-  }
-
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 54px system-ui, -apple-system, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(title, 384, badgeText ? 128 : 104, 700);
-
-  ctx.fillStyle = accentColor;
-  ctx.font = '700 34px system-ui, -apple-system, sans-serif';
-  ctx.fillText(subtitle, 384, 198, 700);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
-}
-
-function makeTruckDecalTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 192;
-  const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = '#1e3a5f';
-  ctx.fillRect(0, 0, 512, 192);
-  ctx.fillStyle = '#facc15';
-  ctx.fillRect(0, 140, 512, 24);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 44px system-ui, -apple-system, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('BANK-EXPRESS', 256, 66);
-  ctx.fillStyle = '#4ade80';
-  ctx.font = '800 34px system-ui, -apple-system, sans-serif';
-  ctx.fillText('50.000.000.000 €', 256, 114);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -391,36 +446,110 @@ function makeUECoinTexture() {
   return tex;
 }
 
-function makeMonopolyPosterTexture() {
+/**
+ * Zeichnet das ikonische 5-Farben-Sunset-Wellenmuster (Gelb -> Orange -> Rot -> Pink -> Lila)
+ * auf tiefem Dunkelblau/Dunkelbraun – unverkennbar für alle Spezi-Dosen, Kästen & Automaten!
+ */
+function drawSpeziSunsetWaves(ctx, x, y, w, h) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+
+  ctx.fillStyle = '#1c1330';
+  ctx.fillRect(x, y, w, h);
+
+  const bands = ['#fde047', '#f97316', '#e11d48', '#db2777', '#6d28d9'];
+  const bandH = (h * 0.68) / bands.length;
+  const startY = y + h * 0.16;
+
+  bands.forEach((col, i) => {
+    const by = startY + i * bandH;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(x, by + bandH * 1.4);
+    for (let sx = 0; sx <= w; sx += 16) {
+      const wave = Math.sin((sx / w) * Math.PI * 2.2 - i * 0.25) * (bandH * 0.42);
+      ctx.lineTo(x + sx, by + wave);
+    }
+    ctx.lineTo(x + w, by + bandH * 1.65);
+    for (let sx = w; sx >= 0; sx -= 16) {
+      const wave = Math.sin((sx / w) * Math.PI * 2.2 - i * 0.25) * (bandH * 0.42);
+      ctx.lineTo(x + sx, by + bandH * 1.15 + wave);
+    }
+    ctx.closePath();
+    ctx.fill();
+  });
+
+  ctx.restore();
+}
+
+function makeHuebenthalerPosterTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
-  canvas.height = 256;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
 
-  // Classic pastel mint board-game card look!
-  ctx.fillStyle = '#d1fae5';
-  ctx.fillRect(0, 0, 512, 256);
-  ctx.strokeStyle = '#064e3b';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(10, 10, 492, 236);
+  function render() {
+    // Banknoten-Creme + klassischer Gold-/Tannengrün-Rahmen (versteckte Durchgangstür!)
+    ctx.fillStyle = '#f5efe0';
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.strokeStyle = '#14422f';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(14, 14, 484, 484);
+    ctx.strokeStyle = '#b8892e';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(30, 30, 452, 452);
 
-  // Red banner bar
-  ctx.fillStyle = '#dc2626';
-  ctx.fillRect(36, 30, 440, 68);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 36px system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = '#14422f';
+    ctx.fillRect(52, 52, 408, 84);
+    ctx.fillStyle = '#f8f5ec';
+    ctx.font = '900 40px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('HUEBENTHALER', 256, 95);
+
+    ctx.fillStyle = '#181816';
+    ctx.font = '800 30px system-ui, -apple-system, sans-serif';
+    ctx.fillText('WERDEN HIER AKZEPTIERT!', 256, 186);
+
+    drawTintedUELogo(ctx, 256, 286, 210, 120, '#14422f', 0.94);
+
+    ctx.fillStyle = '#8a621c';
+    ctx.font = '700 22px Georgia, serif';
+    ctx.fillText('OFFIZIELLES ZAHLUNGSMITTEL', 256, 392);
+    ctx.fillStyle = '#57534e';
+    ctx.font = '600 18px system-ui, sans-serif';
+    ctx.fillText('50 MILLIARDEN • KEIN ZURÜCK', 256, 434);
+
+    tex.needsUpdate = true;
+  }
+
+  render();
+  onUELogoReady(render);
+  return tex;
+}
+
+function makeSpeziCrateSideTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  drawSpeziSunsetWaves(ctx, 0, 0, 256, 128);
+  ctx.fillStyle = '#1c1330';
+  ctx.strokeStyle = '#fde047';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.ellipse(128, 64, 72, 34, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#fef08a';
+  ctx.font = '900 30px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('MONOPOLY-GELD', 256, 65);
-
-  ctx.fillStyle = '#064e3b';
-  ctx.font = '800 30px system-ui, -apple-system, sans-serif';
-  ctx.fillText('WIRD HIER AKZEPTIERT!', 256, 144);
-
-  ctx.fillStyle = '#047857';
-  ctx.font = '700 22px system-ui, -apple-system, sans-serif';
-  ctx.fillText('GEHE NICHT ÜBER LOS • GIB ALLES AUS', 256, 198);
-
+  ctx.fillText('SPEZI', 128, 64);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -428,21 +557,21 @@ function makeMonopolyPosterTexture() {
 
 function buildSpeziCrate() {
   const group = new THREE.Group();
-  const crateMat = new THREE.MeshStandardMaterial({ color: '#4c1d95', roughness: 0.55 });
-  const box = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.42, 0.54), crateMat);
+  const crateBaseMat = new THREE.MeshStandardMaterial({ color: '#1c1330', roughness: 0.45 });
+  const sideTex = makeSpeziCrateSideTexture();
+  const crateSideMat = new THREE.MeshStandardMaterial({ map: sideTex, roughness: 0.4 });
+  const box = new THREE.Mesh(
+    new THREE.BoxGeometry(0.76, 0.42, 0.54),
+    [crateSideMat, crateSideMat, crateBaseMat, crateBaseMat, crateSideMat, crateSideMat],
+  );
   box.position.y = 0.21;
   group.add(box);
 
-  const stripeMat = new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.45 });
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.1, 0.56), stripeMat);
-  stripe.position.y = 0.22;
-  group.add(stripe);
-
-  // Bottle tops peeking out of the crate
-  const bottleMat = new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.25 });
-  const capMat = new THREE.MeshStandardMaterial({ color: '#facc15', metalness: 0.6, roughness: 0.3 });
-  const neckGeo = new THREE.CylinderGeometry(0.035, 0.045, 0.16, 8);
-  const capGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.03, 8);
+  // Braun-Glas-Flaschenhälse mit gezackten Sunset-Kronkorken
+  const bottleMat = new THREE.MeshStandardMaterial({ color: '#451a03', roughness: 0.2, metalness: 0.1 });
+  const capMat = new THREE.MeshStandardMaterial({ color: '#f97316', metalness: 0.72, roughness: 0.22 });
+  const neckGeo = new THREE.CylinderGeometry(0.035, 0.045, 0.16, 10);
+  const capGeo = new THREE.CylinderGeometry(0.042, 0.042, 0.032, 12);
   for (let ix = -2; ix <= 2; ix++) {
     for (let iz = -1; iz <= 1; iz++) {
       const neck = new THREE.Mesh(neckGeo, bottleMat);
@@ -463,22 +592,27 @@ function makeSpeziCanTexture() {
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
 
-  // Iconic sunset retro stripes (purple -> magenta -> red -> orange -> yellow)
-  const stripes = ['#4c1d95', '#9333ea', '#e11d48', '#f97316', '#facc15'];
-  const bandH = 256 / stripes.length;
-  stripes.forEach((col, i) => {
-    ctx.fillStyle = col;
-    ctx.fillRect(0, i * bandH, 256, bandH + 2);
-  });
+  // Unverkennbare Retro-Sunset-Wellen (Gelb -> Orange -> Rot -> Pink -> Lila auf Dunkelblau)
+  drawSpeziSunsetWaves(ctx, 0, 0, 256, 256);
 
-  // Dark label band + crisp SPEZI text
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-  ctx.fillRect(0, 88, 256, 78);
+  // Retro-Oval-Emblem mit Goldrand & klarer Schrift
+  ctx.fillStyle = '#1c1330';
+  ctx.strokeStyle = '#fde047';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.ellipse(128, 128, 92, 52, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
   ctx.fillStyle = '#fef08a';
-  ctx.font = '900 50px system-ui, -apple-system, sans-serif';
+  ctx.font = '900 44px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('SPEZI', 128, 128);
+  ctx.fillText('SPEZI', 128, 118);
+
+  ctx.fillStyle = '#fb923c';
+  ctx.font = '800 16px system-ui, sans-serif';
+  ctx.fillText('GÖTTERTRUNK', 128, 152);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -491,58 +625,62 @@ function makeSpeziMachineFrontTexture() {
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = '#2e1065';
+  ctx.fillStyle = '#1c1330';
   ctx.fillRect(0, 0, 256, 512);
 
-  // Header rainbow sunset stripes
-  const stripes = ['#7e22ce', '#e11d48', '#f97316', '#facc15'];
-  stripes.forEach((c, i) => {
-    ctx.fillStyle = c;
-    ctx.fillRect(14, 16 + i * 24, 228, 24);
-  });
+  // Großes unverkennbares Sunset-Wellen-Banner im oberen Drittel!
+  drawSpeziSunsetWaves(ctx, 10, 12, 236, 122);
 
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(28, 36, 200, 56);
+  ctx.fillStyle = '#1c1330';
+  ctx.strokeStyle = '#fde047';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.ellipse(128, 73, 86, 40, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
   ctx.fillStyle = '#fef08a';
-  ctx.font = '900 44px system-ui, sans-serif';
+  ctx.font = '900 40px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('SPEZI', 128, 65);
+  ctx.fillText('SPEZI', 128, 66);
+  ctx.fillStyle = '#fb923c';
+  ctx.font = '800 13px system-ui, sans-serif';
+  ctx.fillText('DAS ORIGINAL-GEFÜHL', 128, 92);
 
-  // Chilled glass display with rows of tiny Spezi cans
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(22, 130, 212, 240);
+  // Gekühlte Glasvitrine mit Reihen von Sunset-Spezi-Dosen
+  ctx.fillStyle = '#120c20';
+  ctx.fillRect(20, 146, 216, 224);
   ctx.strokeStyle = '#f97316';
   ctx.lineWidth = 4;
-  ctx.strokeRect(22, 130, 212, 240);
+  ctx.strokeRect(20, 146, 216, 224);
 
   for (let row = 0; row < 3; row++) {
-    const ry = 148 + row * 74;
+    const ry = 160 + row * 70;
     ctx.fillStyle = '#334155';
-    ctx.fillRect(26, ry + 54, 204, 6);
+    ctx.fillRect(24, ry + 52, 208, 6);
     for (let col = 0; col < 4; col++) {
-      const rx = 38 + col * 48;
-      ctx.fillStyle = col % 2 === 0 ? '#f97316' : '#a855f7';
-      ctx.fillRect(rx, ry + 6, 30, 46);
-      ctx.fillStyle = '#facc15';
-      ctx.fillRect(rx, ry + 22, 30, 14);
+      const rx = 34 + col * 49;
+      drawSpeziSunsetWaves(ctx, rx, ry + 4, 32, 46);
+      ctx.fillStyle = '#1c1330';
+      ctx.fillRect(rx + 2, ry + 20, 28, 12);
     }
   }
 
-  // Cheeky slogan badge (no forced UE- prefix!)
-  ctx.fillStyle = '#4ade80';
-  ctx.font = '800 19px system-ui, sans-serif';
-  ctx.fillText('EISKALTE SPEZI', 128, 404);
+  // Augenzwinkernder Hinweis
+  ctx.fillStyle = '#fde047';
+  ctx.font = '800 18px system-ui, sans-serif';
+  ctx.fillText('EISKALTER GÖTTERTRUNK', 128, 400);
   ctx.fillStyle = '#fda4af';
-  ctx.font = '700 15px system-ui, sans-serif';
-  ctx.fillText('0 % MEZZO MIX!', 128, 428);
+  ctx.font = '700 14px system-ui, sans-serif';
+  ctx.fillText('0 % MEZZO MIX!', 128, 424);
 
-  // Dispenser slot
-  ctx.fillStyle = '#090d16';
-  ctx.fillRect(38, 448, 180, 44);
-  ctx.strokeStyle = '#64748b';
+  // Ausgabefach
+  ctx.fillStyle = '#090710';
+  ctx.fillRect(36, 444, 184, 46);
+  ctx.strokeStyle = '#f97316';
   ctx.lineWidth = 3;
-  ctx.strokeRect(38, 448, 180, 44);
+  ctx.strokeRect(36, 444, 184, 46);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -552,16 +690,16 @@ function makeSpeziMachineFrontTexture() {
 function buildSpeziVendingMachine() {
   const machine = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({
-    color: '#3b0764',
-    roughness: 0.3,
-    metalness: 0.45,
+    color: '#1c1330',
+    roughness: 0.28,
+    metalness: 0.48,
   });
   const frontTex = makeSpeziMachineFrontTexture();
   const frontMat = new THREE.MeshStandardMaterial({
     map: frontTex,
     emissive: '#ffffff',
     emissiveMap: frontTex,
-    emissiveIntensity: 0.42,
+    emissiveIntensity: 0.38,
     roughness: 0.2,
   });
 
@@ -572,13 +710,12 @@ function buildSpeziVendingMachine() {
   body.position.y = 1.175;
   machine.add(body);
 
-  // Top glowing Spezi neon strip
   const topStrip = new THREE.Mesh(
     new THREE.BoxGeometry(1.22, 0.1, 0.96),
     new THREE.MeshStandardMaterial({
       color: '#f97316',
       emissive: '#f97316',
-      emissiveIntensity: 1.5,
+      emissiveIntensity: 1.25,
     }),
   );
   topStrip.position.y = 2.38;
@@ -593,29 +730,43 @@ function makeLockBannerTexture(shop) {
   canvas.width = 512;
   canvas.height = 192;
   const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-  ctx.fillRect(0, 0, 512, 192);
-  ctx.strokeStyle = '#f43f5e';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(8, 8, 496, 176);
-
-  ctx.fillStyle = '#fda4af';
-  ctx.font = '800 30px system-ui, -apple-system, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('GESPERRT', 256, 54);
-
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 40px system-ui, -apple-system, sans-serif';
-  ctx.fillText(`Ab ${formatMoney(shop.unlockThreshold)}`, 256, 112);
-
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = '600 22px system-ui, -apple-system, sans-serif';
-  ctx.fillText('Run-Ausgaben zum Öffnen', 256, 158);
-
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+
+  function render() {
+    ctx.fillStyle = 'rgba(24, 24, 22, 0.93)';
+    ctx.fillRect(0, 0, 512, 192);
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(8, 8, 496, 176);
+
+    ctx.fillStyle = '#fca5a5';
+    ctx.font = '800 28px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('GESPERRT', 256, 52);
+
+    drawCenteredTextWithUE(
+      ctx,
+      `Ab ${formatAmountNumber(shop.unlockThreshold)}`,
+      '',
+      256,
+      110,
+      '900 38px Georgia, serif',
+      '#f8f5ec',
+      48,
+      28,
+    );
+
+    ctx.fillStyle = '#d6d3d1';
+    ctx.font = '600 21px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Run-Ausgaben zum Öffnen', 256, 158);
+    tex.needsUpdate = true;
+  }
+
+  render();
+  onUELogoReady(render);
   return tex;
 }
 
@@ -1386,17 +1537,17 @@ function buildShopProps(shopId, accentColor) {
 
 function buildArmoredTruck() {
   const truck = new THREE.Group();
-  truck.position.set(-5.3, 0, 6.2);
+  truck.position.set(-6.5, 0, 6.2);
   truck.rotation.y = -0.75;
 
   const hullMat = new THREE.MeshStandardMaterial({
-    color: '#254b7a',
-    metalness: 0.52,
-    roughness: 0.36,
+    color: '#1b4332',
+    metalness: 0.48,
+    roughness: 0.34,
   });
   const darkMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.55 });
   const decalTex = makeTruckDecalTexture();
-  const decalMat = new THREE.MeshStandardMaterial({ map: decalTex, roughness: 0.38 });
+  const decalMat = new THREE.MeshStandardMaterial({ map: decalTex, roughness: 0.36 });
 
   const cargo = new THREE.Mesh(
     new THREE.BoxGeometry(2.9, 2.6, 5.2),
@@ -1447,69 +1598,98 @@ function buildArmoredTruck() {
   rearBumper.position.set(0, 0.66, -2.3);
   truck.add(rearBumper);
 
-  // Swung-wide-open rear armored doors
-  const doorGeo = new THREE.BoxGeometry(1.25, 2.2, 0.16);
+  // Rear doors hinged at outer posts so they swing open dramatically on impact during the crash intro!
+  const leftDoorPivot = new THREE.Group();
+  leftDoorPivot.position.set(-1.35, 1.75, -2.18);
+  const rightDoorPivot = new THREE.Group();
+  rightDoorPivot.position.set(1.35, 1.75, -2.18);
+
+  const doorGeo = new THREE.BoxGeometry(1.28, 2.2, 0.16);
   const leftDoor = new THREE.Mesh(doorGeo, hullMat);
-  leftDoor.position.set(-1.68, 1.75, -1.75);
-  leftDoor.rotation.y = -1.75;
-  truck.add(leftDoor);
+  leftDoor.position.set(0.64, 0, 0);
+  leftDoorPivot.add(leftDoor);
+  leftDoorPivot.rotation.y = -2.15;
 
   const rightDoor = new THREE.Mesh(doorGeo, hullMat);
-  rightDoor.position.set(1.68, 1.75, -1.75);
-  rightDoor.rotation.y = 1.75;
-  truck.add(rightDoor);
+  rightDoor.position.set(-0.64, 0, 0);
+  rightDoorPivot.add(rightDoor);
+  rightDoorPivot.rotation.y = 2.15;
+  truck.add(leftDoorPivot, rightDoorPivot);
 
-  // Spilling stacks of glowing emerald banknotes
+  // 36-bundle 50-Mrd. Huebenthaler Cash Mountain (shrinks linearly as the player spends toward 50 Mrd.!)
   const cashMat = new THREE.MeshStandardMaterial({
     color: '#22c55e',
     emissive: '#16a34a',
-    emissiveIntensity: 0.55,
-    roughness: 0.35,
+    emissiveIntensity: 0.36,
+    roughness: 0.38,
   });
   const bandMat = new THREE.MeshStandardMaterial({
-    color: '#facc15',
-    emissive: '#a16207',
-    emissiveIntensity: 0.3,
+    color: '#d4a843',
+    emissive: '#854d0e',
+    emissiveIntensity: 0.25,
     roughness: 0.3,
   });
-  const stackPositions = [
-    [-0.5, 0.9, -2.1],
-    [0.15, 0.9, -2.0],
-    [0.65, 0.9, -2.2],
-    [-0.2, 1.22, -2.0],
-    [0.35, 1.22, -2.1],
-    [0.1, 0.22, -2.9],
-    [-0.55, 0.18, -3.2],
-    [0.72, 0.2, -3.15],
-    [0.05, 0.45, -3.0],
-    [-0.25, 0.2, -3.65],
-    [0.42, 0.2, -3.55],
-  ];
   const cashTopMat = new THREE.MeshStandardMaterial({
     map: makeTruckCashTopTexture(),
     emissive: '#16a34a',
-    emissiveIntensity: 0.28,
+    emissiveIntensity: 0.22,
     roughness: 0.35,
   });
   const bundleMats = [cashMat, cashMat, cashTopMat, cashMat, cashMat, cashMat];
-  for (const [cx, cy, cz] of stackPositions) {
-    const bundle = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.26, 0.34), bundleMats);
-    bundle.position.set(cx, cy, cz);
-    bundle.rotation.y = (cx + cz) * 1.3;
-    truck.add(bundle);
 
-    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.28, 0.36), bandMat);
-    strap.position.copy(bundle.position);
-    strap.rotation.copy(bundle.rotation);
-    strap.translateX(-0.14);
-    truck.add(strap);
+  // Ordered from deepest inside cargo bay (last to disappear) -> spilling onto floor (first to disappear!)
+  const stackSpecs = [];
+  // 24 stacked pallets inside open rear cargo bay (3 layers × 4 cols × 2 depth rows)
+  for (let layer = 0; layer < 3; layer++) {
+    for (let row = 0; row < 2; row++) {
+      for (let col = 0; col < 4; col++) {
+        stackSpecs.push([
+          -0.9 + col * 0.6,
+          0.92 + layer * 0.3,
+          -1.45 - row * 0.55,
+          (col + layer) * 0.12,
+        ]);
+      }
+    }
+  }
+  // 12 spilling bundles on the concourse floor right behind the open doors
+  const floorSpill = [
+    [-0.7, 0.2, -2.75, 0.3],
+    [0.05, 0.2, -2.7, -0.2],
+    [0.75, 0.2, -2.8, 0.45],
+    [-0.35, 0.48, -2.85, 0.15],
+    [0.35, 0.48, -2.85, -0.3],
+    [0.0, 0.74, -2.85, 0.5],
+    [-0.85, 0.18, -3.25, -0.5],
+    [-0.2, 0.2, -3.3, 0.25],
+    [0.52, 0.18, -3.28, -0.15],
+    [-0.45, 0.18, -3.72, 0.7],
+    [0.25, 0.18, -3.68, -0.4],
+    [0.0, 0.44, -3.38, 0.1],
+  ];
+  for (const s of floorSpill) stackSpecs.push(s);
+
+  const cashBundles = [];
+  const cashPileGroup = new THREE.Group();
+  truck.add(cashPileGroup);
+
+  for (const [cx, cy, cz, rotY] of stackSpecs) {
+    const unit = new THREE.Group();
+    unit.position.set(cx, cy, cz);
+    unit.rotation.y = rotY;
+    const bundle = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.26, 0.36), bundleMats);
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.28, 0.38), bandMat);
+    strap.position.x = -0.14;
+    unit.add(bundle, strap);
+    cashPileGroup.add(unit);
+    cashBundles.push(unit);
   }
 
-  // Flashing amber roof beacons (bloom-ready!)
+  // Flashing amber roof warning beacons
   const beaconMat = new THREE.MeshStandardMaterial({
     color: '#f59e0b',
     emissive: '#f59e0b',
-    emissiveIntensity: 2.0,
+    emissiveIntensity: 1.9,
   });
   const beaconL = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 12), beaconMat);
   beaconL.position.set(-0.9, 3.35, -1.6);
@@ -1519,24 +1699,27 @@ function buildArmoredTruck() {
 
   const signTex = makeSignTexture(
     'GELDTRANSPORTER',
-    '[E] gedrückt halten – Bargeld aufnehmen',
+    'Bargeld aufnehmen',
     '#4ade80',
-    '#052e16',
-    '50 MRD. €',
+    '#143326',
+    '50 MRD.',
+    { prefix: '50 Mrd.', suffix: '– [E] Bargeld holen' },
   );
-  const sign = makeDoubleSidedSign(3.8, 1.25, signTex);
-  sign.position.set(0, 4.15, -2.35);
+  const sign = makeDoubleSidedSign(4.0, 1.25, signTex);
+  sign.position.set(0, 4.18, -2.35);
   truck.add(sign);
 
   enableShadows(truck, true, true);
-  truck.userData = { beaconMat };
+  truck.userData = { beaconMat, leftDoorPivot, rightDoorPivot, cashBundles, cashPileGroup, sign };
   return truck;
 }
 
 function buildOutsidePoliceCruiser() {
   const car = new THREE.Group();
-  car.position.set(2.4, 0, 15.6);
-  car.rotation.y = -0.35;
+  // Starts far down the street and drives in ONLY during the final 16 seconds!
+  car.position.set(42, 0, 21.5);
+  car.rotation.y = -Math.PI / 2;
+  car.visible = false;
 
   const whiteMat = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.28, metalness: 0.35 });
   const blueMat = new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.3, metalness: 0.4 });
@@ -1550,7 +1733,7 @@ function buildOutsidePoliceCruiser() {
   cabin.position.set(0, 1.42, -0.15);
   car.add(body, stripe, cabin);
 
-  const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 14);
+  const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 16);
   for (const [wx, wz] of [
     [-1.05, 1.35],
     [1.05, 1.35],
@@ -1566,12 +1749,12 @@ function buildOutsidePoliceCruiser() {
   const redBarMat = new THREE.MeshStandardMaterial({
     color: '#ef4444',
     emissive: '#ef4444',
-    emissiveIntensity: 2.8,
+    emissiveIntensity: 2.6,
   });
   const blueBarMat = new THREE.MeshStandardMaterial({
     color: '#3b82f6',
     emissive: '#3b82f6',
-    emissiveIntensity: 2.8,
+    emissiveIntensity: 2.6,
   });
   const redBar = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.18, 0.32), redBarMat);
   redBar.position.set(-0.36, 1.84, -0.1);
@@ -1579,65 +1762,342 @@ function buildOutsidePoliceCruiser() {
   blueBar.position.set(0.36, 1.84, -0.1);
   car.add(redBar, blueBar);
 
+  enableShadows(car, true, true);
   car.userData = { redBarMat, blueBarMat };
   return car;
 }
 
-function buildCrashTapeAndShards() {
+function buildCrashShards() {
   const group = new THREE.Group();
-
-  // Scattered glass shards near smashed entrance
+  // ONLY smashed glass shards from the armored truck crash — NO police barrier tape or cones!
   const shardMat = new THREE.MeshPhysicalMaterial({
     color: '#bae6fd',
     transparent: true,
-    opacity: 0.62,
+    opacity: 0.66,
     roughness: 0.08,
     metalness: 0.3,
     side: THREE.DoubleSide,
   });
   const shardCoords = [
-    [-2.4, 8.6],
-    [-1.8, 9.2],
-    [-3.1, 9.7],
-    [-0.9, 9.8],
-    [-4.2, 10.1],
-    [-1.4, 8.1],
-    [0.2, 9.6],
+    [-3.4, 8.6],
+    [-2.5, 9.4],
+    [-4.1, 10.1],
+    [-1.6, 10.4],
+    [-5.2, 10.7],
+    [-2.1, 8.2],
+    [-0.5, 10.2],
+    [-3.8, 11.4],
+    [-1.2, 11.2],
   ];
   for (let i = 0; i < shardCoords.length; i++) {
     const [sx, sz] = shardCoords[i];
-    const shard = new THREE.Mesh(new THREE.CircleGeometry(0.24 + (i % 3) * 0.1, 3), shardMat);
+    const shard = new THREE.Mesh(new THREE.CircleGeometry(0.24 + (i % 3) * 0.11, 3), shardMat);
     shard.rotation.x = -Math.PI / 2;
     shard.rotation.z = i * 1.1;
     shard.position.set(sx, 0.025, sz);
     group.add(shard);
   }
+  return group;
+}
 
-  // Orange traffic cones & yellow-black police barrier tape across front entrance opening
-  const coneMat = new THREE.MeshStandardMaterial({
-    color: '#f97316',
-    emissive: '#c2410c',
-    emissiveIntensity: 0.25,
-    roughness: 0.4,
-  });
-  const conePositions = [
-    [-2.1, 10.45],
-    [2.6, 10.45],
-    [5.8, 10.45],
-  ];
-  for (const [cx, cz] of conePositions) {
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.72, 10), coneMat);
-    cone.position.set(cx, 0.36, cz);
-    cone.castShadow = true;
-    group.add(cone);
+function buildRealisticOutdoors() {
+  const group = new THREE.Group();
+
+  // Architectural glass-and-steel mall entrance canopy overhang
+  const canopyMat = new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.6, roughness: 0.3 });
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(16, 0.35, 4.4), canopyMat);
+  canopy.position.set(0, 4.6, 13.4);
+  canopy.castShadow = true;
+  group.add(canopy);
+  for (const cx of [-7.4, 7.4]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 4.6, 14), canopyMat);
+    post.position.set(cx, 2.3, 15.2);
+    post.castShadow = true;
+    group.add(post);
   }
 
-  const tapeTex = makeHazardTapeTexture();
-  const tapeMat = new THREE.MeshBasicMaterial({ map: tapeTex, side: THREE.DoubleSide });
-  const tape = new THREE.Mesh(new THREE.PlaneGeometry(7.9, 0.14), tapeMat);
-  tape.position.set(1.85, 0.56, 10.45);
-  group.add(tape);
+  // Tiled warm-stone sidewalk + raised concrete curb (z = 11..18)
+  const sidewalk = new THREE.Mesh(
+    new THREE.PlaneGeometry(110, 7.2),
+    new THREE.MeshStandardMaterial({ color: '#cbc4b6', roughness: 0.85 }),
+  );
+  sidewalk.rotation.x = -Math.PI / 2;
+  sidewalk.position.set(0, -0.02, 14.6);
+  sidewalk.receiveShadow = true;
+  group.add(sidewalk);
 
+  const curb = new THREE.Mesh(
+    new THREE.BoxGeometry(110, 0.18, 0.35),
+    new THREE.MeshStandardMaterial({ color: '#a8a29e', roughness: 0.8 }),
+  );
+  curb.position.set(0, 0.04, 18.2);
+  group.add(curb);
+
+  // Two-lane dark asphalt street (z = 18.2..30.2) with dashed center markings & crosswalk!
+  const asphalt = new THREE.Mesh(
+    new THREE.PlaneGeometry(130, 12.2),
+    new THREE.MeshStandardMaterial({ color: '#2b303a', roughness: 0.9 }),
+  );
+  asphalt.rotation.x = -Math.PI / 2;
+  asphalt.position.set(0, -0.04, 24.3);
+  asphalt.receiveShadow = true;
+  group.add(asphalt);
+
+  const stripeMat = new THREE.MeshBasicMaterial({ color: '#f5f5f4' });
+  for (let x = -48; x <= 48; x += 6.5) {
+    if (Math.abs(x) < 4.5) continue; // leave crosswalk clear
+    const dash = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.22), stripeMat);
+    dash.rotation.x = -Math.PI / 2;
+    dash.position.set(x, -0.02, 24.3);
+    group.add(dash);
+  }
+  // Crosswalk stripes right in front of the Mall entrance
+  for (let z = 19.6; z <= 29.0; z += 1.45) {
+    const bar = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 0.62), stripeMat);
+    bar.rotation.x = -Math.PI / 2;
+    bar.position.set(0, -0.02, z);
+    group.add(bar);
+  }
+
+  // Opposite sidewalk, lush lawn & parking lot (z = 30.4..68)
+  const grassMat = new THREE.MeshStandardMaterial({ color: '#4d7c4f', roughness: 0.92 });
+  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(150, 56), grassMat);
+  lawn.rotation.x = -Math.PI / 2;
+  lawn.position.set(0, -0.05, 58);
+  group.add(lawn);
+
+  const parkingLot = new THREE.Mesh(
+    new THREE.PlaneGeometry(54, 14),
+    new THREE.MeshStandardMaterial({ color: '#3b4250', roughness: 0.88 }),
+  );
+  parkingLot.rotation.x = -Math.PI / 2;
+  parkingLot.position.set(0, -0.03, 38.2);
+  group.add(parkingLot);
+
+  for (let px = -22; px <= 22; px += 4.4) {
+    const bayLine = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 5.4), stripeMat);
+    bayLine.rotation.x = -Math.PI / 2;
+    bayLine.position.set(px, -0.015, 35.8);
+    group.add(bayLine);
+  }
+
+  // 3 colorful parked cars in the opposite parking lot
+  const carColors = ['#b91c1c', '#1d4ed8', '#eab308'];
+  const parkedCoords = [
+    [-15.4, 35.6],
+    [-6.6, 35.6],
+    [11.0, 35.6],
+  ];
+  parkedCoords.forEach(([cx, cz], idx) => {
+    const car = new THREE.Group();
+    car.position.set(cx, 0, cz);
+    const paint = new THREE.MeshStandardMaterial({ color: carColors[idx], roughness: 0.3, metalness: 0.45 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.72, 4.1), paint);
+    body.position.y = 0.62;
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.56, 2.0), paint);
+    roof.position.set(0, 1.2, -0.15);
+    car.add(body, roof);
+    group.add(car);
+  });
+
+  // Outdoor multi-canopy trees & street lamps along both sidewalks
+  const trunkMat = new THREE.MeshStandardMaterial({ color: '#6b4423', roughness: 0.85 });
+  const leafMatA = new THREE.MeshStandardMaterial({ color: '#2f6f3e', roughness: 0.8 });
+  const leafMatB = new THREE.MeshStandardMaterial({ color: '#3f8a4c', roughness: 0.8 });
+  const treeCoords = [
+    [-16, 15.2],
+    [-24, 16.0],
+    [16, 15.2],
+    [24, 16.0],
+    [-28, 33.5],
+    [-19, 44.5],
+    [4, 46.0],
+    [22, 43.5],
+    [30, 33.0],
+  ];
+  for (let i = 0; i < treeCoords.length; i++) {
+    const [tx, tz] = treeCoords[i];
+    const tree = new THREE.Group();
+    tree.position.set(tx, 0, tz);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 2.8, 10), trunkMat);
+    trunk.position.y = 1.4;
+    const c1 = new THREE.Mesh(new THREE.SphereGeometry(1.65, 14, 12), i % 2 === 0 ? leafMatA : leafMatB);
+    c1.position.y = 3.5;
+    const c2 = new THREE.Mesh(new THREE.SphereGeometry(1.2, 12, 10), leafMatB);
+    c2.position.set(0.8, 3.0, 0.4);
+    const c3 = new THREE.Mesh(new THREE.SphereGeometry(1.15, 12, 10), leafMatA);
+    c3.position.set(-0.75, 3.1, -0.35);
+    tree.add(trunk, c1, c2, c3);
+    group.add(tree);
+  }
+
+  // Street lamps along the curb
+  const poleMat = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.7, roughness: 0.3 });
+  const lampGlowMat = new THREE.MeshStandardMaterial({
+    color: '#fef9c3',
+    emissive: '#fef08a',
+    emissiveIntensity: 0.8,
+  });
+  for (const lx of [-13, 13, -28, 28]) {
+    const lamp = new THREE.Group();
+    lamp.position.set(lx, 0, 17.5);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 6.2, 10), poleMat);
+    pole.position.y = 3.1;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 1.2), poleMat);
+    arm.position.set(0, 6.1, 0.55);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.52), lampGlowMat);
+    head.position.set(0, 6.02, 1.05);
+    lamp.add(pole, arm, head);
+    group.add(lamp);
+  }
+
+  // Distant city-skyline building silhouettes on the horizon (z = 56..68)
+  const bldgColors = ['#94a3b8', '#7e8fa6', '#64748b', '#8798ad', '#738296'];
+  const skylineSpecs = [
+    [-44, 60, 11, 18, 8],
+    [-31, 63, 12, 24, 9],
+    [-17, 61, 10, 15, 8],
+    [-4, 64, 13, 28, 10],
+    [11, 62, 11, 20, 8],
+    [25, 60, 12, 16, 9],
+    [39, 63, 14, 25, 10],
+  ];
+  skylineSpecs.forEach(([bx, bz, bw, bh, bd], idx) => {
+    const bldg = new THREE.Mesh(
+      new THREE.BoxGeometry(bw, bh, bd),
+      new THREE.MeshStandardMaterial({ color: bldgColors[idx % bldgColors.length], roughness: 0.85 }),
+    );
+    bldg.position.set(bx, bh / 2 - 0.1, bz);
+    group.add(bldg);
+  });
+
+  return group;
+}
+
+function makeSlotReelStripTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#faf6eb';
+  ctx.fillRect(0, 0, 128, 512);
+
+  const symbols = ['7', 'SPEZI', 'UE', 'GOLD', '7', 'SPEZI', 'UE', 'GOLD'];
+  const colors = ['#dc2626', '#f97316', '#14422f', '#ca8a04'];
+  symbols.forEach((sym, i) => {
+    const y = i * 64;
+    ctx.strokeStyle = '#d6cfc0';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(4, y + 4, 120, 56);
+    ctx.fillStyle = colors[i % colors.length];
+    ctx.font = sym.length > 2 ? '900 26px Georgia, serif' : '900 38px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(sym, 64, y + 32);
+  });
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function buildSecretSlotChamber() {
+  const group = new THREE.Group();
+  // Hidden golden parlor right behind the pass-through Huebenthaler poster at x = -13.0, z = -30.0!
+  const cx = -15.6;
+  const cz = -30.0;
+
+  const velvetMat = new THREE.MeshStandardMaterial({ color: '#4c1121', roughness: 0.85 });
+  const darkWoodMat = new THREE.MeshStandardMaterial({ color: '#2b1b14', roughness: 0.55 });
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: '#d4a843',
+    metalness: 0.88,
+    roughness: 0.2,
+  });
+
+  // Floor carpet & ceiling
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.12, 4.6), velvetMat);
+  floor.position.set(cx, 0.04, cz);
+  const ceil = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.16, 4.6), darkWoodMat);
+  ceil.position.set(cx, 3.6, cz);
+  group.add(floor, ceil);
+
+  // Back wall (-X) and side walls (±Z)
+  const backW = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.6, 4.6), darkWoodMat);
+  backW.position.set(-18.3, 1.8, cz);
+  const sideN = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.6, 0.24), darkWoodMat);
+  sideN.position.set(cx, 1.8, cz - 2.25);
+  const sideS = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.6, 0.24), darkWoodMat);
+  sideS.position.set(cx, 1.8, cz + 2.25);
+  group.add(backW, sideN, sideS);
+
+  // Warm intimate overhead spotlight inside the secret room
+  const roomLight = new THREE.PointLight('#fde68a', 1.8, 9, 1.5);
+  roomLight.position.set(-15.5, 3.1, cz);
+  group.add(roomLight);
+
+  // Classic Brass & Emerald 3D Slotmachine facing +X!
+  const machine = new THREE.Group();
+  machine.position.set(-16.9, 0, cz);
+  machine.rotation.y = Math.PI / 2;
+
+  const cabMat = new THREE.MeshStandardMaterial({
+    color: '#14422f',
+    metalness: 0.45,
+    roughness: 0.28,
+  });
+  const baseCab = new THREE.Mesh(new THREE.BoxGeometry(1.55, 2.35, 1.05), cabMat);
+  baseCab.position.y = 1.18;
+  const brassTrim = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.14, 1.14), brassMat);
+  brassTrim.position.y = 2.38;
+  const marquee = new THREE.Mesh(
+    new THREE.BoxGeometry(1.42, 0.48, 0.82),
+    new THREE.MeshStandardMaterial({
+      color: '#fef08a',
+      emissive: '#d4a843',
+      emissiveIntensity: 0.85,
+      roughness: 0.25,
+    }),
+  );
+  marquee.position.set(0, 2.66, 0);
+  machine.add(baseCab, brassTrim, marquee);
+
+  // 3 spinning 3D reel cylinders
+  const reelTex = makeSlotReelStripTexture();
+  const reelMat = new THREE.MeshStandardMaterial({ map: reelTex, roughness: 0.35 });
+  const reels = [];
+  for (const rx of [-0.42, 0, 0.42]) {
+    const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.34, 24), reelMat);
+    reel.rotation.z = Math.PI / 2;
+    reel.position.set(rx, 1.62, 0.38);
+    machine.add(reel);
+    reels.push(reel);
+  }
+
+  // Brass lever arm on right side of machine
+  const leverPivot = new THREE.Group();
+  leverPivot.position.set(0.82, 1.38, 0.1);
+  const leverStick = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.65, 10), brassMat);
+  leverStick.position.y = 0.32;
+  const leverKnob = new THREE.Mesh(
+    new THREE.SphereGeometry(0.11, 14, 14),
+    new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.2, metalness: 0.35 }),
+  );
+  leverKnob.position.y = 0.66;
+  leverPivot.add(leverStick, leverKnob);
+  machine.add(leverPivot);
+
+  group.add(machine);
+
+  // Subtle golden interaction ring inside secret chamber
+  const slotRing = makeZoneRing('#d4a843', WORLD_CONFIG.slotZone.radius);
+  slotRing.position.set(WORLD_CONFIG.slotZone.x, 0, WORLD_CONFIG.slotZone.z);
+  group.add(slotRing);
+
+  enableShadows(machine, true, true);
+  group.userData = { reels, leverPivot, slotRing };
   return group;
 }
 
@@ -1740,36 +2200,37 @@ function makeTerminalScreenTexture() {
   canvas.height = 384;
   const ctx = canvas.getContext('2d');
 
-  const grad = ctx.createLinearGradient(0, 0, 512, 384);
-  grad.addColorStop(0, '#0f172a');
-  grad.addColorStop(1, '#1e293b');
-  ctx.fillStyle = grad;
+  ctx.fillStyle = '#f5efe0';
   ctx.fillRect(0, 0, 512, 384);
 
-  ctx.strokeStyle = '#facc15';
-  ctx.lineWidth = 12;
+  ctx.strokeStyle = '#14422f';
+  ctx.lineWidth = 14;
   ctx.strokeRect(12, 12, 488, 360);
+  ctx.strokeStyle = '#b8892e';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(24, 24, 464, 336);
 
-  ctx.fillStyle = '#facc15';
-  ctx.fillRect(42, 36, 428, 56);
-  ctx.fillStyle = '#090d16';
-  ctx.font = '900 32px system-ui, -apple-system, sans-serif';
+  ctx.fillStyle = '#14422f';
+  ctx.fillRect(42, 38, 428, 56);
+  ctx.fillStyle = '#f8f5ec';
+  ctx.font = '900 30px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('UPGRADE-TERMINAL', 256, 65);
+  ctx.fillText('UPGRADE-TERMINAL', 256, 66);
 
-  ctx.fillStyle = '#38bdf8';
-  ctx.font = '800 28px system-ui, -apple-system, sans-serif';
-  ctx.fillText('20 % CASHBACK INVESTIEREN', 256, 144);
+  ctx.fillStyle = '#8a621c';
+  ctx.font = '800 24px system-ui, -apple-system, sans-serif';
+  ctx.fillText('20 % CASHBACK INVESTIEREN', 256, 134);
 
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = '700 24px system-ui, -apple-system, sans-serif';
-  ctx.fillText('[1] Kapazität   [2] Tempo', 256, 206);
-  ctx.fillText('[3] Kasse       [4] Aufzug', 256, 246);
+  ctx.fillStyle = '#1c1917';
+  ctx.font = '700 22px system-ui, -apple-system, sans-serif';
+  ctx.fillText('[1] Kapazität    [2] Tempo', 256, 186);
+  ctx.fillText('[3] Kasse        [4] Maschinen', 256, 224);
+  ctx.fillText('[5] Aufhebe-Tempo', 256, 262);
 
-  ctx.fillStyle = '#4ade80';
-  ctx.font = '900 30px system-ui, -apple-system, sans-serif';
-  ctx.fillText('[E] / [Tab] / [U] ÖFFNEN', 256, 320);
+  ctx.fillStyle = '#14422f';
+  ctx.font = '900 27px system-ui, -apple-system, sans-serif';
+  ctx.fillText('[E] / [Tab] / [U] ÖFFNEN', 256, 322);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1778,35 +2239,34 @@ function makeTerminalScreenTexture() {
 
 function buildUpgradeTerminal() {
   const group = new THREE.Group();
-  group.position.set(5.1, 0, 5.05);
-  group.rotation.y = -0.78;
+  // Cleanly positioned well to the right of the Armored Truck (zero zone overlap!)
+  group.position.set(7.2, 0, 5.1);
+  group.rotation.y = -0.68;
 
   const bodyMat = new THREE.MeshStandardMaterial({
-    color: '#1e293b',
-    metalness: 0.65,
-    roughness: 0.25,
+    color: '#14422f',
+    metalness: 0.45,
+    roughness: 0.28,
   });
   const trimMat = new THREE.MeshStandardMaterial({
-    color: '#facc15',
-    metalness: 0.85,
+    color: '#d4a843',
+    metalness: 0.86,
     roughness: 0.2,
   });
 
-  // Base pedestal
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.78, 0.24, 24), bodyMat);
   base.position.y = 0.12;
   const column = new THREE.Mesh(new THREE.BoxGeometry(0.96, 2.35, 0.56), bodyMat);
   column.position.y = 1.32;
   group.add(base, column);
 
-  // Angled glowing touchscreen display
   const screenTex = makeTerminalScreenTexture();
   const screenMat = new THREE.MeshStandardMaterial({
     map: screenTex,
     emissive: '#ffffff',
     emissiveMap: screenTex,
-    emissiveIntensity: 0.45,
-    roughness: 0.2,
+    emissiveIntensity: 0.22,
+    roughness: 0.25,
   });
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 0.88), screenMat);
   screen.position.set(0, 1.72, 0.34);
@@ -1818,11 +2278,10 @@ function buildUpgradeTerminal() {
   screenFrame.rotation.x = -0.18;
   group.add(screenFrame);
 
-  // Pulsing top beacon bar (glows bright green/gold when an upgrade is affordable!)
   const beaconMat = new THREE.MeshStandardMaterial({
-    color: '#38bdf8',
-    emissive: '#38bdf8',
-    emissiveIntensity: 0.9,
+    color: '#d4a843',
+    emissive: '#d4a843',
+    emissiveIntensity: 0.85,
   });
   const beacon = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.92, 8, 14), beaconMat);
   beacon.rotation.z = Math.PI / 2;
@@ -1834,23 +2293,22 @@ function buildUpgradeTerminal() {
   return group;
 }
 
-function buildGambaBriefcase() {
+function buildGoldCaseBriefcase() {
   const group = new THREE.Group();
   group.visible = false;
 
   const caseMat = new THREE.MeshPhysicalMaterial({
-    color: '#facc15',
-    metalness: 0.88,
+    color: '#eab308',
+    metalness: 0.9,
     roughness: 0.16,
     clearcoat: 1.0,
-    emissive: '#ca8a04',
-    emissiveIntensity: 0.55,
+    emissive: '#b45309',
+    emissiveIntensity: 0.42,
   });
   const accentMat = new THREE.MeshStandardMaterial({
-    color: '#a855f7',
-    emissive: '#d946ef',
-    emissiveIntensity: 1.4,
-    roughness: 0.2,
+    color: '#14422f',
+    metalness: 0.5,
+    roughness: 0.25,
   });
 
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.52, 0.28), caseMat);
@@ -1861,26 +2319,25 @@ function buildGambaBriefcase() {
   handle.position.y = 1.02;
   group.add(body, band, handle);
 
-  // Orbiting glowing halo + vertical light beacon beam so you spot Gamba drops instantly!
   const halo = new THREE.Mesh(
     new THREE.TorusGeometry(0.95, 0.055, 10, 36),
-    new THREE.MeshBasicMaterial({ color: '#fde047' }),
+    new THREE.MeshBasicMaterial({ color: '#facc15' }),
   );
   halo.rotation.x = Math.PI / 2;
   halo.position.y = 0.12;
   group.add(halo);
 
   const beam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.32, 0.68, 7.5, 20, 1, true),
+    new THREE.CylinderGeometry(0.32, 0.68, 7.2, 20, 1, true),
     new THREE.MeshBasicMaterial({
       color: '#fde047',
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.18,
       side: THREE.DoubleSide,
       depthWrite: false,
     }),
   );
-  beam.position.y = 3.8;
+  beam.position.y = 3.6;
   group.add(beam);
 
   group.userData = { body, band, handle, halo, beam };
@@ -2048,59 +2505,61 @@ export function buildMallWorld(scene) {
   const mallGroup = new THREE.Group();
   scene.add(mallGroup);
 
-  // Bright, crisp sunlit daylight sky & horizon atmosphere (v2.0!)
-  scene.background = new THREE.Color('#7ec8f8');
-  scene.fog = new THREE.Fog('#c8e6fb', 48, 132);
+  // Ausgewogener, angenehmer Tageshimmel mit klaren Kontrasten (nicht mehr überstrahlt!)
+  scene.background = new THREE.Color('#7dbbe6');
+  scene.fog = new THREE.Fog('#c8dfef', 56, 148);
 
-  // Rich sunlit daylight lighting with soft architectural shadows
-  const hemiLight = new THREE.HemisphereLight('#f8fafc', '#94a3b8', 1.32);
+  // Ausbalanciertes, edles Kaufhaus-Tageslicht + scharfe 2048px-Schatten
+  const hemiLight = new THREE.HemisphereLight('#f2efe6', '#7b7468', 0.88);
   hemiLight.position.set(0, 20, -20);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight('#fffdf2', 1.48);
-  sunLight.position.set(12, 28, 12);
+  const sunLight = new THREE.DirectionalLight('#fff5e0', 1.18);
+  sunLight.position.set(16, 30, 14);
   sunLight.target.position.set(0, 0, -24);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
-  sunLight.shadow.camera.left = -20;
-  sunLight.shadow.camera.right = 20;
-  sunLight.shadow.camera.top = 24;
-  sunLight.shadow.camera.bottom = -42;
+  sunLight.shadow.camera.left = -26;
+  sunLight.shadow.camera.right = 26;
+  sunLight.shadow.camera.top = 28;
+  sunLight.shadow.camera.bottom = -46;
   sunLight.shadow.camera.near = 4;
-  sunLight.shadow.camera.far = 75;
-  sunLight.shadow.bias = -0.00045;
-  sunLight.shadow.normalBias = 0.03;
+  sunLight.shadow.camera.far = 85;
+  sunLight.shadow.bias = -0.0004;
+  sunLight.shadow.normalBias = 0.025;
   scene.add(sunLight, sunLight.target);
 
-  const atriumGlow = new THREE.PointLight('#f0f9ff', 1.35, 52, 1.3);
+  const atriumGlow = new THREE.PointLight('#fff6e5', 0.92, 52, 1.45);
   atriumGlow.position.set(0, 11.2, -34);
   scene.add(atriumGlow);
 
-  const entranceFill = new THREE.PointLight('#fffbeb', 1.0, 26, 1.4);
+  const entranceFill = new THREE.PointLight('#fff3dc', 0.65, 26, 1.5);
   entranceFill.position.set(-1.5, 5.2, 4.5);
   scene.add(entranceFill);
 
-  const policeRedLight = new THREE.PointLight('#ef4444', 1.2, 30, 1.4);
-  policeRedLight.position.set(-4.5, 4.5, 13.5);
-  const policeBlueLight = new THREE.PointLight('#3b82f6', 1.2, 30, 1.4);
-  policeBlueLight.position.set(4.5, 4.5, 13.5);
+  // Blaulicht bleibt AUS bis die Polizei in den letzten 16 Sekunden anrückt!
+  const policeRedLight = new THREE.PointLight('#ef4444', 0, 32, 1.4);
+  policeRedLight.position.set(-4.5, 4.5, 14.5);
+  const policeBlueLight = new THREE.PointLight('#3b82f6', 0, 32, 1.4);
+  policeBlueLight.position.set(4.5, 4.5, 14.5);
   scene.add(policeRedLight, policeBlueLight);
 
-  // Daylight sky clouds drifting outside the glass entrance & roof
+  // Ziehende Wolken & realistischer Außenbereich vor der Glasfront
   const daylightClouds = buildDaylightClouds();
   mallGroup.add(daylightClouds);
+  mallGroup.add(buildRealisticOutdoors());
 
-  // Polished reflective marble concourse floor
-  const groundTex = makeLuxuryMarbleTexture('#dde6f2', '#f1f5fa', '#94a3b8');
-  groundTex.repeat.set(10, 28);
+  // Edler, warmer Elfenbein-Marmor-Boden (kontrastreich & blendfrei!) – 28 m breit für breite Laufwege!
+  const groundTex = makeLuxuryMarbleTexture('#d5cec0', '#e6e0d3', '#9d9585');
+  groundTex.repeat.set(12, 28);
   const groundFloor = new THREE.Mesh(
-    new THREE.PlaneGeometry(24, 68),
+    new THREE.PlaneGeometry(29, 68),
     new THREE.MeshPhysicalMaterial({
       map: groundTex,
-      roughness: 0.2,
-      metalness: 0.06,
-      clearcoat: 0.55,
-      clearcoatRoughness: 0.14,
+      roughness: 0.28,
+      metalness: 0.05,
+      clearcoat: 0.42,
+      clearcoatRoughness: 0.18,
     }),
   );
   groundFloor.rotation.x = -Math.PI / 2;
@@ -2108,41 +2567,33 @@ export function buildMallWorld(scene) {
   groundFloor.receiveShadow = true;
   mallGroup.add(groundFloor);
 
-  // Sunlit daylight concrete sidewalk plaza outside the front glass facade
-  const outsidePlaza = new THREE.Mesh(
-    new THREE.PlaneGeometry(44, 24),
-    new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.75 }),
-  );
-  outsidePlaza.rotation.x = -Math.PI / 2;
-  outsidePlaza.position.set(0, -0.02, 22);
-  mallGroup.add(outsidePlaza);
-
-  const wallMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.55 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.55, roughness: 0.3 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: '#ddd6c7', roughness: 0.62 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: '#1b2b24', metalness: 0.5, roughness: 0.32 });
+  const brassTrimMat = new THREE.MeshStandardMaterial({ color: '#c49a3c', metalness: 0.85, roughness: 0.22 });
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: '#bae6fd',
+    color: '#cde5f5',
     transparent: true,
-    opacity: 0.28,
-    roughness: 0.06,
-    metalness: 0.15,
-    clearcoat: 0.8,
+    opacity: 0.24,
+    roughness: 0.08,
+    metalness: 0.12,
+    clearcoat: 0.75,
     side: THREE.DoubleSide,
   });
 
   // Back wall (North, behind Tier 7)
-  const backWall = new THREE.Mesh(new THREE.BoxGeometry(26, WORLD_CONFIG.ceilingY, 1.2), wallMat);
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(32, WORLD_CONFIG.ceilingY, 1.2), wallMat);
   backWall.position.set(0, WORLD_CONFIG.ceilingY / 2, -59.5);
   backWall.receiveShadow = true;
   mallGroup.add(backWall);
 
-  // Side corridor walls + architectural columns placed strictly BETWEEN storefronts (never blocking shops!)
+  // Side corridor walls + architectural columns strictly BETWEEN storefronts (wider at ±13.1!)
   const columnGlowMat = new THREE.MeshStandardMaterial({
-    color: '#e0f2fe',
-    emissive: '#38bdf8',
-    emissiveIntensity: 0.9,
+    color: '#fef3c7',
+    emissive: '#d4a843',
+    emissiveIntensity: 0.65,
   });
   const pillarZBySide = {
-    [-1]: [8, -2, -12.5, -24, -32.2, -48.5],
+    [-1]: [8, -2, -12.5, -24, -35.5, -48.5],
     [1]: [8, -2, -14, -24, -38.5, -48.5],
   };
   for (const sideSign of [-1, 1]) {
@@ -2150,49 +2601,48 @@ export function buildMallWorld(scene) {
       new THREE.BoxGeometry(1.0, WORLD_CONFIG.ceilingY, 72),
       wallMat,
     );
-    outerSideWall.position.set(sideSign * 16.5, WORLD_CONFIG.ceilingY / 2, -22);
+    outerSideWall.position.set(sideSign * 19.2, WORLD_CONFIG.ceilingY / 2, -22);
     mallGroup.add(outerSideWall);
 
     for (const z of pillarZBySide[sideSign]) {
-      // Smooth rounded 20-segment architectural columns with molded base & capital!
       const pillar = new THREE.Mesh(
         new THREE.CylinderGeometry(0.46, 0.5, WORLD_CONFIG.ceilingY, 20),
         trimMat,
       );
-      pillar.position.set(sideSign * 10.6, WORLD_CONFIG.ceilingY / 2, z);
+      pillar.position.set(sideSign * 13.1, WORLD_CONFIG.ceilingY / 2, z);
       pillar.castShadow = true;
       pillar.receiveShadow = true;
       mallGroup.add(pillar);
 
-      const capRing = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.5, 0.34, 20), trimMat);
-      capRing.position.set(sideSign * 10.6, 0.17, z);
+      const capRing = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.5, 0.34, 20), brassTrimMat);
+      capRing.position.set(sideSign * 13.1, 0.17, z);
       mallGroup.add(capRing);
 
       const strip = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.055, WORLD_CONFIG.ceilingY - 1.8, 6, 10),
+        new THREE.CapsuleGeometry(0.05, WORLD_CONFIG.ceilingY - 1.8, 6, 10),
         columnGlowMat,
       );
-      strip.position.set(sideSign * 10.12, WORLD_CONFIG.ceilingY / 2, z);
+      strip.position.set(sideSign * 12.62, WORLD_CONFIG.ceilingY / 2, z);
       mallGroup.add(strip);
     }
   }
 
-  // Front entrance glass facade
-  const frontGlassLeft = new THREE.Mesh(new THREE.BoxGeometry(7.5, 10, 0.25), glassMat);
-  frontGlassLeft.position.set(-7.5, 5, 11.2);
-  const frontGlassRight = new THREE.Mesh(new THREE.BoxGeometry(7.5, 10, 0.25), glassMat);
-  frontGlassRight.position.set(7.5, 5, 11.2);
-  const frontHeader = new THREE.Mesh(new THREE.BoxGeometry(24, 3.8, 0.6), trimMat);
+  // Front entrance glass facade (wider 29 m mall front!)
+  const frontGlassLeft = new THREE.Mesh(new THREE.BoxGeometry(8.5, 10, 0.25), glassMat);
+  frontGlassLeft.position.set(-9.5, 5, 11.2);
+  const frontGlassRight = new THREE.Mesh(new THREE.BoxGeometry(8.5, 10, 0.25), glassMat);
+  frontGlassRight.position.set(9.5, 5, 11.2);
+  const frontHeader = new THREE.Mesh(new THREE.BoxGeometry(29, 3.8, 0.6), trimMat);
   frontHeader.position.set(0, 11.9, 11.2);
   mallGroup.add(frontGlassLeft, frontGlassRight, frontHeader);
 
-  // Bright sunlit glass skylight canopy (semi-transparent so daylight sky shines in!)
+  // Semi-transparent skylight canopy
   const skylightRoof = new THREE.Mesh(
-    new THREE.PlaneGeometry(24, 70),
+    new THREE.PlaneGeometry(29, 70),
     new THREE.MeshBasicMaterial({
-      color: '#e0f2fe',
+      color: '#dcebf5',
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.28,
       side: THREE.DoubleSide,
     }),
   );
@@ -2200,16 +2650,16 @@ export function buildMallWorld(scene) {
   skylightRoof.position.set(0, WORLD_CONFIG.ceilingY, -22);
   mallGroup.add(skylightRoof);
 
-  const archGeo = new THREE.TorusGeometry(11.1, 0.26, 8, 28, Math.PI);
+  const archGeo = new THREE.TorusGeometry(13.4, 0.26, 8, 32, Math.PI);
   for (let z = 8; z >= -52; z -= 10) {
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(22.5, 0.45, 0.45), trimMat);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(27.5, 0.45, 0.45), trimMat);
     beam.position.set(0, WORLD_CONFIG.ceilingY - 0.3, z);
     beam.castShadow = true;
     mallGroup.add(beam);
 
     const arch = new THREE.Mesh(archGeo, trimMat);
     arch.position.set(0, WORLD_CONFIG.ceilingY - 3.6, z);
-    arch.scale.set(1, 0.32, 1);
+    arch.scale.set(1, 0.28, 1);
     mallGroup.add(arch);
   }
 
@@ -2218,9 +2668,9 @@ export function buildMallWorld(scene) {
   }
 
   // =========================================================================
-  // FLOOR 2 (OBERSEITE, Y = 5.5) WITH GLOWING LED COVE STRIPS & GLASS RAILINGS
+  // FLOOR 2 (OBERSEITE, Y = 5.5) – WIDER GALLERIES (±13.4) & BRASS COVE STRIPS
   // =========================================================================
-  const upperFloorTex = makeLuxuryMarbleTexture('#e8eef6', '#f8fafc', '#94a3b8');
+  const upperFloorTex = makeLuxuryMarbleTexture('#ddd6c7', '#ebe5d8', '#9d9585');
   const slabThickness = 0.55;
   const slabY = WORLD_CONFIG.floor2Y - slabThickness / 2;
 
@@ -2234,10 +2684,10 @@ export function buildMallWorld(scene) {
       new THREE.BoxGeometry(w, slabThickness, d),
       new THREE.MeshPhysicalMaterial({
         map: tex,
-        roughness: 0.2,
-        metalness: 0.08,
-        clearcoat: 0.5,
-        clearcoatRoughness: 0.15,
+        roughness: 0.26,
+        metalness: 0.06,
+        clearcoat: 0.4,
+        clearcoatRoughness: 0.18,
       }),
     );
     mesh.position.set((xMin + xMax) / 2, slabY, (zMin + zMax) / 2);
@@ -2246,16 +2696,15 @@ export function buildMallWorld(scene) {
     mallGroup.add(mesh);
   }
 
-  addUpperSlab(-11.0, 11.0, -25.0, -21.0);
-  addUpperSlab(-11.0, -5.2, -44.0, -25.0);
-  addUpperSlab(5.2, 11.0, -44.0, -25.0);
-  addUpperSlab(-11.0, 11.0, -54.0, -44.0);
+  addUpperSlab(-13.4, 13.4, -25.0, -20.6);
+  addUpperSlab(-13.4, -5.4, -44.0, -25.0);
+  addUpperSlab(5.4, 13.4, -44.0, -25.0);
+  addUpperSlab(-13.4, 13.4, -54.0, -44.0);
 
-  // Subtle warm-cyan LED cove accent lines under Floor 2 atrium balcony rim
   const coveMat = new THREE.MeshStandardMaterial({
-    color: '#7dd3fc',
-    emissive: '#38bdf8',
-    emissiveIntensity: 1.3,
+    color: '#fef08a',
+    emissive: '#d4a843',
+    emissiveIntensity: 0.95,
   });
   function addCoveLine(x1, z1, x2, z2) {
     const dx = x2 - x1;
@@ -2266,18 +2715,18 @@ export function buildMallWorld(scene) {
     bar.rotation.y = -Math.atan2(dz, dx);
     mallGroup.add(bar);
   }
-  addCoveLine(-10.6, -21.0, 10.6, -21.0);
-  addCoveLine(-5.2, -25.0, 5.2, -25.0);
-  addCoveLine(-5.2, -44.0, 5.2, -44.0);
-  addCoveLine(-5.2, -25.0, -5.2, -44.0);
-  addCoveLine(5.2, -25.0, 5.2, -44.0);
+  addCoveLine(-13.0, -20.6, 13.0, -20.6);
+  addCoveLine(-5.4, -25.0, 5.4, -25.0);
+  addCoveLine(-5.4, -44.0, 5.4, -44.0);
+  addCoveLine(-5.4, -25.0, -5.4, -44.0);
+  addCoveLine(5.4, -25.0, 5.4, -44.0);
 
   const railHeight = 1.1;
   const railY = WORLD_CONFIG.floor2Y + railHeight / 2;
   const chromeMat = new THREE.MeshStandardMaterial({
     color: '#e2e8f0',
-    metalness: 0.92,
-    roughness: 0.14,
+    metalness: 0.9,
+    roughness: 0.16,
   });
 
   function addRailing(x1, z1, x2, z2) {
@@ -2290,70 +2739,68 @@ export function buildMallWorld(scene) {
     panel.rotation.y = -Math.atan2(dz, dx);
     mallGroup.add(panel);
 
-    const topBar = new THREE.Mesh(new THREE.BoxGeometry(len, 0.09, 0.16), chromeMat);
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(len, 0.09, 0.16), brassTrimMat);
     topBar.position.set((x1 + x2) / 2, WORLD_CONFIG.floor2Y + railHeight, (z1 + z2) / 2);
     topBar.rotation.y = panel.rotation.y;
     mallGroup.add(topBar);
   }
 
-  addRailing(-5.2, -25.0, 5.2, -25.0);
-  addRailing(-5.2, -44.0, 5.2, -44.0);
-  addRailing(-5.2, -25.0, -5.2, -44.0);
-  addRailing(5.2, -25.0, 5.2, -44.0);
-  // Front bridge railings leave gaps for Left Escalator (-5.5..-2.7), Right Escalator (2.7..5.5) & Center Elevator (-1.05..1.05)
-  addRailing(-10.5, -21.0, -5.5, -21.0);
-  addRailing(-2.7, -21.0, -1.05, -21.0);
-  addRailing(1.05, -21.0, 2.7, -21.0);
-  addRailing(5.5, -21.0, 10.5, -21.0);
+  addRailing(-5.4, -25.0, 5.4, -25.0);
+  addRailing(-5.4, -44.0, 5.4, -44.0);
+  addRailing(-5.4, -25.0, -5.4, -44.0);
+  addRailing(5.4, -25.0, 5.4, -44.0);
+  // Front bridge railings leave gaps for Left Escalator (-5.6..-2.6), Right Escalator (2.6..5.6) & Center Elevator (-1.05..1.05)
+  addRailing(-13.0, -20.6, -5.6, -20.6);
+  addRailing(-2.6, -20.6, -1.05, -20.6);
+  addRailing(1.05, -20.6, 2.6, -20.6);
+  addRailing(5.6, -20.6, 13.0, -20.6);
 
   // =========================================================================
-  // COUNTER-DIRECTIONAL ESCALATORS: RIGHT = UP (EG->OG), LEFT = DOWN (OG->EG)
+  // ECHTE 3D-ROLLTREPPEN: MECHANISCHE STUFEN + SICHERHEITS-KAMMPLATTEN (0 STREIFEN!)
   // =========================================================================
   const rampLenHoriz = WORLD_CONFIG.rampStartZ - WORLD_CONFIG.rampEndZ;
   const rampSlopeLen = Math.hypot(rampLenHoriz, WORLD_CONFIG.floor2Y);
   const rampAngle = Math.atan2(WORLD_CONFIG.floor2Y, rampLenHoriz);
 
-  const rampUpTex = makeEscalatorTexture('up');
-  const rampDownTex = makeEscalatorTexture('down');
-
-  const rampUpMat = new THREE.MeshStandardMaterial({
-    map: rampUpTex,
-    emissive: '#22c55e',
-    emissiveMap: rampUpTex,
-    emissiveIntensity: 0.48,
+  const treadTex = makeEscalatorTreadTexture();
+  const combPlateTex = makeCombPlateTexture();
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: '#64748b',
+    metalness: 0.78,
+    roughness: 0.26,
+  });
+  const darkMetalMat = new THREE.MeshStandardMaterial({
+    color: '#1f242d',
+    metalness: 0.55,
+    roughness: 0.42,
+  });
+  const blackHandrailMat = new THREE.MeshStandardMaterial({
+    color: '#111317',
     roughness: 0.35,
-    metalness: 0.25,
+    metalness: 0.15,
   });
-  const rampDownMat = new THREE.MeshStandardMaterial({
-    map: rampDownTex,
-    emissive: '#f97316',
-    emissiveMap: rampDownTex,
-    emissiveIntensity: 0.48,
+  const stepTopMat = new THREE.MeshStandardMaterial({
+    map: treadTex,
+    roughness: 0.45,
+    metalness: 0.4,
+  });
+  const combPlateMat = new THREE.MeshStandardMaterial({
+    map: combPlateTex,
     roughness: 0.35,
-    metalness: 0.25,
-  });
-  const rampWallMat = new THREE.MeshStandardMaterial({
-    color: '#1e293b',
-    roughness: 0.32,
-    metalness: 0.48,
+    metalness: 0.72,
   });
 
-  function buildEscalator(xMin, xMax, direction) {
+  const animatedEscalators = [];
+
+  function buildRealEscalator(xMin, xMax, direction) {
     const isUp = direction === 'up';
     const width = xMax - xMin;
     const centerX = (xMin + xMax) / 2;
     const midZ = (WORLD_CONFIG.rampStartZ + WORLD_CONFIG.rampEndZ) / 2;
     const midY = WORLD_CONFIG.floor2Y / 2;
+    const accentHex = isUp ? '#22c55e' : '#f97316';
 
-    const deck = new THREE.Mesh(
-      new THREE.BoxGeometry(width, 0.32, rampSlopeLen),
-      isUp ? rampUpMat : rampDownMat,
-    );
-    deck.position.set(centerX, midY - 0.14, midZ);
-    deck.rotation.x = rampAngle;
-    deck.receiveShadow = true;
-    mallGroup.add(deck);
-
+    // Solides Edelstahl-Trägergehäuse (keine gekippte Textur-Box -> KEINE Seitenstreifen!)
     const housingShape = new THREE.Shape();
     housingShape.moveTo(0, 0);
     housingShape.lineTo(rampLenHoriz, 0);
@@ -2364,68 +2811,168 @@ export function buildMallWorld(scene) {
       depth: width,
       bevelEnabled: false,
     });
-    const housing = new THREE.Mesh(housingGeo, rampWallMat);
+    const housing = new THREE.Mesh(housingGeo, steelMat);
     housing.rotation.y = Math.PI / 2;
     housing.position.set(xMin, 0, WORLD_CONFIG.rampStartZ);
     housing.castShadow = true;
     housing.receiveShadow = true;
     mallGroup.add(housing);
 
-    for (const sideX of [xMin + 0.08, xMax - 0.08]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, rampSlopeLen), glassMat);
-      rail.position.set(sideX, midY + 0.5, midZ);
-      rail.rotation.x = rampAngle;
-      mallGroup.add(rail);
+    // Dunkle schräge Unterwanne unter den beweglichen 3D-Stufen (rein Anthrazit!)
+    const bed = new THREE.Mesh(
+      new THREE.BoxGeometry(width - 0.3, 0.24, rampSlopeLen),
+      darkMetalMat,
+    );
+    bed.position.set(centerX, midY - 0.18, midZ);
+    bed.rotation.x = rampAngle;
+    mallGroup.add(bed);
 
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, rampSlopeLen), chromeMat);
-      bar.position.set(sideX, midY + 1.0, midZ);
-      bar.rotation.x = rampAngle;
-      mallGroup.add(bar);
+    // 24 echte horizontale 3D-Treppenstufen, die mechanisch entlang der Steigung fahren!
+    const stepCount = 24;
+    const stepW = width - 0.34;
+    const stepD = rampLenHoriz / stepCount + 0.08;
+    const stepH = WORLD_CONFIG.floor2Y / stepCount + 0.06;
+    const stepGeo = new THREE.BoxGeometry(stepW, stepH, stepD);
+    const stepMats = [darkMetalMat, darkMetalMat, stepTopMat, darkMetalMat, darkMetalMat, darkMetalMat];
+    const steps = [];
+    for (let i = 0; i < stepCount; i++) {
+      const mesh = new THREE.Mesh(stepGeo, stepMats);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mallGroup.add(mesh);
+      steps.push(mesh);
     }
+
+    // Flache Metall-Sicherheits-Kammplatten am unteren & oberen Ende (kein Sog -> nie gefangen!)
+    const safetyDepth = WORLD_CONFIG.rampBottomSafetyZ - WORLD_CONFIG.rampStartZ; // 1.8 m
+    const bottomPlate = new THREE.Mesh(
+      new THREE.BoxGeometry(width, 0.06, safetyDepth),
+      [steelMat, steelMat, combPlateMat, steelMat, steelMat, steelMat],
+    );
+    bottomPlate.position.set(
+      centerX,
+      0.03,
+      (WORLD_CONFIG.rampBottomSafetyZ + WORLD_CONFIG.rampStartZ) / 2,
+    );
+    bottomPlate.receiveShadow = true;
+    mallGroup.add(bottomPlate);
+
+    const topPlate = new THREE.Mesh(
+      new THREE.BoxGeometry(width, 0.06, safetyDepth),
+      [steelMat, steelMat, combPlateMat, steelMat, steelMat, steelMat],
+    );
+    topPlate.position.set(
+      centerX,
+      WORLD_CONFIG.floor2Y + 0.03,
+      (WORLD_CONFIG.rampEndZ + WORLD_CONFIG.rampTopSafetyZ) / 2,
+    );
+    topPlate.receiveShadow = true;
+    mallGroup.add(topPlate);
+
+    // Dezente grüne (↑) bzw. orange (↓) Sockel-LED-Linie innen an der Balustrade + Glas + schwarzer Handlauf
+    const innerLedMat = new THREE.MeshStandardMaterial({
+      color: accentHex,
+      emissive: accentHex,
+      emissiveIntensity: 1.1,
+    });
+    for (const sideX of [xMin + 0.1, xMax - 0.1]) {
+      // Gebürstete Edelstahl-Sockelwange
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, rampSlopeLen + 0.4), steelMat);
+      skirt.position.set(sideX, midY + 0.18, midZ);
+      skirt.rotation.x = rampAngle;
+      mallGroup.add(skirt);
+
+      // Dezente schmale Richtungs-LED-Leiste auf der Innenseite
+      const innerOffset = sideX < centerX ? 0.1 : -0.1;
+      const ledLine = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, rampSlopeLen), innerLedMat);
+      ledLine.position.set(sideX + innerOffset, midY + 0.24, midZ);
+      ledLine.rotation.x = rampAngle;
+      mallGroup.add(ledLine);
+
+      // Glasbalustrade + durchgängiger schwarzer Gummihandlauf
+      const glassRail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.88, rampSlopeLen + 0.4), glassMat);
+      glassRail.position.set(sideX, midY + 0.72, midZ);
+      glassRail.rotation.x = rampAngle;
+      mallGroup.add(glassRail);
+
+      const handrail = new THREE.Mesh(
+        new THREE.BoxGeometry(0.15, 0.11, rampSlopeLen + 0.5),
+        blackHandrailMat,
+      );
+      handrail.position.set(sideX, midY + 1.18, midZ);
+      handrail.rotation.x = rampAngle;
+      mallGroup.add(handrail);
+
+      // Verlängerte Einstiegs-Enden der Balustrade über die flachen Kammplatten
+      for (const [endZ, endY] of [
+        [WORLD_CONFIG.rampStartZ + 0.65, 0.52],
+        [WORLD_CONFIG.rampEndZ - 0.65, WORLD_CONFIG.floor2Y + 0.52],
+      ]) {
+        const endPost = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.05, 1.15), steelMat);
+        endPost.position.set(sideX, endY, endZ);
+        const endCap = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.11, 1.2), blackHandrailMat);
+        endCap.position.set(sideX, endY + 0.56, endZ);
+        mallGroup.add(endPost, endCap);
+      }
+    }
+
+    animatedEscalators.push({
+      centerX,
+      direction,
+      steps,
+      stepH,
+      phase: 0,
+    });
   }
 
-  // Left Escalator = DOWN (OG -> EG), Right Escalator = UP (EG -> OG)
-  buildEscalator(WORLD_CONFIG.leftRampX.min, WORLD_CONFIG.leftRampX.max, 'down');
-  buildEscalator(WORLD_CONFIG.rightRampX.min, WORLD_CONFIG.rightRampX.max, 'up');
+  // Linke Rolltreppe = RUNTER (OG -> EG), Rechte Rolltreppe = HOCH (EG -> OG)
+  buildRealEscalator(WORLD_CONFIG.leftRampX.min, WORLD_CONFIG.leftRampX.max, 'down');
+  buildRealEscalator(WORLD_CONFIG.rightRampX.min, WORLD_CONFIG.rightRampX.max, 'up');
 
   const upperGuideTex = makeSignTexture(
     'OBERGESCHOSS • LUXUS-ETAGE',
     'Tier 5 Sportwagen  •  Tier 6 Privatinsel  •  Tier 7 Raumfahrt',
-    '#facc15',
-    '#1e1b4b',
+    '#d4a843',
+    '#143326',
     '↑ OG',
   );
-  const upperGuideSign = makeDoubleSidedSign(9.6, 2.2, upperGuideTex);
-  upperGuideSign.position.set(0, WORLD_CONFIG.floor2Y + 2.9, -20.8);
+  const upperGuideSign = makeDoubleSidedSign(10.2, 2.2, upperGuideTex);
+  upperGuideSign.position.set(0, WORLD_CONFIG.floor2Y + 2.9, -20.6);
   mallGroup.add(upperGuideSign);
 
-  // Subtle authentic Huebi Easter Eggs: Monopoly-Geld Poster + Spezi Crates + 2nd Spezi Machine on OG!
-  const monopolyTex = makeMonopolyPosterTexture();
-  const monopolyPoster = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.4, 1.7),
-    new THREE.MeshBasicMaterial({ map: monopolyTex }),
+  // =========================================================================
+  // GEHEIMKAMMER HINTER DEM DURCHLAUFBAREN „HUEBENTHALER“-POSTER + SPEZI-DEKO
+  // =========================================================================
+  const huebenthalerPosterTex = makeHuebenthalerPosterTexture();
+  const huebenthalerPoster = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.4, 3.3),
+    new THREE.MeshBasicMaterial({ map: huebenthalerPosterTex, side: THREE.DoubleSide }),
   );
-  monopolyPoster.position.set(-10.06, 2.75, -10.0);
-  monopolyPoster.rotation.y = Math.PI / 2;
-  mallGroup.add(monopolyPoster);
+  // Hängt exakt über dem versteckten Durchgang (x = -12.92, z = -30.0) – einfach hindurchlaufen!
+  huebenthalerPoster.position.set(-12.92, 1.75, -30.0);
+  huebenthalerPoster.rotation.y = Math.PI / 2;
+  mallGroup.add(huebenthalerPoster);
+
+  const secretSlotChamber = buildSecretSlotChamber();
+  mallGroup.add(secretSlotChamber);
 
   const kioskSpeziCrate = buildSpeziCrate();
-  kioskSpeziCrate.position.set(9.45, 0, -4.1);
+  kioskSpeziCrate.position.set(11.6, 0, -4.1);
   kioskSpeziCrate.rotation.y = -0.22;
   mallGroup.add(kioskSpeziCrate);
 
   const upperSpezi = buildSpeziVendingMachine();
-  upperSpezi.position.set(-9.4, WORLD_CONFIG.floor2Y, -49.6);
+  upperSpezi.position.set(-11.8, WORLD_CONFIG.floor2Y, -49.6);
   upperSpezi.rotation.y = Math.PI / 2;
   mallGroup.add(upperSpezi);
 
   const upperSpeziCrate = buildSpeziCrate();
-  upperSpeziCrate.position.set(-9.4, WORLD_CONFIG.floor2Y, -48.1);
+  upperSpeziCrate.position.set(-11.8, WORLD_CONFIG.floor2Y, -48.1);
   upperSpeziCrate.rotation.y = 0.15;
   mallGroup.add(upperSpeziCrate);
 
   // =========================================================================
-  // CRASHED ARMORED TRUCK + POLICE CRUISER + CRASH TAPE + FOUNTAIN + DECOR
+  // CRASHED ARMORED TRUCK + SCHERBEN + TERMINAL + GOLDKOFFER + FOUNTAIN
   // =========================================================================
   const truck = buildArmoredTruck();
   mallGroup.add(truck);
@@ -2433,9 +2980,10 @@ export function buildMallWorld(scene) {
   const cruiser = buildOutsidePoliceCruiser();
   mallGroup.add(cruiser);
 
-  mallGroup.add(buildCrashTapeAndShards());
+  const crashShards = buildCrashShards();
+  mallGroup.add(crashShards);
 
-  const pickupRing = makeZoneRing('#22c55e', WORLD_CONFIG.pickupZone.radius);
+  const pickupRing = makeZoneRing('#15803d', WORLD_CONFIG.pickupZone.radius);
   pickupRing.position.set(
     WORLD_CONFIG.pickupZone.x,
     WORLD_CONFIG.pickupZone.y,
@@ -2443,11 +2991,11 @@ export function buildMallWorld(scene) {
   );
   mallGroup.add(pickupRing);
 
-  // Physical 3D Upgrade Terminal right beside the Armored Truck + pulsing floor zone!
+  // Physisches 3D-Upgrade-Terminal sauber getrennt rechts neben dem Van
   const upgradeTerminal = buildUpgradeTerminal();
   mallGroup.add(upgradeTerminal);
 
-  const terminalRing = makeZoneRing('#facc15', WORLD_CONFIG.terminalZone.radius);
+  const terminalRing = makeZoneRing('#d4a843', WORLD_CONFIG.terminalZone.radius);
   terminalRing.position.set(
     WORLD_CONFIG.terminalZone.x,
     WORLD_CONFIG.terminalZone.y,
@@ -2455,21 +3003,20 @@ export function buildMallWorld(scene) {
   );
   mallGroup.add(terminalRing);
 
-  // Rare glowing Gamba Bonus Briefcase (spawns near Van when Perk unlocked!)
-  const gambaBriefcase = buildGambaBriefcase();
-  mallGroup.add(gambaBriefcase);
-  let gambaActive = false;
-  let gambaLifeLeft = 0;
+  // Goldkoffer-Bonus (ohne Glücksspiel-Begriff!)
+  const goldCaseBriefcase = buildGoldCaseBriefcase();
+  mallGroup.add(goldCaseBriefcase);
+  let goldCaseActive = false;
+  let goldCaseLifeLeft = 0;
 
   const fountain = buildAtriumFountain();
   mallGroup.add(fountain);
 
-  // Illuminated Mall Directory Steles & Planters + Benches (safely near pillars/walls)
   const steleTex = makeDirectorySteleTexture();
   const steleScreenMat = new THREE.MeshBasicMaterial({ map: steleTex });
   for (const [sx, sz, rotY] of [
-    [-9.6, -2.5, Math.PI / 2],
-    [9.6, -2.5, -Math.PI / 2],
+    [-12.1, -2.5, Math.PI / 2],
+    [12.1, -2.5, -Math.PI / 2],
   ]) {
     const stele = new THREE.Group();
     stele.position.set(sx, 0, sz);
@@ -2483,14 +3030,13 @@ export function buildMallWorld(scene) {
     mallGroup.add(stele);
   }
 
-  // Lush higher-poly indoor potted palms instead of blocky dodecahedrons
   const potMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.35, metalness: 0.35 });
-  const woodMat = new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.5 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#8a5a2b', roughness: 0.55 });
   for (const [px, pz] of [
-    [-9.2, -50.2],
-    [9.2, -50.2],
-    [-9.2, -24.5],
-    [9.2, -14.2],
+    [-11.6, -50.2],
+    [11.6, -50.2],
+    [-11.6, -24.5],
+    [11.6, -14.2],
   ]) {
     const planter = new THREE.Group();
     planter.position.set(px, 0, pz);
@@ -2506,12 +3052,11 @@ export function buildMallWorld(scene) {
     mallGroup.add(planter);
   }
 
-  // Modern wooden benches placed cleanly on the wide north VIP deck & ground rear
   for (const [bx, by, bz] of [
-    [-6.2, 0, -49.5],
-    [6.2, 0, -49.5],
-    [-6.8, WORLD_CONFIG.floor2Y, -46.8],
-    [6.8, WORLD_CONFIG.floor2Y, -46.8],
+    [-7.6, 0, -49.5],
+    [7.6, 0, -49.5],
+    [-8.2, WORLD_CONFIG.floor2Y, -46.8],
+    [8.2, WORLD_CONFIG.floor2Y, -46.8],
   ]) {
     const bench = new THREE.Group();
     bench.position.set(bx, by, bz);
@@ -2617,10 +3162,14 @@ export function buildMallWorld(scene) {
 
     const signTex = makeSignTexture(
       shop.name,
-      `Basis: ${formatMoney(shop.baseSpendRate)}/Sek. • ${shop.floorLabel}`,
+      '',
       shop.color,
-      shop.id === 'gucci' ? '#09090b' : '#0f172a',
+      shop.id === 'gucci' ? '#121210' : '#143326',
       `TIER ${shop.tier}`,
+      {
+        prefix: `Basis: ${formatAmountNumber(shop.baseSpendRate)}`,
+        suffix: `/Sek. • ${shop.floorLabel}`,
+      },
     );
     const signWidth = isBack ? 9.4 : isGroundFloor ? 6.6 : 7.0;
     const signHeight = isGroundFloor ? 1.32 : 2.0;
@@ -2691,6 +3240,7 @@ export function buildMallWorld(scene) {
 
   const cashParticles = createCashParticleSystem(scene);
   let animTime = 0;
+  let slotSpinVisualTimer = 0;
 
   function syncUnlockedShops(unlockedIds) {
     for (const shop of SHOPS) {
@@ -2720,68 +3270,89 @@ export function buildMallWorld(scene) {
     }
   }
 
-  function spawnGambaBriefcase(lifetimeSec = 18) {
-    // Pick a clean visible spot around the Armored Truck plaza
+  /**
+   * Animiert den Geldtransporter im Crash-Intro (0 = rast draußen über die Straße, 1 = gecrasht in der Mall!).
+   */
+  function setTruckCrashProgress(progress) {
+    const t = THREE.MathUtils.clamp(progress, 0, 1);
+    const eased = 1 - Math.pow(1 - t, 3);
+    // Startet draußen auf der Straße (-1.2, 0, 29) -> kracht bei ~0.68 durch die Glasfront -> Endposition (-6.5, 0, 6.2)
+    const tx = THREE.MathUtils.lerp(-1.2, -6.5, eased);
+    const tz = THREE.MathUtils.lerp(28.5, 6.2, eased);
+    // Startet mit Front (-Z) direkt auf die Mall gerichtet und schleudert beim Durchbruch spektakulär ins Finale (-0.75)!
+    const spinT = THREE.MathUtils.clamp((t - 0.48) / 0.52, 0, 1);
+    const rotY = THREE.MathUtils.lerp(
+      Math.PI,
+      Math.PI * 2 - 0.75,
+      spinT * spinT * (3 - 2 * spinT),
+    );
+    truck.position.set(tx, 0, tz);
+    truck.rotation.y = rotY;
+
+    // Hecktüren fliegen erst beim Aufprall dramatisch auf!
+    const doorT = THREE.MathUtils.clamp((t - 0.65) / 0.35, 0, 1);
+    truck.userData.leftDoorPivot.rotation.y = -2.15 * doorT;
+    truck.userData.rightDoorPivot.rotation.y = 2.15 * doorT;
+    truck.userData.cashPileGroup.visible = t >= 0.7;
+    truck.userData.sign.visible = t >= 0.92;
+    crashShards.visible = t >= 0.62;
+  }
+
+  /**
+   * Lässt den Geldberg im/am Transporter weitgehend linear zu den 50 Mrd. Huebenthalern schrumpfen!
+   */
+  function updateTruckCashVisual(remainingRatio) {
+    const r = THREE.MathUtils.clamp(remainingRatio, 0, 1);
+    const bundles = truck.userData.cashBundles;
+    const visibleCount = r <= 0.0001 ? 0 : Math.max(1, Math.ceil(r * bundles.length));
+    for (let i = 0; i < bundles.length; i++) {
+      bundles[i].visible = i < visibleCount;
+    }
+  }
+
+  function spawnGoldCase(lifetimeSec = 18) {
     const spots = [
-      [0.8, 1.4],
-      [-0.4, 5.2],
-      [1.8, 3.2],
-      [-2.1, 0.8],
-      [2.2, 1.2],
+      [0.6, 1.4],
+      [-0.6, 5.2],
+      [1.9, 3.2],
+      [-2.1, 0.2],
+      [2.4, 0.8],
     ];
     const [gx, gz] = spots[Math.floor(Math.random() * spots.length)];
-    gambaBriefcase.position.set(gx, 0, gz);
-    gambaBriefcase.visible = true;
-    gambaActive = true;
-    gambaLifeLeft = lifetimeSec;
+    goldCaseBriefcase.position.set(gx, 0, gz);
+    goldCaseBriefcase.visible = true;
+    goldCaseActive = true;
+    goldCaseLifeLeft = lifetimeSec;
     return { x: gx, z: gz };
   }
 
-  function clearGambaBriefcase() {
-    gambaActive = false;
-    gambaLifeLeft = 0;
-    gambaBriefcase.visible = false;
+  function clearGoldCase() {
+    goldCaseActive = false;
+    goldCaseLifeLeft = 0;
+    goldCaseBriefcase.visible = false;
   }
 
-  function checkGambaPickup(playerPos) {
-    if (!gambaActive || !playerPos || playerPos.y > 1.5) return false;
+  function checkGoldCasePickup(playerPos) {
+    if (!goldCaseActive || !playerPos || playerPos.y > 1.5) return false;
     const d = Math.hypot(
-      playerPos.x - gambaBriefcase.position.x,
-      playerPos.z - gambaBriefcase.position.z,
+      playerPos.x - goldCaseBriefcase.position.x,
+      playerPos.z - goldCaseBriefcase.position.z,
     );
     if (d <= 2.15) {
-      const origin = gambaBriefcase.position.clone().add(new THREE.Vector3(0, 1.0, 0));
-      clearGambaBriefcase();
+      const origin = goldCaseBriefcase.position.clone().add(new THREE.Vector3(0, 1.0, 0));
+      clearGoldCase();
       cashParticles.spawn(origin, origin.clone().add(new THREE.Vector3(0, 3.0, 0)), 7, 14);
       return true;
     }
     return false;
   }
 
-  function setRocketLaunchProgress(progress) {
-    if (!spaceRocketSpinner) return;
-    const t = THREE.MathUtils.clamp(progress, 0, 1);
-    spaceRocketSpinner.position.y = 0.3 + t * t * 9.5;
+  function getGoldCasePosition() {
+    return goldCaseActive ? goldCaseBriefcase.position.clone() : null;
   }
 
-  function spawnVictoryCashRain(billSizeLevel = 7) {
-    const atriumCenter = new THREE.Vector3(0, 4.5, -34.5);
-    for (const shop of SHOPS) {
-      const layout = SHOP_LAYOUTS[shop.id];
-      if (!layout) continue;
-      cashParticles.spawn(
-        layout.counterTarget,
-        atriumCenter.clone().add(
-          new THREE.Vector3(
-            (Math.random() - 0.5) * 8,
-            Math.random() * 5,
-            (Math.random() - 0.5) * 14,
-          ),
-        ),
-        Math.max(billSizeLevel, shop.tier),
-        2,
-      );
-    }
+  function triggerSlotReelSpin() {
+    slotSpinVisualTimer = 1.25;
   }
 
   function setShadowsEnabled(enabled) {
@@ -2791,12 +3362,22 @@ export function buildMallWorld(scene) {
   function update(dt, timeRemaining, activeZoneId, { upgradeAffordable = false } = {}) {
     animTime += dt;
 
-    // Gentle daylight cloud drift
+    // Sanfter Wolkenzug
     daylightClouds.position.x = Math.sin(animTime * 0.04) * 6;
 
-    // Scroll counter-directional escalator belts in opposite directions!
-    rampUpTex.offset.y -= dt * 0.78;
-    rampDownTex.offset.y += dt * 0.78;
+    // Mechanisch fahrende 3D-Rolltreppenstufen!
+    const stepCycleSpeed = 2.6;
+    for (const esc of animatedEscalators) {
+      const dir = esc.direction === 'up' ? 1 : -1;
+      esc.phase = (esc.phase + dt * stepCycleSpeed * dir + esc.steps.length) % esc.steps.length;
+      const count = esc.steps.length;
+      for (let i = 0; i < count; i++) {
+        const u = ((i + esc.phase) % count) / count;
+        const z = THREE.MathUtils.lerp(WORLD_CONFIG.rampStartZ, WORLD_CONFIG.rampEndZ, u);
+        const y = u * WORLD_CONFIG.floor2Y - esc.stepH * 0.48;
+        esc.steps[i].position.set(esc.centerX, y, z);
+      }
+    }
 
     fountain.userData.coin.rotation.y += dt * 1.15;
     fountain.userData.jetRing.scale.setScalar(1 + Math.sin(animTime * 4) * 0.06);
@@ -2806,16 +3387,32 @@ export function buildMallWorld(scene) {
     }
 
     const blink = Math.sin(animTime * 8) > 0;
-    truck.userData.beaconMat.emissiveIntensity = blink ? 2.4 : 0.25;
+    truck.userData.beaconMat.emissiveIntensity = blink ? 2.2 : 0.2;
 
-    const urgent = timeRemaining <= 15;
-    const strobeSpeed = urgent ? 18 : 7;
-    const redOn = Math.sin(animTime * strobeSpeed) > 0;
-    const baseIntensity = urgent ? 5.2 : 1.3;
-    policeRedLight.intensity = redOn ? baseIntensity : 0.1;
-    policeBlueLight.intensity = redOn ? 0.1 : baseIntensity;
-    cruiser.userData.redBarMat.emissiveIntensity = redOn ? 3.2 : 0.2;
-    cruiser.userData.blueBarMat.emissiveIntensity = redOn ? 0.2 : 3.2;
+    // POLIZEI-LOGIK: Vor den letzten 16 Sekunden KEINE Polizei da!
+    // Ab timeRemaining <= 16 s rollt der Streifenwagen mit Blaulicht über die Straße vor den Eingang an!
+    const policeArriving = timeRemaining <= 16;
+    cruiser.visible = policeArriving;
+    if (policeArriving) {
+      const arrivalProgress = THREE.MathUtils.clamp((16 - timeRemaining) / 14, 0, 1);
+      const eased = 1 - Math.pow(1 - arrivalProgress, 2.2);
+      cruiser.position.set(
+        THREE.MathUtils.lerp(36, 3.6, eased),
+        0,
+        THREE.MathUtils.lerp(22.2, 16.5, eased),
+      );
+      cruiser.rotation.y = THREE.MathUtils.lerp(-Math.PI / 2, -0.38, eased);
+
+      const redOn = Math.sin(animTime * 18) > 0;
+      const intensity = 1.8 + eased * 3.0;
+      policeRedLight.intensity = redOn ? intensity : 0.1;
+      policeBlueLight.intensity = redOn ? 0.1 : intensity;
+      cruiser.userData.redBarMat.emissiveIntensity = redOn ? 3.0 : 0.2;
+      cruiser.userData.blueBarMat.emissiveIntensity = redOn ? 0.2 : 3.0;
+    } else {
+      policeRedLight.intensity = 0;
+      policeBlueLight.intensity = 0;
+    }
 
     const pickupActive = activeZoneId === 'pickup';
     pickupRing.userData.dashedRing.rotation.z += dt * (pickupActive ? 3.5 : 0.8);
@@ -2823,38 +3420,55 @@ export function buildMallWorld(scene) {
       ? 0.36
       : 0.16 + Math.sin(animTime * 3.5) * 0.05;
 
-    // Upgrade Terminal floor ring & top beacon pulse vibrantly when an upgrade is affordable!
     const termActive = activeZoneId === 'terminal';
     const pulse = 0.5 + 0.5 * Math.sin(animTime * (upgradeAffordable ? 7.5 : 2.5));
     terminalRing.userData.dashedRing.rotation.z += dt * (upgradeAffordable ? 3.4 : 0.9);
-    terminalRing.userData.outerRing.material.color.set(upgradeAffordable ? '#4ade80' : '#facc15');
-    terminalRing.userData.innerFill.material.color.set(upgradeAffordable ? '#4ade80' : '#facc15');
+    terminalRing.userData.outerRing.material.color.set(upgradeAffordable ? '#22c55e' : '#d4a843');
+    terminalRing.userData.innerFill.material.color.set(upgradeAffordable ? '#22c55e' : '#d4a843');
     terminalRing.userData.innerFill.material.opacity = termActive
       ? 0.42
       : upgradeAffordable
         ? 0.18 + pulse * 0.22
         : 0.12;
-    upgradeTerminal.userData.beaconMat.color.set(upgradeAffordable ? '#4ade80' : '#38bdf8');
-    upgradeTerminal.userData.beaconMat.emissive.set(upgradeAffordable ? '#4ade80' : '#38bdf8');
+    upgradeTerminal.userData.beaconMat.color.set(upgradeAffordable ? '#22c55e' : '#d4a843');
+    upgradeTerminal.userData.beaconMat.emissive.set(upgradeAffordable ? '#22c55e' : '#d4a843');
     upgradeTerminal.userData.beaconMat.emissiveIntensity = upgradeAffordable
-      ? 1.1 + pulse * 1.4
-      : 0.7;
+      ? 1.0 + pulse * 1.2
+      : 0.65;
 
-    // Gamba Briefcase bobbing, rotation & lifetime countdown
-    if (gambaActive) {
-      gambaLifeLeft -= dt;
-      if (gambaLifeLeft <= 0) {
-        clearGambaBriefcase();
+    // Goldkoffer-Animation & Lebensdauer
+    if (goldCaseActive) {
+      goldCaseLifeLeft -= dt;
+      if (goldCaseLifeLeft <= 0) {
+        clearGoldCase();
       } else {
         const hover = 0.74 + Math.sin(animTime * 5.2) * 0.14;
-        gambaBriefcase.userData.body.position.y = hover;
-        gambaBriefcase.userData.band.position.y = hover;
-        gambaBriefcase.userData.handle.position.y = hover + 0.3;
-        gambaBriefcase.userData.body.rotation.y += dt * 2.4;
-        gambaBriefcase.userData.band.rotation.y += dt * 2.4;
-        gambaBriefcase.userData.handle.rotation.y += dt * 2.4;
-        gambaBriefcase.userData.halo.rotation.z += dt * 3.8;
+        goldCaseBriefcase.userData.body.position.y = hover;
+        goldCaseBriefcase.userData.band.position.y = hover;
+        goldCaseBriefcase.userData.handle.position.y = hover + 0.3;
+        goldCaseBriefcase.userData.body.rotation.y += dt * 2.4;
+        goldCaseBriefcase.userData.band.rotation.y += dt * 2.4;
+        goldCaseBriefcase.userData.handle.rotation.y += dt * 2.4;
+        goldCaseBriefcase.userData.halo.rotation.z += dt * 3.8;
       }
+    }
+
+    // Geheime 3D-Slotmachine Walzen & Hebel
+    const slotRing = secretSlotChamber.userData.slotRing;
+    const slotActive = activeZoneId === 'slotmachine';
+    slotRing.userData.dashedRing.rotation.z += dt * (slotActive ? 3.5 : 0.8);
+    if (slotSpinVisualTimer > 0) {
+      slotSpinVisualTimer = Math.max(0, slotSpinVisualTimer - dt);
+      secretSlotChamber.userData.reels.forEach((reel, idx) => {
+        reel.rotation.x += dt * (14 + idx * 4.5);
+      });
+      secretSlotChamber.userData.leverPivot.rotation.x = Math.sin(slotSpinVisualTimer * 5) * 0.65;
+    } else {
+      secretSlotChamber.userData.leverPivot.rotation.x = THREE.MathUtils.lerp(
+        secretSlotChamber.userData.leverPivot.rotation.x,
+        0,
+        Math.min(1, dt * 8),
+      );
     }
 
     for (const shop of SHOPS) {
@@ -2887,12 +3501,14 @@ export function buildMallWorld(scene) {
     syncUnlockedShops,
     resetShopVisuals,
     setShadowsEnabled,
-    spawnGambaBriefcase,
-    clearGambaBriefcase,
-    checkGambaPickup,
-    isGambaActive: () => gambaActive,
-    setRocketLaunchProgress,
-    spawnVictoryCashRain,
+    setTruckCrashProgress,
+    updateTruckCashVisual,
+    spawnGoldCase,
+    clearGoldCase,
+    checkGoldCasePickup,
+    isGoldCaseActive: () => goldCaseActive,
+    getGoldCasePosition,
+    triggerSlotReelSpin,
     update,
   };
 }

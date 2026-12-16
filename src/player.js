@@ -259,30 +259,44 @@ export function createPlayerController(camera) {
     }
   }
 
+  let mouseSensitivity = 1.0;
+
+  function setMouseSensitivity(nextSens) {
+    mouseSensitivity = THREE.MathUtils.clamp(Number(nextSens) || 1.0, 0.4, 2.5);
+  }
+
   function onMouseMove(dx, dy) {
-    const sensitivity = 0.0021;
+    const sensitivity = 0.0021 * mouseSensitivity;
     yaw -= dx * sensitivity;
     pitch = THREE.MathUtils.clamp(pitch - dy * sensitivity, -1.3, 1.3);
   }
 
   function resolveMovement(prevX, prevZ) {
-    const { bounds, leftRampX, rightRampX, rampStartZ, rampEndZ, floor2Y, atriumVoid } =
-      WORLD_CONFIG;
+    const {
+      bounds,
+      leftRampX,
+      rightRampX,
+      rampStartZ,
+      rampEndZ,
+      floor2Y,
+      atriumVoid,
+      secretPassage,
+    } = WORLD_CONFIG;
 
     if (surface === 'ground') {
-      // Smooth entry onto Left or Right Escalator at the south mouth (Z = -3.0)
-      const enteringFromFront = prevZ >= rampStartZ - 0.45 && pos.z <= rampStartZ;
-      if (enteringFromFront && pos.x >= leftRampX.min + 0.05 && pos.x <= leftRampX.max - 0.05) {
+      // Nur bewusstes Vorwärts-Betreten der echten Stufen (nach der flachen Sicherheits-Kammplatte) startet die Rolltreppe!
+      const enteringFromFront = prevZ >= rampStartZ - 0.35 && pos.z <= rampStartZ - 0.14;
+      if (enteringFromFront && pos.x >= leftRampX.min + 0.18 && pos.x <= leftRampX.max - 0.18) {
         surface = 'leftRamp';
-        pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.32, leftRampX.max - 0.32);
-        pos.z = Math.min(pos.z, rampStartZ - 0.08);
+        pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.36, leftRampX.max - 0.36);
+        pos.z = Math.min(pos.z, rampStartZ - 0.18);
         pos.y = getRampY(pos.z);
         return;
       }
-      if (enteringFromFront && pos.x >= rightRampX.min + 0.05 && pos.x <= rightRampX.max - 0.05) {
+      if (enteringFromFront && pos.x >= rightRampX.min + 0.18 && pos.x <= rightRampX.max - 0.18) {
         surface = 'rightRamp';
-        pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.32, rightRampX.max - 0.32);
-        pos.z = Math.min(pos.z, rampStartZ - 0.08);
+        pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.36, rightRampX.max - 0.36);
+        pos.z = Math.min(pos.z, rampStartZ - 0.18);
         pos.y = getRampY(pos.z);
         return;
       }
@@ -294,60 +308,68 @@ export function createPlayerController(camera) {
       resolveBoxCollision(pos, WORLD_CONFIG.elevatorObstacle, PLAYER_RADIUS);
       resolveBoxCollision(pos, WORLD_CONFIG.terminalObstacle, PLAYER_RADIUS);
 
-      pos.x = THREE.MathUtils.clamp(pos.x, bounds.minX, bounds.maxX);
-      pos.z = THREE.MathUtils.clamp(pos.z, bounds.minZ, bounds.maxZ);
+      // Durchlaufbare Geheimwand hinter dem „Huebenthaler“-Poster (x < -12.35 bei z: -31.5..-28.5)!
+      const inSecretDoorway = pos.z >= secretPassage.minZ && pos.z <= secretPassage.maxZ;
+      if (inSecretDoorway) {
+        pos.x = THREE.MathUtils.clamp(pos.x, secretPassage.chamberMinX, bounds.maxX);
+      } else {
+        pos.x = THREE.MathUtils.clamp(pos.x, bounds.minX, bounds.maxX);
+      }
+      if (pos.x < bounds.minX - 0.15) {
+        pos.z = THREE.MathUtils.clamp(pos.z, secretPassage.minZ, secretPassage.maxZ);
+      } else {
+        pos.z = THREE.MathUtils.clamp(pos.z, bounds.minZ, bounds.maxZ);
+      }
       pos.y = 0;
     } else if (surface === 'leftRamp') {
-      pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.32, leftRampX.max - 0.32);
-      if (pos.z > rampStartZ + 0.05) {
+      pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.36, leftRampX.max - 0.36);
+      if (pos.z > rampStartZ - 0.02) {
         surface = 'ground';
-        pos.z = rampStartZ + 0.25;
+        pos.z = rampStartZ + 0.35;
         pos.y = 0;
-      } else if (pos.z < rampEndZ - 0.05) {
+      } else if (pos.z < rampEndZ + 0.02) {
         surface = 'upper';
-        pos.z = rampEndZ - 0.25;
+        pos.z = rampEndZ - 0.35;
         pos.y = floor2Y;
       } else {
         pos.y = getRampY(pos.z);
       }
     } else if (surface === 'rightRamp') {
-      pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.32, rightRampX.max - 0.32);
-      if (pos.z > rampStartZ + 0.05) {
+      pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.36, rightRampX.max - 0.36);
+      if (pos.z > rampStartZ - 0.02) {
         surface = 'ground';
-        pos.z = rampStartZ + 0.25;
+        pos.z = rampStartZ + 0.35;
         pos.y = 0;
-      } else if (pos.z < rampEndZ - 0.05) {
+      } else if (pos.z < rampEndZ + 0.02) {
         surface = 'upper';
-        pos.z = rampEndZ - 0.25;
+        pos.z = rampEndZ - 0.35;
         pos.y = floor2Y;
       } else {
         pos.y = getRampY(pos.z);
       }
     } else if (surface === 'upper') {
-      // Smooth descent onto Left or Right Escalator across Z = -21.0
-      if (pos.z >= rampEndZ) {
-        if (pos.x >= leftRampX.min + 0.05 && pos.x <= leftRampX.max - 0.05) {
+      if (pos.z >= rampEndZ + 0.14) {
+        if (pos.x >= leftRampX.min + 0.18 && pos.x <= leftRampX.max - 0.18) {
           surface = 'leftRamp';
-          pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.32, leftRampX.max - 0.32);
-          pos.z = Math.max(pos.z, rampEndZ + 0.08);
+          pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.36, leftRampX.max - 0.36);
+          pos.z = Math.max(pos.z, rampEndZ + 0.18);
           pos.y = getRampY(pos.z);
           return;
         }
-        if (pos.x >= rightRampX.min + 0.05 && pos.x <= rightRampX.max - 0.05) {
+        if (pos.x >= rightRampX.min + 0.18 && pos.x <= rightRampX.max - 0.18) {
           surface = 'rightRamp';
-          pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.32, rightRampX.max - 0.32);
-          pos.z = Math.max(pos.z, rampEndZ + 0.08);
+          pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.36, rightRampX.max - 0.36);
+          pos.z = Math.max(pos.z, rampEndZ + 0.18);
           pos.y = getRampY(pos.z);
           return;
         }
         pos.z = rampEndZ - 0.25;
       }
 
-      // Guardrail around the central open atrium void
       resolveBoxCollision(pos, atriumVoid, PLAYER_RADIUS);
 
       pos.x = THREE.MathUtils.clamp(pos.x, bounds.minX, bounds.maxX);
-      pos.z = THREE.MathUtils.clamp(pos.z, bounds.minZ, rampEndZ - 0.01);
+      pos.z = THREE.MathUtils.clamp(pos.z, bounds.minZ, rampEndZ + 0.1);
       pos.y = floor2Y;
     }
   }
@@ -380,7 +402,16 @@ export function createPlayerController(camera) {
       }
     }
 
-    // 4. Any of the 7 Shops
+    // 4. Versteckte Geheimkammer-Slotmachine hinter dem Huebenthaler-Poster!
+    const sz = WORLD_CONFIG.slotZone;
+    if (Math.abs(pos.y - sz.y) < 1.6) {
+      const dist = Math.hypot(pos.x - sz.x, pos.z - sz.z);
+      if (dist <= sz.radius) {
+        return { type: 'slotmachine', id: 'slotmachine' };
+      }
+    }
+
+    // 5. Any of the 7 Shops
     for (const shop of SHOPS) {
       const layout = SHOP_LAYOUTS[shop.id];
       if (Math.abs(pos.y - layout.y) > 1.8) continue;
@@ -393,7 +424,10 @@ export function createPlayerController(camera) {
     return null;
   }
 
-  function update(dt, { runUpgrades, billSizeLevel, carriedCash, maxCapacity, activeAction }) {
+  function update(
+    dt,
+    { permUpgrades, runUpgrades, billSizeLevel, carriedCash, maxCapacity, activeAction },
+  ) {
     const moveZ = (keys.forward ? 1 : 0) - (keys.backward ? 1 : 0);
     const moveX = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     const isMoving = moveX !== 0 || moveZ !== 0;
@@ -402,7 +436,7 @@ export function createPlayerController(camera) {
     let playerVz = 0;
 
     if (isMoving) {
-      const baseSpeed = getWalkSpeed(runUpgrades);
+      const baseSpeed = getWalkSpeed(runUpgrades, permUpgrades);
       const speed = keys.sprint ? baseSpeed * SPRINT_MULTIPLIER : baseSpeed;
 
       const forwardX = -Math.sin(yaw);
@@ -417,8 +451,22 @@ export function createPlayerController(camera) {
       playerVz = (rawZ / len) * speed;
     }
 
-    // Counter-directional escalator conveyor physics (+Speed with direction, -Speed against!)
-    const conveyorVz = getEscalatorConveyorVz(surface);
+    // Gegenläufige Rolltreppen-Physik mit weichem Einstiegs-Puffer (man ist am unteren/oberen Ende NIE gefangen!)
+    let conveyorVz = getEscalatorConveyorVz(surface);
+    if (conveyorVz !== 0) {
+      const distFromBottom = WORLD_CONFIG.rampStartZ - pos.z;
+      const distFromTop = pos.z - WORLD_CONFIG.rampEndZ;
+      const nearEdge = Math.min(distFromBottom, distFromTop);
+      if (nearEdge < 1.35) {
+        const rampIn = THREE.MathUtils.clamp(nearEdge / 1.35, 0, 1);
+        // Wer am Einstieg sofort rückwärts/entgegensteuert, kommt ohne Sog direkt runter!
+        if (Math.abs(playerVz) > 0.25 && Math.sign(playerVz) !== Math.sign(conveyorVz)) {
+          conveyorVz = 0;
+        } else {
+          conveyorVz *= rampIn;
+        }
+      }
+    }
     const totalVx = playerVx;
     const totalVz = playerVz + conveyorVz;
 
@@ -483,6 +531,9 @@ export function createPlayerController(camera) {
   return {
     pos,
     keys,
+    get yaw() {
+      return yaw;
+    },
     get floor() {
       return surface === 'upper' ? 2 : 1;
     },
@@ -494,6 +545,7 @@ export function createPlayerController(camera) {
     },
     setKey,
     clearKeys,
+    setMouseSensitivity,
     onMouseMove,
     resetToSpawn,
     update,

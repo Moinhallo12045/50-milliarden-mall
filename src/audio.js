@@ -1,15 +1,26 @@
-export function createAudioEngine(initialMuted = false) {
+export function createAudioEngine(initialMuted = false, initialVolume = 0.75) {
   let ctx = null;
+  let masterGain = null;
   let muted = Boolean(initialMuted);
-  let lastPickupAt = 0;
-  let lastSpendAt = 0;
+  let volume = Math.min(1, Math.max(0, Number(initialVolume) || 0.75));
+  let lastPickupSound = 0;
+  let lastSpendSound = 0;
+
+  function applyGain() {
+    if (!masterGain || !ctx) return;
+    const target = muted ? 0 : volume;
+    masterGain.gain.setTargetAtTime(target, ctx.currentTime, 0.02);
+  }
 
   function ensureContext() {
-    if (muted) return null;
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return null;
+    if (typeof window === 'undefined') return null;
     if (!ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
       ctx = new AudioCtx();
+      masterGain = ctx.createGain();
+      masterGain.gain.value = muted ? 0 : volume;
+      masterGain.connect(ctx.destination);
     }
     if (ctx.state === 'suspended') {
       ctx.resume().catch(() => {});
@@ -22,179 +33,169 @@ export function createAudioEngine(initialMuted = false) {
     endFreq = null,
     duration = 0.12,
     type = 'sine',
-    gain = 0.08,
+    gain = 0.12,
     delay = 0,
   }) {
+    if (muted || volume <= 0.001) return;
     const audio = ensureContext();
-    if (!audio) return;
+    if (!audio || !masterGain) return;
 
     const now = audio.currentTime + delay;
     const osc = audio.createOscillator();
-    const vol = audio.createGain();
+    const amp = audio.createGain();
+
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
     if (endFreq !== null) {
       osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
     }
 
-    vol.gain.setValueAtTime(0.0001, now);
-    vol.gain.exponentialRampToValueAtTime(gain, now + 0.012);
-    vol.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    amp.gain.setValueAtTime(0.0001, now);
+    amp.gain.exponentialRampToValueAtTime(gain, now + 0.012);
+    amp.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
-    osc.connect(vol);
-    vol.connect(audio.destination);
+    osc.connect(amp);
+    amp.connect(masterGain);
+
     osc.start(now);
     osc.stop(now + duration + 0.02);
   }
 
+  function playNoiseBurst(duration = 0.35, gain = 0.14, delay = 0) {
+    if (muted || volume <= 0.001) return;
+    const audio = ensureContext();
+    if (!audio || !masterGain) return;
+
+    const sampleRate = audio.sampleRate;
+    const length = Math.max(1, Math.floor(sampleRate * duration));
+    const buffer = audio.createBuffer(1, length, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+    }
+    const source = audio.createBufferSource();
+    source.buffer = buffer;
+
+    const filter = audio.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1800;
+
+    const amp = audio.createGain();
+    const now = audio.currentTime + delay;
+    amp.gain.setValueAtTime(gain, now);
+    amp.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    source.connect(filter);
+    filter.connect(amp);
+    amp.connect(masterGain);
+    source.start(now);
+  }
+
   function playCashPickup(fillRatio = 0.5) {
     const now = performance.now();
-    if (now - lastPickupAt < 85) return;
-    lastPickupAt = now;
+    if (now - lastPickupSound < 85) return;
+    lastPickupSound = now;
 
-    const baseFreq = 320 + fillRatio * 340;
-    playTone({
-      freq: baseFreq,
-      endFreq: baseFreq * 1.25,
-      duration: 0.065,
-      type: 'triangle',
-      gain: 0.055,
-    });
+    const base = 360 + fillRatio * 300;
+    playTone({ freq: base, endFreq: base * 1.18, duration: 0.075, type: 'triangle', gain: 0.075 });
   }
 
   function playCashSpend(shopTier = 1) {
     const now = performance.now();
-    if (now - lastSpendAt < 105) return;
-    lastSpendAt = now;
+    if (now - lastSpendSound < 95) return;
+    lastSpendSound = now;
 
-    const root = 520 + (shopTier - 1) * 75;
-    playTone({ freq: root, endFreq: root * 1.18, duration: 0.08, type: 'sine', gain: 0.06 });
-    playTone({
-      freq: root * 1.5,
-      duration: 0.09,
-      type: 'triangle',
-      gain: 0.045,
-      delay: 0.03,
-    });
+    const base = 520 + shopTier * 95;
+    playTone({ freq: base, duration: 0.08, type: 'sine', gain: 0.09 });
+    playTone({ freq: base * 1.5, duration: 0.11, type: 'triangle', gain: 0.075, delay: 0.03 });
   }
 
   function playShopUnlock() {
     const notes = [523.25, 659.25, 783.99, 1046.5];
-    notes.forEach((n, i) => {
-      playTone({
-        freq: n,
-        duration: 0.22,
-        type: 'triangle',
-        gain: 0.09,
-        delay: i * 0.08,
-      });
+    notes.forEach((freq, i) => {
+      playTone({ freq, duration: 0.18, type: 'triangle', gain: 0.11, delay: i * 0.07 });
     });
   }
 
   function playUpgradeBuy() {
-    playTone({ freq: 587.33, duration: 0.1, type: 'triangle', gain: 0.08 });
-    playTone({ freq: 880, duration: 0.16, type: 'triangle', gain: 0.085, delay: 0.065 });
+    playTone({ freq: 440, duration: 0.09, type: 'sine', gain: 0.1 });
+    playTone({ freq: 660, duration: 0.14, type: 'triangle', gain: 0.11, delay: 0.055 });
   }
 
   function playRespec() {
-    const notes = [880, 740, 622, 523];
-    notes.forEach((n, i) => {
-      playTone({ freq: n, duration: 0.14, type: 'sine', gain: 0.075, delay: i * 0.055 });
+    const notes = [784, 659.25, 523.25, 392, 587.33];
+    notes.forEach((freq, i) => {
+      playTone({ freq, duration: 0.12, type: 'triangle', gain: 0.09, delay: i * 0.045 });
     });
   }
 
-  function playGambaSpawn() {
-    const notes = [659.25, 987.77, 1318.5];
-    notes.forEach((n, i) => {
-      playTone({ freq: n, duration: 0.16, type: 'sine', gain: 0.07, delay: i * 0.07 });
-    });
+  function playGoldCaseSpawn() {
+    playTone({ freq: 587.33, duration: 0.12, type: 'triangle', gain: 0.1 });
+    playTone({ freq: 880, duration: 0.18, type: 'sine', gain: 0.11, delay: 0.08 });
   }
 
-  function playGambaJackpot() {
-    // Festive casino slot-machine arpeggio jingle!
-    const notes = [523.25, 659.25, 783.99, 1046.5, 987.77, 1046.5, 1318.5, 1567.98];
-    notes.forEach((n, i) => {
-      playTone({
-        freq: n,
-        duration: i === notes.length - 1 ? 0.42 : 0.12,
-        type: 'triangle',
-        gain: 0.095,
-        delay: i * 0.065,
-      });
+  function playGoldCasePickup() {
+    const notes = [523.25, 659.25, 783.99, 987.77, 1318.5];
+    notes.forEach((freq, i) => {
+      playTone({ freq, duration: 0.16, type: 'triangle', gain: 0.11, delay: i * 0.055 });
     });
   }
 
   function playTurboBoost() {
-    playTone({ freq: 240, endFreq: 1120, duration: 0.32, type: 'sawtooth', gain: 0.065 });
-    playTone({ freq: 587.33, endFreq: 1174.66, duration: 0.28, type: 'triangle', gain: 0.08, delay: 0.05 });
+    playTone({ freq: 240, endFreq: 980, duration: 0.28, type: 'sawtooth', gain: 0.09 });
+    playTone({ freq: 520, endFreq: 1320, duration: 0.34, type: 'triangle', gain: 0.1, delay: 0.05 });
   }
 
-  function playIntroCrashCue() {
-    playTone({ freq: 140, endFreq: 42, duration: 0.45, type: 'sawtooth', gain: 0.11 });
-    playTone({ freq: 680, endFreq: 920, duration: 0.45, type: 'sine', gain: 0.045, delay: 0.55 });
-    playTone({ freq: 920, endFreq: 680, duration: 0.45, type: 'sine', gain: 0.04, delay: 1.0 });
-  }
-
-  function playRocketIgnition() {
-    playTone({ freq: 95, endFreq: 190, duration: 1.4, type: 'sawtooth', gain: 0.07 });
-    playTone({ freq: 392, endFreq: 1046.5, duration: 1.2, type: 'triangle', gain: 0.08, delay: 0.35 });
-  }
-
-  function playError() {
-    playTone({ freq: 185, endFreq: 130, duration: 0.13, type: 'sawtooth', gain: 0.05 });
-  }
-
-  function playCountdownTick(secondsLeft) {
-    const urgent = secondsLeft <= 5;
-    playTone({
-      freq: urgent ? 1040 : 760,
-      duration: urgent ? 0.09 : 0.065,
-      type: 'square',
-      gain: urgent ? 0.055 : 0.035,
+  function playGlassCrash() {
+    playTone({ freq: 145, endFreq: 42, duration: 0.45, type: 'sawtooth', gain: 0.16 });
+    playNoiseBurst(0.55, 0.2, 0.02);
+    // Scattered high glass tinkle
+    [2200, 2850, 3400, 1950].forEach((f, i) => {
+      playTone({ freq: f, endFreq: f * 0.85, duration: 0.09, type: 'sine', gain: 0.05, delay: 0.08 + i * 0.06 });
     });
   }
 
-  function playPoliceSiren() {
-    const audio = ensureContext();
-    if (!audio) return;
-
-    const now = audio.currentTime;
-    const osc = audio.createOscillator();
-    const vol = audio.createGain();
-    osc.type = 'sawtooth';
-
-    const freqs = [680, 960, 680, 960, 680, 960, 680];
-    osc.frequency.setValueAtTime(freqs[0], now);
-    for (let i = 1; i < freqs.length; i++) {
-      osc.frequency.linearRampToValueAtTime(freqs[i], now + i * 0.34);
+  function playSlotSpin() {
+    for (let i = 0; i < 6; i++) {
+      playTone({ freq: 340 + (i % 3) * 110, duration: 0.055, type: 'square', gain: 0.05, delay: i * 0.07 });
     }
+  }
 
-    vol.gain.setValueAtTime(0.001, now);
-    vol.gain.linearRampToValueAtTime(0.09, now + 0.1);
-    vol.gain.setValueAtTime(0.09, now + 1.85);
-    vol.gain.exponentialRampToValueAtTime(0.0001, now + 2.35);
+  function playSlotWin(isMega = false) {
+    const notes = isMega
+      ? [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98]
+      : [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((freq, i) => {
+      playTone({ freq, duration: 0.16, type: 'triangle', gain: 0.11, delay: i * 0.06 });
+    });
+  }
 
-    const filter = audio.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(1600, now);
+  function playSlotLoss() {
+    playTone({ freq: 260, endFreq: 190, duration: 0.14, type: 'triangle', gain: 0.09 });
+    playTone({ freq: 185, endFreq: 135, duration: 0.18, type: 'triangle', gain: 0.08, delay: 0.12 });
+  }
 
-    osc.connect(filter);
-    filter.connect(vol);
-    vol.connect(audio.destination);
-    osc.start(now);
-    osc.stop(now + 2.4);
+  function playError() {
+    playTone({ freq: 195, endFreq: 145, duration: 0.13, type: 'sawtooth', gain: 0.08 });
+  }
+
+  function playCountdownTick(secondsLeft) {
+    const freq = secondsLeft <= 5 ? 920 : 660;
+    playTone({ freq, duration: 0.09, type: 'square', gain: 0.065 });
+  }
+
+  function playPoliceSiren() {
+    for (let i = 0; i < 3; i++) {
+      const offset = i * 0.56;
+      playTone({ freq: 560, endFreq: 960, duration: 0.27, type: 'sawtooth', gain: 0.11, delay: offset });
+      playTone({ freq: 960, endFreq: 560, duration: 0.27, type: 'sawtooth', gain: 0.11, delay: offset + 0.28 });
+    }
   }
 
   function playVictoryFanfare() {
     const chord = [523.25, 659.25, 783.99, 1046.5, 1318.5];
-    chord.forEach((n, idx) => {
-      playTone({
-        freq: n,
-        duration: 0.45,
-        type: 'triangle',
-        gain: 0.09,
-        delay: idx * 0.09,
-      });
+    chord.forEach((freq, idx) => {
+      playTone({ freq, duration: 0.42, type: 'triangle', gain: 0.12, delay: idx * 0.09 });
     });
   }
 
@@ -202,20 +203,30 @@ export function createAudioEngine(initialMuted = false) {
     unlock: ensureContext,
     setMuted(nextMuted) {
       muted = Boolean(nextMuted);
+      applyGain();
+    },
+    setVolume(nextVol) {
+      volume = Math.min(1, Math.max(0, Number(nextVol) || 0));
+      applyGain();
     },
     isMuted() {
       return muted;
+    },
+    getVolume() {
+      return volume;
     },
     playCashPickup,
     playCashSpend,
     playShopUnlock,
     playUpgradeBuy,
     playRespec,
-    playGambaSpawn,
-    playGambaJackpot,
+    playGoldCaseSpawn,
+    playGoldCasePickup,
     playTurboBoost,
-    playIntroCrashCue,
-    playRocketIgnition,
+    playGlassCrash,
+    playSlotSpin,
+    playSlotWin,
+    playSlotLoss,
     playError,
     playCountdownTick,
     playPoliceSiren,

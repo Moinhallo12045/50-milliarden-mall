@@ -25,7 +25,7 @@ const BAG_COLORS = ['#f43f5e', '#facc15', '#38bdf8', '#a855f7', '#fb923c', '#22c
 const REACTION_LINES = [
   'Rild!! 🔥',
   'Erstmal Spezi! 🥤',
-  'Ist das Monopoly-Geld?! 😱',
+  'Sind das echte Huebenthaler?! 😱',
   'Geldregen! 💸',
   'Kein Mezzo Mix hier!',
   '50 Milliarden?!',
@@ -38,27 +38,27 @@ const POLICE_URGENT_LINES = ['STEHEN BLEIBEN! 🚨', 'ZUGRIFF IN KÜRZE!', 'UMST
 const SHOPKEEPER_SPECS = [
   {
     shopId: 'kiosk',
-    x: 12.5,
+    x: 15.0,
     y: 0,
     z: -8.0,
     rotY: -Math.PI / 2,
-    shirtColor: '#38bdf8',
+    shirtColor: '#0284c7',
     hatColor: '#ffffff',
     skinColor: SKIN_TONES[0],
   },
   {
     shopId: 'sneaker',
-    x: -12.6,
+    x: -15.0,
     y: 0,
     z: -18.0,
     rotY: Math.PI / 2,
-    shirtColor: '#fb923c',
+    shirtColor: '#ea580c',
     hatColor: '#0f172a',
     skinColor: SKIN_TONES[2],
   },
   {
     shopId: 'electronics',
-    x: 12.6,
+    x: 15.0,
     y: 0,
     z: -30.0,
     rotY: -Math.PI / 2,
@@ -68,19 +68,19 @@ const SHOPKEEPER_SPECS = [
   },
   {
     shopId: 'gucci',
-    x: -12.6,
+    x: -15.0,
     y: 0,
     z: -42.0,
     rotY: Math.PI / 2,
     shirtColor: '#09090b',
     pantsColor: '#09090b',
     shoeColor: '#111827',
-    tieColor: '#facc15',
+    tieColor: '#d4a843',
     skinColor: SKIN_TONES[1],
   },
   {
     shopId: 'supercar',
-    x: 12.2,
+    x: 14.6,
     y: WORLD_CONFIG.floor2Y,
     z: -29.2,
     rotY: -Math.PI / 2 - 0.25,
@@ -92,11 +92,11 @@ const SHOPKEEPER_SPECS = [
   },
   {
     shopId: 'island',
-    x: -12.2,
+    x: -14.6,
     y: WORLD_CONFIG.floor2Y,
     z: -35.2,
     rotY: Math.PI / 2 + 0.25,
-    shirtColor: '#14b8a6',
+    shirtColor: '#0d9488',
     pantsColor: '#fde68a',
     hatColor: '#fef08a',
     skinColor: SKIN_TONES[4],
@@ -114,80 +114,82 @@ const SHOPKEEPER_SPECS = [
   },
 ];
 
-// Safe scenic patrol loops for ambient mall visitors (EG & OG), routed cleanly around the Cash Elevator!
+// Kollisionsfreie Patrouillenrouten in der breiteren Mall – KEIN Segment schneidet Rolltreppen (±2.6..±5.6, z:-1.6..-22.4), Aufzug oder Brunnen!
 const VISITOR_PATHS = [
-  // EG Right Promenade
+  // EG Rechte Promenade (bleibt strikt bei X >= 7.6, weit weg von rechter Rolltreppe X <= 5.6!)
   {
     y: 0,
     speed: 1.85,
     points: [
-      [6.6, 2.5],
-      [6.6, -22.0],
-      [6.6, -46.5],
-      [4.2, -46.5],
-      [4.2, -26.0],
-      [6.6, -12.0],
+      [8.6, 2.0],
+      [8.6, -24.5],
+      [8.6, -47.0],
+      [6.4, -47.0],
+      [6.4, -26.0],
+      [7.8, -22.5],
+      [7.8, 2.0],
     ],
   },
-  // EG Left Promenade
+  // EG Linke Promenade (bleibt strikt bei X <= -7.6, weit weg von linker Rolltreppe X >= -5.6!)
   {
     y: 0,
     speed: 1.75,
     points: [
-      [-6.6, -4.5],
-      [-6.6, -25.0],
-      [-6.6, -47.0],
-      [-4.2, -47.0],
-      [-4.2, -26.0],
-      [-6.6, -10.0],
+      [-8.6, -3.5],
+      [-8.6, -24.5],
+      [-8.6, -47.0],
+      [-6.4, -47.0],
+      [-6.4, -26.0],
+      [-7.8, -22.5],
+      [-7.8, -3.5],
     ],
   },
-  // EG Fountain & Side-Pass Loop (passes cleanly beside the Cash Elevator at X = ±1.85!)
+  // EG Atrium- & Brunnen-Schleife (bleibt strikt südlich/nördlich um Brunnen & zwischen Aufzug und Rolltreppen bei X = ±1.75!)
   {
     y: 0,
     speed: 1.65,
     points: [
-      [1.85, -4.0],
-      [1.85, -24.0],
-      [3.6, -29.5],
-      [3.6, -39.5],
-      [-3.6, -39.5],
-      [-3.6, -29.5],
-      [-1.85, -24.0],
-      [-1.85, -4.0],
+      [1.75, -1.0],
+      [1.75, -24.5],
+      [3.8, -29.5],
+      [3.8, -39.5],
+      [-3.8, -39.5],
+      [-3.8, -29.5],
+      [-1.75, -24.5],
+      [-1.75, -1.0],
     ],
   },
-  // EG South Concourse Stroll
+  // EG Süd-Promenade vor den Rolltreppen (Z >= 0.2, weit weg vom Terminal X=7.2 & Van X=-6.5)
   {
     y: 0,
     speed: 1.55,
     points: [
-      [6.8, 5.5],
-      [1.4, 5.5],
-      [1.2, -1.0],
-      [6.8, -1.5],
+      [3.4, 2.2],
+      [1.4, 5.2],
+      [1.4, 0.2],
+      [3.4, 0.2],
     ],
   },
-  // OG Perimeter Gallery Loop
+  // OG Breite Galerie-Runde (X = ±9.2)
   {
     y: WORLD_CONFIG.floor2Y,
     speed: 1.75,
     points: [
-      [7.2, -23.4],
-      [7.2, -46.5],
-      [-7.2, -46.5],
-      [-7.2, -23.4],
+      [9.2, -23.4],
+      [9.2, -47.0],
+      [-9.2, -47.0],
+      [-9.2, -23.4],
     ],
   },
-  // OG VIP Deck & Counter-Clockwise Loop
+  // OG VIP-Deck Gegenrunde (X = ±8.2)
   {
     y: WORLD_CONFIG.floor2Y,
     speed: 1.65,
     points: [
-      [-6.8, -23.4],
-      [-6.8, -48.0],
-      [6.8, -48.0],
-      [6.8, -23.4],
+      [-8.2, -23.4],
+      [-8.2, -48.5],
+      [8.2, -48.5],
+      [8.2, -23.4],
     ],
   },
 ];
@@ -243,11 +245,11 @@ export function createNPCManager(scene) {
     });
   }
 
-  // 3. Entrance Police Officers behind hazard tape (2)
+  // 3. Polizisten (2) — erscheinen ERST ab timeRemaining <= 16 s mit dem Streifenwagen!
   const officers = [];
   const officerSpecs = [
-    { x: 0.4, z: 11.7, rotY: Math.PI - 0.15 },
-    { x: 4.1, z: 11.8, rotY: Math.PI + 0.2 },
+    { x: 0.4, z: 13.8, rotY: Math.PI - 0.15 },
+    { x: 4.8, z: 14.0, rotY: Math.PI + 0.2 },
   ];
   for (let i = 0; i < officerSpecs.length; i++) {
     const sp = officerSpecs[i];
@@ -261,8 +263,9 @@ export function createNPCManager(scene) {
     });
     mesh.position.set(sp.x, 0, sp.z);
     mesh.rotation.y = sp.rotY;
+    mesh.visible = false;
     npcGroup.add(mesh);
-    officers.push({ mesh, phase: i * 2.1, shoutCooldown: 4 + i * 3 });
+    officers.push({ mesh, targetX: sp.x, targetZ: sp.z, phase: i * 2.1, shoutCooldown: 4 + i * 3 });
   }
 
   let time = 0;
@@ -356,20 +359,26 @@ export function createNPCManager(scene) {
       }
     }
 
-    // Animate Entrance Police Officers
-    const urgent = timeRemaining <= 15;
+    // Polizisten erscheinen erst, wenn der Streifenwagen in den letzten 16 Sekunden eintrifft!
+    const policeArriving = timeRemaining <= 16;
+    const arriveT = policeArriving ? THREE.MathUtils.clamp((16 - timeRemaining) / 11, 0, 1) : 0;
     for (let i = 0; i < officers.length; i++) {
       const off = officers[i];
-      off.phase += dt * (urgent ? 12 : 4.2);
+      off.mesh.visible = policeArriving;
+      if (!policeArriving) continue;
+
+      off.mesh.position.x = THREE.MathUtils.lerp(off.targetX + 12, off.targetX, arriveT);
+      off.mesh.position.z = THREE.MathUtils.lerp(20.5, off.targetZ, arriveT);
+      off.phase += dt * 11;
       off.shoutCooldown = Math.max(0, off.shoutCooldown - dt);
       const { leftArm, rightArm } = off.mesh.userData;
-      rightArm.shoulderPivot.rotation.x = -1.6 + Math.sin(off.phase) * (urgent ? 0.75 : 0.32);
+      rightArm.shoulderPivot.rotation.x = -1.6 + Math.sin(off.phase) * 0.7;
       rightArm.elbowPivot.rotation.x = -0.35;
-      leftArm.shoulderPivot.rotation.x = urgent ? -1.4 - Math.sin(off.phase) * 0.55 : -0.35;
+      leftArm.shoulderPivot.rotation.x = -1.35 - Math.sin(off.phase) * 0.5;
       leftArm.elbowPivot.rotation.x = -0.25;
 
-      if (urgent && onBubble && globalBubbleCooldown <= 0 && off.shoutCooldown <= 0) {
-        off.shoutCooldown = 7;
+      if (arriveT > 0.35 && onBubble && globalBubbleCooldown <= 0 && off.shoutCooldown <= 0) {
+        off.shoutCooldown = 6;
         globalBubbleCooldown = 3.2;
         const line = POLICE_URGENT_LINES[i % POLICE_URGENT_LINES.length];
         onBubble(

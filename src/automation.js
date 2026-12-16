@@ -158,8 +158,8 @@ const EG_BELT_ROUTES = [
     shopId: null,
     y: 0,
     points: [
-      [-1.2, 2.2],
-      [0.0, -1.2],
+      [-2.5, 2.2],
+      [0.0, -1.0],
       [0.0, -18.5],
     ],
   },
@@ -168,10 +168,10 @@ const EG_BELT_ROUTES = [
     shopId: 'kiosk',
     y: 0,
     points: [
-      [0.0, -1.2],
-      [6.1, -1.2],
-      [6.1, -8.0],
-      [9.7, -8.0],
+      [0.0, -1.0],
+      [7.4, -1.0],
+      [7.4, -8.0],
+      [12.2, -8.0],
     ],
   },
   {
@@ -179,10 +179,10 @@ const EG_BELT_ROUTES = [
     shopId: 'sneaker',
     y: 0,
     points: [
-      [0.0, -1.2],
-      [-6.1, -1.2],
-      [-6.1, -18.0],
-      [-9.7, -18.0],
+      [0.0, -1.0],
+      [-7.4, -1.0],
+      [-7.4, -18.0],
+      [-12.2, -18.0],
     ],
   },
   {
@@ -190,9 +190,9 @@ const EG_BELT_ROUTES = [
     shopId: 'electronics',
     y: 0,
     points: [
-      [6.1, -8.0],
-      [6.1, -30.0],
-      [9.7, -30.0],
+      [7.4, -8.0],
+      [7.4, -30.0],
+      [12.2, -30.0],
     ],
   },
   {
@@ -200,9 +200,9 @@ const EG_BELT_ROUTES = [
     shopId: 'gucci',
     y: 0,
     points: [
-      [-6.1, -18.0],
-      [-6.1, -42.0],
-      [-9.7, -42.0],
+      [-7.4, -18.0],
+      [-7.4, -42.0],
+      [-12.2, -42.0],
     ],
   },
 ];
@@ -215,9 +215,9 @@ const OG_BELT_ROUTES = [
     points: [
       [0.0, -20.8],
       [0.0, -23.1],
-      [6.3, -23.1],
-      [6.3, -32.0],
-      [9.7, -32.0],
+      [7.4, -23.1],
+      [7.4, -32.0],
+      [12.2, -32.0],
     ],
   },
   {
@@ -227,9 +227,9 @@ const OG_BELT_ROUTES = [
     points: [
       [0.0, -20.8],
       [0.0, -23.1],
-      [-6.3, -23.1],
-      [-6.3, -38.0],
-      [-9.7, -38.0],
+      [-7.4, -23.1],
+      [-7.4, -38.0],
+      [-12.2, -38.0],
     ],
   },
   {
@@ -237,8 +237,8 @@ const OG_BELT_ROUTES = [
     shopId: 'space',
     y: WORLD_CONFIG.floor2Y,
     points: [
-      [6.3, -32.0],
-      [6.3, -46.8],
+      [7.4, -32.0],
+      [7.4, -46.8],
       [0.0, -46.8],
       [0.0, -52.4],
     ],
@@ -507,6 +507,72 @@ export function createAutomationSystem(scene) {
     ...instantiateBelts(OG_BELT_ROUTES, ogBeltMat, true),
   ];
 
+  // =========================================================================
+  // 3. STUFE 4 (VOLLAUTOMATIK): ÜBERKOPF-ROHRPOST-PIPELINE & 6 GELD-DROHNEN!
+  // =========================================================================
+  const fullAutoGroup = new THREE.Group();
+  fullAutoGroup.visible = false;
+  root.add(fullAutoGroup);
+
+  const tubeMat = new THREE.MeshPhysicalMaterial({
+    color: '#fef08a',
+    emissive: '#d4a843',
+    emissiveIntensity: 0.42,
+    transparent: true,
+    opacity: 0.34,
+    roughness: 0.08,
+    metalness: 0.2,
+  });
+
+  // Leuchtende Überkopf-Rohrpostbögen vom Geldtransporter quer durch das Atrium nach oben!
+  const pipelineArcs = [
+    [new THREE.Vector3(-4.2, 2.8, 4.0), new THREE.Vector3(-2.0, 9.2, -16), new THREE.Vector3(0, 9.6, -52.5)],
+    [new THREE.Vector3(-4.2, 2.8, 4.0), new THREE.Vector3(6.5, 8.8, -14), new THREE.Vector3(12.2, 7.6, -32.0)],
+    [new THREE.Vector3(-4.2, 2.8, 4.0), new THREE.Vector3(-7.0, 8.8, -16), new THREE.Vector3(-12.2, 7.6, -38.0)],
+  ];
+  const pipelineCurves = pipelineArcs.map((pts) => new THREE.CatmullRomCurve3(pts));
+  for (const curve of pipelineCurves) {
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.22, 10, false), tubeMat);
+    fullAutoGroup.add(tube);
+  }
+
+  // 6 autonome 3D-Geld-Drohnen mit 4 rotierenden Rotoren & hängender Huebenthaler-Kiste!
+  const droneBodyMat = new THREE.MeshStandardMaterial({ color: '#14422f', metalness: 0.65, roughness: 0.25 });
+  const rotorMat = new THREE.MeshStandardMaterial({ color: '#d4a843', metalness: 0.85, roughness: 0.2 });
+  const drones = [];
+  for (let i = 0; i < 6; i++) {
+    const drone = new THREE.Group();
+    const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.26, 0.16, 14), droneBodyMat);
+    drone.add(hull);
+    const rotors = [];
+    for (const [rx, rz] of [
+      [-0.42, -0.42],
+      [0.42, -0.42],
+      [-0.42, 0.42],
+      [0.42, 0.42],
+    ]) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.05, 0.05), chromeMat);
+      arm.position.set(rx * 0.5, 0, rz * 0.5);
+      arm.rotation.y = Math.atan2(rz, rx);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.02, 0.06), rotorMat);
+      blade.position.set(rx, 0.1, rz);
+      drone.add(arm, blade);
+      rotors.push(blade);
+    }
+    const payload = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.28), palletMats);
+    payload.position.y = -0.24;
+    drone.add(payload);
+
+    fullAutoGroup.add(drone);
+    drones.push({
+      mesh: drone,
+      rotors,
+      curveIdx: i % pipelineCurves.length,
+      t: (i / 6) % 1,
+      dir: i % 2 === 0 ? 1 : -1,
+    });
+  }
+
   // Elevator state machine: 'loading' -> 'ascending' -> 'unloading' -> 'descending'
   let elevState = 'loading';
   let elevTimer = 0;
@@ -523,6 +589,7 @@ export function createAutomationSystem(scene) {
     elevY = 0.08;
     car.position.y = elevY;
     palletGroup.visible = false;
+    fullAutoGroup.visible = false;
     deliveryPopupAccum = 0;
     deliveryPopupTimer = 0;
     for (const b of allBelts) {
@@ -540,7 +607,33 @@ export function createAutomationSystem(scene) {
 
     const beltsActive = Boolean(stats?.beltsActive);
     const elevatorActive = Boolean(stats?.elevatorActive);
+    const fullAutoActive = Boolean(stats?.fullAutoActive);
     const speedMult = stats?.speedMult ?? 1;
+
+    // Stufe 4 Vollautomatik-Rohrpost & fliegende Geld-Drohnen animieren!
+    fullAutoGroup.visible = fullAutoActive;
+    if (fullAutoActive) {
+      const droneSpeed = 0.24 * speedMult;
+      for (const d of drones) {
+        d.t += dt * droneSpeed * d.dir;
+        if (d.t >= 1) {
+          d.t = 1;
+          d.dir = -1;
+          if (onDeliverFX && stats.targetShop && SHOP_LAYOUTS[stats.targetShop.id]) {
+            onDeliverFX(d.mesh.position.clone(), SHOP_LAYOUTS[stats.targetShop.id].counterTarget, stats.targetShop);
+          }
+        } else if (d.t <= 0) {
+          d.t = 0;
+          d.dir = 1;
+        }
+        const curve = pipelineCurves[d.curveIdx];
+        const pt = curve.getPointAt(THREE.MathUtils.clamp(d.t, 0, 1));
+        d.mesh.position.set(pt.x, pt.y - 0.55 + Math.sin(animTime * 4 + d.curveIdx) * 0.15, pt.z);
+        for (const r of d.rotors) {
+          r.rotation.y += dt * 26;
+        }
+      }
+    }
 
     // Update Auto-Unload Pad visual state
     const inZone = activeZoneId === 'elevator';

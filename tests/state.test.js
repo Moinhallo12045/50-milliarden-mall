@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GOAL_AMOUNT } from '../src/economy.js';
+import { GOAL_AMOUNT, LOCKED_FIRST_BOT_NAME } from '../src/economy.js';
 import { STORAGE_KEY, createGameState } from '../src/state.js';
 
 function createMemoryStorage() {
@@ -11,240 +11,167 @@ function createMemoryStorage() {
   };
 }
 
-describe('game state, progression, prestige & persistence', () => {
-  it('picks up cash, spends at unlocked shops, awards 20% cashback and unlocks Tier 2', () => {
+describe('game state v3.0: Huebenthaler, Kronkorken, Slotmachine, Bot-Lock & Tamper-Schutz', () => {
+  it('picks up cash at fixed upgradable X/s rate, spends at shops & supports MAX buy', () => {
     const storage = createMemoryStorage();
     const gs = createGameState(storage);
     gs.startNewRun();
 
-    // Fill to max capacity (500 €)
-    const gained = gs.pickupCash(2.0);
-    expect(gained).toBeCloseTo(500, 5);
+    // Feste Aufhebe-Rate 260 HT/s -> 1.0 s = 260 HT, weitere 1.0 s füllt auf 500 HT
+    expect(gs.pickupCash(1.0)).toBeCloseTo(260, 5);
+    expect(gs.pickupCash(1.0)).toBeCloseTo(240, 5);
     expect(gs.run.carriedCash).toBeCloseTo(500, 5);
 
-    // Locked shop rejects spending
-    const lockedRes = gs.spendCashAtShop('sneaker', 1.0);
-    expect(lockedRes.spent).toBe(0);
-
-    // Spend at Kiosk (50 €/s) for 10 seconds -> 500 € spent, 100 € cashback
+    // Kiosk gibt 50 HT/s aus -> 10 s = 500 HT, 100 HT Cashback
     const spendRes = gs.spendCashAtShop('kiosk', 10.0);
     expect(spendRes.spent).toBeCloseTo(500, 5);
-    expect(gs.run.carriedCash).toBeCloseTo(0, 5);
-    expect(gs.run.runSpent).toBeCloseTo(500, 5);
     expect(gs.run.cashback).toBeCloseTo(100, 5);
 
-    // Buy temporary capacity upgrade (costs 100 €)
-    const buyRes = gs.buyRunUpgrade('capacity');
-    expect(buyRes.ok).toBe(true);
-    expect(gs.run.runUpgrades.capacity).toBe(1);
-    expect(gs.run.cashback).toBeCloseTo(0, 5);
-
-    // Unlock Sneaker-Store at 2.000 € total run spent via bot + player
-    const botRes = gs.spendBotCashAtShop('kiosk', 1_500);
-    expect(botRes.newlyUnlocked.map((s) => s.id)).toEqual(['sneaker']);
-    expect(gs.run.unlockedShopIds).toContain('sneaker');
+    // Mehr Cashback über Bot-Umsatz -> MAX-Kauf kauft mehrere Level in einem Rutsch!
+    gs.spendBotCashAtShop('kiosk', 3_000); // +600 Cashback = 700 Cashback
+    const maxBuy = gs.buyMaxRunUpgrade('capacity');
+    expect(maxBuy.ok).toBe(true);
+    expect(maxBuy.bought).toBe(3); // 100 + 160 + 256 = 516
+    expect(gs.run.runUpgrades.capacity).toBe(3);
   });
 
-  it('transitions to prestige when timer hits 0, awards Hype and persists permanent upgrades', () => {
+  it('locks Bot #1 permanently to Thomas, sanitizes Bot #2+ against XSS and persists audio/mouse settings', () => {
     const storage = createMemoryStorage();
     const gs = createGameState(storage);
-    gs.startNewRun();
 
-    // Simulate spending 100.000 € -> floor(sqrt(100)) = 10 Hype
-    gs.spendBotCashAtShop('kiosk', 100_000);
-    const tick = gs.tickTimer(150.5);
+    expect(gs.meta.botNames[0]).toBe(LOCKED_FIRST_BOT_NAME);
+    // Versuch Bot #1 umzubenennen wird abgewiesen!
+    expect(gs.setBotName(0, 'FalscherName')).toBe(false);
+    expect(gs.meta.botNames[0]).toBe(LOCKED_FIRST_BOT_NAME);
 
-    expect(tick.expired).toBe(true);
-    expect(gs.phase).toBe('prestige');
-    expect(gs.run.lastHypeEarned).toBe(10);
-    expect(gs.meta.hype).toBe(10);
-    expect(gs.meta.runNumber).toBe(2);
+    // Bot #2 darf umbenannt werden, gefährliche HTML-Zeichen werden entfernt
+    expect(gs.setBotName(1, '<b>Huebi</b>')).toBe(true);
+    expect(gs.meta.botNames[1]).toBe('bHuebi/b');
 
-    // Buy Police Delay (3 Hype) and Start Capacity (4 Hype)
-    expect(gs.buyPermUpgrade('policeDelay').ok).toBe(true);
-    expect(gs.buyPermUpgrade('startCapacity').ok).toBe(true);
-    expect(gs.meta.hype).toBe(3);
-
-    // Toggle graphics preset and verify reload persistence
-    expect(gs.toggleHighQuality()).toBe(false);
-
-    // Reload from storage into fresh instance
-    const reloaded = createGameState(storage);
-    expect(reloaded.meta.hype).toBe(3);
-    expect(reloaded.meta.runNumber).toBe(2);
-    expect(reloaded.meta.permUpgrades.policeDelay).toBe(1);
-    expect(reloaded.meta.permUpgrades.startCapacity).toBe(1);
-    expect(reloaded.meta.highQuality).toBe(false);
-
-    reloaded.startNewRun();
-    expect(reloaded.run.timeRemaining).toBe(175);
-  });
-
-  it('triggers victory at 50 Mrd. € in a single run and supports endless mode', () => {
-    const storage = createMemoryStorage();
-    const gs = createGameState(storage);
-    gs.startNewRun();
-
-    const res = gs.spendBotCashAtShop('kiosk', GOAL_AMOUNT);
-    expect(res.triggeredVictory).toBe(true);
-    expect(gs.phase).toBe('victory');
-    expect(gs.meta.victories).toBe(1);
-
-    gs.continueEndlessAfterVictory();
-    expect(gs.phase).toBe('playing');
-    expect(gs.run.endlessContinued).toBe(true);
-
-    // Further spending does not re-trigger victory modal
-    const more = gs.spendBotCashAtShop('space', 10_000_000_000);
-    expect(more.triggeredVictory).toBe(false);
-    expect(gs.phase).toBe('playing');
-  });
-
-  it('supports temporary conveyors/elevator, auto-unload and permanent logistics persistence', () => {
-    const storage = createMemoryStorage();
-    const gs = createGameState(storage);
-    gs.startNewRun();
-
-    // Give cashback to buy automation Lv 1 (600 €) and Lv 2 (1.440 €)
-    gs.spendBotCashAtShop('kiosk', 12_000); // 2.400 € cashback, unlocks Sneaker
-    expect(gs.buyRunUpgrade('automation').ok).toBe(true);
-    expect(gs.run.runUpgrades.automation).toBe(1);
-
-    // Passive conveyor spend works at Lv 1, but elevator auto-unload requires Lv 2
-    const auto1 = gs.spendAutomationCash(1.0);
-    expect(auto1.spent).toBeGreaterThan(0);
-    expect(gs.run.automationSpent).toBeCloseTo(auto1.spent, 5);
-
-    gs.pickupCash(2.0);
-    expect(gs.autoUnloadAtElevator(1.0).spent).toBe(0);
-
-    // Upgrade to Lv 2 (Elevator!) -> auto-unload drains carried cash directly into best shop
-    expect(gs.buyRunUpgrade('automation').ok).toBe(true);
-    const unload = gs.autoUnloadAtElevator(1.0);
-    expect(unload.spent).toBeCloseTo(500, 5);
-    expect(gs.run.carriedCash).toBeCloseTo(0, 5);
-
-    // Prestige and buy permanent logistics speed & capacity
-    gs.spendBotCashAtShop('kiosk', 500_000);
-    gs.finishRunToPrestige();
-    expect(gs.buyPermUpgrade('logisticsSpeed').ok).toBe(true);
-    expect(gs.buyPermUpgrade('logisticsCapacity').ok).toBe(true);
+    // Lautstärke & Maus-Empfindlichkeit speichern & neu laden
+    gs.setVolume(0.45);
+    gs.setMouseSensitivity(1.65);
 
     const reloaded = createGameState(storage);
-    expect(reloaded.meta.permUpgrades.logisticsSpeed).toBe(1);
-    expect(reloaded.meta.permUpgrades.logisticsCapacity).toBe(1);
+    expect(reloaded.tamperDetected).toBe(false);
+    expect(reloaded.meta.botNames[0]).toBe('Thomas');
+    expect(reloaded.meta.botNames[1]).toBe('bHuebi/b');
+    expect(reloaded.meta.volume).toBeCloseTo(0.45, 5);
+    expect(reloaded.meta.mouseSensitivity).toBeCloseTo(1.65, 5);
   });
 
-  it('enforces 2D skilltree prerequisites and refunds 100% Hype on respec', () => {
+  it('migrates legacy v1/v2 saves cleanly (hype -> kronkorken, gambaDrops -> goldCaseDrops) and detects v3 tampering', () => {
     const storage = createMemoryStorage();
-    const gs = createGameState(storage);
-    gs.startNewRun();
-    // Earn 31 Hype (1.000.000 € spent)
-    gs.spendBotCashAtShop('kiosk', 1_000_000);
-    gs.finishRunToPrestige();
-    expect(gs.meta.hype).toBe(31);
-
-    // Child perks are locked before their parent node is purchased
-    expect(gs.buyPermUpgrade('mobileBanking')).toMatchObject({
-      ok: false,
-      reason: 'prerequisite_locked',
-      parentId: 'autoInteract',
-    });
-    expect(gs.buyPermUpgrade('gambaDrops').reason).toBe('prerequisite_locked');
-    expect(gs.buyPermUpgrade('turboSkill').reason).toBe('prerequisite_locked');
-
-    // Buy Auto-[E] (2 Hype) -> unlocks Smartphone-Banking (4 Hype)
-    expect(gs.buyPermUpgrade('autoInteract').ok).toBe(true);
-    expect(gs.buyPermUpgrade('mobileBanking').ok).toBe(true);
-    // Buy Bill Size (5 Hype) -> unlocks Gamba-Drops (6 Hype)
-    expect(gs.buyPermUpgrade('billSize').ok).toBe(true);
-    expect(gs.buyPermUpgrade('gambaDrops').ok).toBe(true);
-    // Buy Start Capacity (4 Hype) -> unlocks Turbo-Taste [Q] (7 Hype)
-    expect(gs.buyPermUpgrade('startCapacity').ok).toBe(true);
-    expect(gs.buyPermUpgrade('turboSkill').ok).toBe(true);
-
-    // Total invested: 2 + 4 + 5 + 6 + 4 + 7 = 28 Hype -> 3 remaining
-    expect(gs.meta.hype).toBe(3);
-
-    // 100% Free Respec refunds every single Hype point cleanly
-    const respec = gs.respecPermUpgrades();
-    expect(respec).toEqual({ ok: true, refunded: 28 });
-    expect(gs.meta.hype).toBe(31);
-    expect(gs.meta.permUpgrades.autoInteract).toBe(0);
-    expect(gs.meta.permUpgrades.mobileBanking).toBe(0);
-    expect(gs.meta.permUpgrades.turboSkill).toBe(0);
-  });
-
-  it('handles Gamba 5x drop, Turbo [Q] 3x active skill & cooldown, custom bot names and v1.4 save migration', () => {
-    const storage = createMemoryStorage();
-    // Simulate an existing v1.4 save without v2.0 fields
     storage.setItem(
       STORAGE_KEY,
       JSON.stringify({
-        version: 1,
-        hype: 50,
+        version: 2,
+        hype: 42,
         runNumber: 4,
         bestRunSpent: 500_000,
+        highQuality: false,
         permUpgrades: {
           billSize: 2,
-          policeDelay: 1,
+          gambaDrops: 1,
           startCapacity: 1,
-          bots: 2,
-          logisticsSpeed: 1,
-          logisticsCapacity: 0,
         },
+        botNames: ['CustomFirstShouldResetToThomas', 'Huebi'],
       }),
     );
 
-    const gs = createGameState(storage);
-    expect(gs.meta.version).toBe(2);
-    expect(gs.meta.hype).toBe(50);
-    expect(gs.meta.permUpgrades.billSize).toBe(2);
-    expect(gs.meta.permUpgrades.autoInteract).toBe(0);
-    expect(gs.meta.botNames[0]).toBe('Thomas');
-    expect(gs.meta.introSeen).toBe(false);
+    const migrated = createGameState(storage);
+    expect(migrated.tamperDetected).toBe(false);
+    expect(migrated.meta.version).toBe(3);
+    expect(migrated.meta.kronkorken).toBe(42);
+    expect(migrated.meta.permUpgrades.goldCaseDrops).toBe(1);
+    expect(migrated.meta.highQuality).toBe(true); // hoher Grafik-Standard bei v3-Migration!
+    expect(migrated.meta.botNames[0]).toBe('Thomas');
+    expect(migrated.meta.botNames[1]).toBe('Huebi');
 
-    // Unlock Turbo Skill (startCapacity is already 1 from v1.4 save!)
-    expect(gs.buyPermUpgrade('turboSkill').ok).toBe(true);
-    gs.markIntroSeen();
-    gs.setBotName(1, 'Huebi');
+    // Simuliere manuelle Manipulation im localStorage (Kronkorken auf 999.999 hochgedreht!)
+    const savedEnvelope = JSON.parse(storage.getItem(STORAGE_KEY));
+    savedEnvelope.data.kronkorken = 999_999;
+    storage.setItem(STORAGE_KEY, JSON.stringify(savedEnvelope));
 
-    gs.startNewRun();
-    // Trigger both Gamba (5x) & Turbo (3x) -> 15x total spend multiplier!
-    gs.triggerGambaDrop();
-    expect(gs.activateTurboSkill().ok).toBe(true);
-    expect(gs.activateTurboSkill().reason).toBe('cooldown');
-
-    gs.pickupCash(5.0);
-    const spend = gs.spendCashAtShop('kiosk', 1.0);
-    // Kiosk base 50 €/s * 15x = 750 €/s (capped by carried cash which is 4.000 €)
-    expect(spend.spent).toBeCloseTo(750, 4);
-
-    // Tick 7 seconds -> Turbo expires, Gamba remains 3s, cooldown remains 18s
-    gs.tickTimer(7.0);
-    expect(gs.run.turboActiveTimer).toBe(0);
-    expect(gs.run.gambaTimer).toBeCloseTo(3.0, 5);
-    expect(gs.run.turboCooldown).toBeCloseTo(18.0, 5);
-
-    // Trigger Victory & check Personal Best tracking
-    const win = gs.spendBotCashAtShop('kiosk', GOAL_AMOUNT);
-    expect(win.triggeredVictory).toBe(true);
-    expect(gs.run.victoryIsNewPB).toBe(true);
-    expect(gs.meta.bestVictorySeconds).toBeCloseTo(7.0, 5);
-
-    // Reload verifies persistence of botNames, introSeen, and PB
-    const reloaded = createGameState(storage);
-    expect(reloaded.meta.introSeen).toBe(true);
-    expect(reloaded.meta.botNames[1]).toBe('Huebi');
-    expect(reloaded.meta.bestVictorySeconds).toBeCloseTo(7.0, 5);
+    const tampered = createGameState(storage);
+    expect(tampered.tamperDetected).toBe(true);
+    expect(tampered.meta.kronkorken).toBe(0);
+    expect(tampered.meta.runNumber).toBe(1);
   });
 
-  it('safely recovers from corrupted localStorage data', () => {
+  it('enforces Kronkorken skilltree prerequisites, Start-Levels & 100% Skilltree Reset', () => {
     const storage = createMemoryStorage();
-    storage.setItem(STORAGE_KEY, '{broken json!!!');
-
     const gs = createGameState(storage);
-    expect(gs.meta.hype).toBe(0);
-    expect(gs.meta.runNumber).toBe(1);
+    gs.startNewRun();
+    gs.spendBotCashAtShop('kiosk', 2_000_000); // floor(sqrt(2000)) = 44 Kronkorken
+    gs.finishRunToPrestige();
+    expect(gs.meta.kronkorken).toBe(44);
+
+    expect(gs.buyPermUpgrade('mobileBanking').reason).toBe('prerequisite_locked');
+    expect(gs.buyPermUpgrade('goldCaseDrops').reason).toBe('prerequisite_locked');
+    expect(gs.buyPermUpgrade('turboSkill').reason).toBe('prerequisite_locked');
+
+    expect(gs.buyPermUpgrade('autoInteract').ok).toBe(true); // 2
+    expect(gs.buyPermUpgrade('mobileBanking').ok).toBe(true); // 4
+    expect(gs.buyPermUpgrade('billSize').ok).toBe(true); // 5
+    expect(gs.buyPermUpgrade('goldCaseDrops').ok).toBe(true); // 6
+    expect(gs.buyPermUpgrade('startCapacity').ok).toBe(true); // 4
+    expect(gs.buyPermUpgrade('turboSkill').ok).toBe(true); // 7
+    expect(gs.buyPermUpgrade('startSpeed').ok).toBe(true); // 4
+    expect(gs.buyPermUpgrade('startPickup').ok).toBe(true); // 4
+    expect(gs.buyPermUpgrade('startAutomation').ok).toBe(true); // 8
+    // Summe: 2+4+5+6+4+7+4+4+8 = 44 Kronkorken -> 0 übrig!
+    expect(gs.meta.kronkorken).toBe(0);
+
+    const respec = gs.respecPermUpgrades();
+    expect(respec).toEqual({ ok: true, refunded: 44 });
+    expect(gs.meta.kronkorken).toBe(44);
+  });
+
+  it('runs secret Slotmachine with Cashback only (supports short-term loss, wins Cashback + capped Kronkorken)', () => {
+    const storage = createMemoryStorage();
+    const gs = createGameState(storage);
+    gs.startNewRun();
+
+    // Zu wenig Cashback (< 50)
+    expect(gs.spinSecretSlotmachine(0.25, 0.99).ok).toBe(false);
+
+    // 1.000 Cashback generieren
+    gs.spendBotCashAtShop('kiosk', 5_000);
+    expect(gs.run.cashback).toBeCloseTo(1_000, 5);
+
+    // Short-Term-Loss (Niete bei rand = 0.10): 25% = 250 Einsatz weg -> 750 Cashback übrig
+    const loss = gs.spinSecretSlotmachine(0.25, 0.1);
+    expect(loss.ok).toBe(true);
+    expect(loss.bet).toBe(250);
+    expect(loss.cashbackWon).toBe(0);
+    expect(loss.kronkorkenWon).toBe(0);
+    expect(gs.run.cashback).toBeCloseTo(750, 5);
+
+    // Mega-Treffer (SPEZI-SEVEN bei rand = 0.99): 50% von 750 = 375 Einsatz -> 6x = 2.250 Cashback + Kronkorken!
+    const win = gs.spinSecretSlotmachine(0.5, 0.99);
+    expect(win.ok).toBe(true);
+    expect(win.bet).toBe(375);
+    expect(win.cashbackWon).toBe(2_250);
+    expect(win.kronkorkenWon).toBeGreaterThan(0);
+    expect(gs.meta.kronkorken).toBe(win.kronkorkenWon);
+    // Kronkorken-Cap verhindert Infinite-Kronkorken-Glitch auch bei wiederholtem Mega-Treffer!
+    for (let i = 0; i < 10; i++) {
+      gs.spinSecretSlotmachine(0.5, 0.99);
+    }
+    expect(gs.run.slotKronkorkenEarned).toBeLessThanOrEqual(8);
+  });
+
+  it('triggers victory directly at 50 Mrd. Huebenthaler and records PB', () => {
+    const storage = createMemoryStorage();
+    const gs = createGameState(storage);
+    gs.startNewRun();
+    gs.tickTimer(42.5);
+
+    const win = gs.spendBotCashAtShop('kiosk', GOAL_AMOUNT);
+    expect(win.triggeredVictory).toBe(true);
+    expect(gs.phase).toBe('victory');
+    expect(gs.run.victoryIsNewPB).toBe(true);
+    expect(gs.meta.bestVictorySeconds).toBeCloseTo(42.5, 4);
   });
 });

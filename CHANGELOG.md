@@ -2,6 +2,25 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.0 – 2026-12-16
+
+### Neu
+- **Komplettes UI- & Menü-Redesign (Banknoten- & Kaufhaus-Look):** Warmes Elfenbeinpapier, Banknoten-Tannengrün, Messing-Gold, feine Doppelrahmen und klassische Typografie lösen den dunklen Neon-Look vollständig ab.
+- **Loading Screen & echtes Hauptmenü:** Stilvoller Ladebildschirm mit drehendem Sunset-Kronkorken und verstecktem Mall-Hinweis sowie ein vollwertiges Startmenü links über der laufenden 3D-Mall inkl. dediziertem **Einstellungen-Menü** (**Master-Lautstärke-Slider**, **Maus-Empfindlichkeit**, Grafik-Qualität & Bot-Namen-Editor) und *Beenden*-Button in der Desktop-App.
+- **Huebenthaler (`ue`-Logo) & Kronkorken-Visuals:** Die gesamte Spielwährung wurde von Euro auf **Huebenthaler** mit dem echten **`ue`-Logo** als Währungssymbol umgestellt. „Hype“ heißt jetzt **Kronkorken** (mit gezackten **Sunset-Wellen-Kronkorken-Visuals** im HUD, Skilltree & Auswertung), und „Gamba“ wurde vollständig durch den **Goldkoffer** (Ast *„Kasse & Bonus“*) ersetzt.
+- **Geheime 3D-Slotmachine hinter einer durchlaufbaren Wand:** Hinter dem *„Huebenthaler werden hier akzeptiert!“*-Poster im Erdgeschoss wartet eine goldene Hinterkammer mit eigener 3D-Slotmachine – spielbar **nur mit Cashback** (nie Kronkorken), mit echten Short-Term-Loss-Nieten, aber langfristig positiver Auszahlungsquote (`> 130 %`) plus gedeckelten Bonus-Kronkorken.
+- **Echte 3D-Rolltreppen & Sicherheits-Kammplatten:** Mechanisch mitlaufende einzelne 3D-Treppenstufen, Edelstahl-Verkleidung, Glasbalustraden & schwarze Handläufe (ohne seitliche Streifen) plus flache Sicherheits-Kammplatten an beiden Enden, damit man bei versehentlichem Drauftreten nie gefangen ist.
+- **Breitere Mall, realistisches Draußen & schrumpfender Geldberg:** Mall-Innenbreite um 5 m erweitert, realistischer Außenbereich (Straße mit Zebrastreifen, Gehweg, Parkplatz mit Autos, Bäume, Laternen & Stadt-Skyline) und ein 36-Bündel-Geldberg im Transporter, der weitgehend linear zu den 50 Mrd. Huebenthalern schrumpft.
+- **Animierte Crash-Intro-Cutscene (und kein Outro):** Der Geldtransporter rast im Intro animiert von der Straße durch die Glasfront in die Mall; bei 50 Mrd. erscheint direkt der Sieg-Screen.
+- **Aufhebe-Tempo-Upgrade, alle Run-Upgrades im Skilltree & 4-Stufen-Automatisierung:** Feste, upgradable Aufhebe-Rate (`X [ue]/s`, `[5]`), permanente **Start-Level-Knoten für alle 5 Run-Upgrades** im 14-Knoten-Kronkorken-Skilltree, klar benannter **„↺ Skilltree zurücksetzen“**-Button und eine **4-Stufen-Automatisierung** (Handarbeit → Helfer-Bots → EG-Bänder & 1.-OG-Aufzug → **Stufe 4 Vollautomatik-Rohrpost & 6 fliegende 3D-Geld-Drohnen**; Run-Upgrades bleiben Selbstkauf).
+- **QoL & Web-Zugang:** **„MAX kaufen“**-Button für jedes Run-Upgrade, **Event-Richtungs-Pfeil** im HUD (Goldkoffer & neue Läden), **Auto-Pause** bei Tab-/Fensterwechsel sowie automatisches **GitHub-Pages-Web-Deployment** (`https://moinhallo12045.github.io/50-milliarden-mall/`).
+- **Sicherheits-Härtung & Savegame-Integrität:** Electron-Sandbox + Navigations-/Popup-/Permission-Sperre, strenge CSP, XSS-freie DOM-Erstellung und kryptografische Prüfsumme/Signatur für `localStorage` (inkl. verlustfreier Einmal-Migration alter v1/v2-Stände).
+
+### Behoben
+- **Polizei-Logikfehler behoben:** Zu Run-Beginn sind keine Polizisten, kein Streifenwagen und kein Absperrband vor Ort – Streifenwagen & Beamte rücken erst in den letzten 16 Sekunden mit Blaulicht an.
+- **Maus-Capturing (PointerLock) stabilisiert:** Cooldown-aware Re-Lock, `pointerlockerror`-Handling und klarer *„Klicke ins Bild zum Umsehen“*-Hinweis nach dem Schließen von Menüs in Browser & Electron.
+- **Rolltreppen-Kollision & Zonen:** NPC-Routen laufen kollisionsfrei um Rolltreppen & Aufzug herum; Terminal- und Transporter-Zone sind jetzt sauber getrennt; Bot #1 ist dauerhaft fest auf **Thomas** gesperrt; das **Sunset-Wellen-Spezi-Design** ist auf Dosen, Kästen & Automaten deutlich erkennbarer; Lighting ausgewogener und hohe Grafik als neuer Standard.
+
 ## 2.0 – 2026-12-16
 
 ### Neu

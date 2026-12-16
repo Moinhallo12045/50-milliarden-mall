@@ -9,12 +9,14 @@ import { createAudioEngine } from './audio.js';
 import { createAutomationSystem } from './automation.js';
 import { createBotManager } from './bots.js';
 import {
-  GAMBA_LIFETIME_SEC,
-  GAMBA_SPAWN_MAX_SEC,
-  GAMBA_SPAWN_MIN_SEC,
+  GOLD_CASE_LIFETIME_SEC,
+  GOLD_CASE_SPAWN_MAX_SEC,
+  GOLD_CASE_SPAWN_MIN_SEC,
+  GOAL_AMOUNT,
   RUN_UPGRADES,
+  RUN_UPGRADE_IDS,
+  formatAmountNumber,
   formatInteger,
-  formatMoney,
   getAutomationStats,
   getMaxCapacity,
   getRunUpgradeCost,
@@ -26,8 +28,7 @@ import { createGameState } from './state.js';
 import { createUIController } from './ui.js';
 import { SHOP_LAYOUTS, WORLD_CONFIG, buildMallWorld } from './world.js';
 
-const INTRO_DURATION = 4.6;
-const OUTRO_DURATION = 5.2;
+const INTRO_DURATION = 4.9;
 
 const canvas = document.getElementById('game-canvas');
 
@@ -39,29 +40,28 @@ const renderer = new THREE.WebGLRenderer({
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.02;
+// Ausbalancierte Belichtung für sattes, blendfreies Kaufhaus-Tageslicht
+renderer.toneMappingExposure = 0.88;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 
-// Bright luxury daylight environment reflections for clearcoat marble, chrome, gold & supercar paint
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.72;
+scene.environmentIntensity = 0.52;
 pmrem.dispose();
 
-const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 165);
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 185);
 scene.add(camera);
 
-// Selective Bloom Pipeline tuned for bright daylight: sky stays crisp while neon signs, Gamba & rocket plasma glow
 const composer = new EffectComposer(renderer);
 const renderPass = new RenderPass(scene, camera);
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.26, // strength
-  0.45, // radius
-  0.9, // high threshold for bright daylight clarity
+  0.2, // dezenter selektiver Bloom ohne Weiß-Überstrahlung
+  0.42,
+  0.92,
 );
 const outputPass = new OutputPass();
 composer.addPass(renderPass);
@@ -69,10 +69,11 @@ composer.addPass(bloomPass);
 composer.addPass(outputPass);
 
 const gameState = createGameState();
-const audio = createAudioEngine(gameState.meta.muted);
+const audio = createAudioEngine(gameState.meta.muted, gameState.meta.volume);
 const world = buildMallWorld(scene);
 const automation = createAutomationSystem(scene);
 const player = createPlayerController(camera);
+player.setMouseSensitivity(gameState.meta.mouseSensitivity);
 const bots = createBotManager(scene);
 const npcs = createNPCManager(scene);
 
@@ -83,15 +84,20 @@ let particleSpawnAccum = 0;
 let spendPopupAccum = 0;
 let spendPopupTimer = 0;
 let spendPopupShopId = null;
+
+// Stabilisierte PointerLock-Steuerung (inkl. Chromium-/Electron-Cooldown-Handling!)
 let suppressPauseOnUnlock = false;
 let wasPointerLocked = false;
+let lastPointerUnlockAt = 0;
 let isDraggingLook = false;
-let titleOrbitTime = 0;
-let nextGambaSpawnIn = 12;
-let cutsceneTimer = 0;
-let outroRainAccum = 0;
+let relockTimerId = null;
 
-// Sliding 1.0-second window for Live €/s display in HUD
+let titleOrbitTime = 0;
+let nextGoldCaseSpawnIn = 12;
+let cutsceneTimer = 0;
+let crashCueTriggered = false;
+let recentShopEvent = null; // { shop, timer }
+
 const spendHistory = [];
 
 function recordSpend(amount) {
@@ -116,13 +122,11 @@ function getLiveSpendPerSec() {
   return sum;
 }
 
-function scheduleNextGambaSpawn(initial = false) {
-  if (initial) {
-    return 11 + Math.random() * 4;
-  }
+function scheduleNextGoldCaseSpawn(initial = false) {
+  if (initial) return 11 + Math.random() * 4;
   return (
-    GAMBA_SPAWN_MIN_SEC +
-    Math.random() * (GAMBA_SPAWN_MAX_SEC - GAMBA_SPAWN_MIN_SEC)
+    GOLD_CASE_SPAWN_MIN_SEC +
+    Math.random() * (GOLD_CASE_SPAWN_MAX_SEC - GOLD_CASE_SPAWN_MIN_SEC)
   );
 }
 
@@ -140,7 +144,7 @@ function canAccessRunUpgrades() {
 
 function hasAffordableRunUpgrade() {
   const { run } = gameState;
-  for (const key of ['capacity', 'speed', 'checkout', 'automation']) {
+  for (const key of RUN_UPGRADE_IDS) {
     const def = RUN_UPGRADES[key];
     const level = run.runUpgrades[key] ?? 0;
     if (level >= def.maxLevel) continue;
@@ -159,20 +163,59 @@ function applyGraphicsQuality() {
   composer.setSize(window.innerWidth, window.innerHeight);
 }
 
-function requestPointerLockSafe() {
-  try {
-    if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
-      const maybePromise = canvas.requestPointerLock();
-      if (maybePromise && typeof maybePromise.catch === 'function') {
-        maybePromise.catch(() => {});
-      }
-    }
-  } catch {
-    // PointerLock cooldown fallback handled cleanly by click-to-lock & drag-look
+function updateLockHint() {
+  const unlockedWhilePlaying =
+    gameState.phase === 'playing' && document.pointerLockElement !== canvas;
+  ui.setLockHintVisible(unlockedWhilePlaying);
+}
+
+function requestPointerLockSafe({ allowDeferredRetry = true } = {}) {
+  if (gameState.phase !== 'playing') return;
+  if (document.pointerLockElement === canvas) {
+    updateLockHint();
+    return;
   }
+  if (relockTimerId) {
+    window.clearTimeout(relockTimerId);
+    relockTimerId = null;
+  }
+
+  const attempt = () => {
+    if (gameState.phase !== 'playing' || document.pointerLockElement === canvas) return;
+    try {
+      if (canvas.requestPointerLock) {
+        const maybePromise = canvas.requestPointerLock();
+        if (maybePromise && typeof maybePromise.catch === 'function') {
+          maybePromise.catch(() => {
+            updateLockHint();
+          });
+        }
+      }
+    } catch {
+      updateLockHint();
+    }
+  };
+
+  // Respektiere den Chromium-/Electron-PointerLock-Cooldown (~1,25 s nach Escape), statt still zu scheitern!
+  const elapsedSinceUnlock = performance.now() - lastPointerUnlockAt;
+  if (allowDeferredRetry && elapsedSinceUnlock < 1300) {
+    attempt();
+    relockTimerId = window.setTimeout(() => {
+      relockTimerId = null;
+      attempt();
+      updateLockHint();
+    }, Math.max(80, 1320 - elapsedSinceUnlock));
+  } else {
+    attempt();
+  }
+  updateLockHint();
 }
 
 function exitPointerLockSafe() {
+  if (relockTimerId) {
+    window.clearTimeout(relockTimerId);
+    relockTimerId = null;
+  }
   try {
     if (document.pointerLockElement && document.exitPointerLock) {
       suppressPauseOnUnlock = true;
@@ -181,6 +224,15 @@ function exitPointerLockSafe() {
   } catch {
     // ignore
   }
+  ui.setLockHintVisible(false);
+}
+
+function pauseFromFocusLoss() {
+  if (gameState.phase !== 'playing') return;
+  player.clearKeys();
+  gameState.setPhase('paused');
+  exitPointerLockSafe();
+  ui.syncPhase();
 }
 
 function flushSpendPopup(force = false) {
@@ -191,7 +243,7 @@ function flushSpendPopup(force = false) {
     const pos = layout.counterTarget.clone().add(
       new THREE.Vector3((Math.random() - 0.5) * 1.1, 0.75, (Math.random() - 0.5) * 1.1),
     );
-    ui.spawnFloatingText(pos, `+${formatMoney(spendPopupAccum)}`, '#fde047', false);
+    ui.spawnFloatingText(pos, `+${formatAmountNumber(spendPopupAccum)}`, '#14422f', false, true);
   }
   spendPopupAccum = 0;
   spendPopupTimer = 0;
@@ -202,26 +254,23 @@ function handleShopUnlocks(newlyUnlocked) {
   world.syncUnlockedShops(gameState.run.unlockedShopIds);
   audio.playShopUnlock();
   for (const shop of newlyUnlocked) {
+    recentShopEvent = { shop, timer: 9.5 };
     ui.showToast(
-      `Neuer Laden geöffnet: ${shop.name} (${shop.floorLabel} • ${formatMoney(shop.baseSpendRate)}/s)!`,
+      `Neuer Laden geöffnet: ${shop.name} (${shop.floorLabel} • ${formatAmountNumber(shop.baseSpendRate)}/s)!`,
       shop.color,
     );
   }
 }
 
+// KEIN Outro mehr – bei 50 Mrd. Huebenthalern direkt der Sieg-Screen!
 function handleVictoryTriggered() {
   flushSpendPopup(true);
   player.clearKeys();
   exitPointerLockSafe();
-  cutsceneTimer = 0;
-  outroRainAccum = 0;
-  gameState.setPhase('outro');
-  player.setHandVisible(false);
   audio.playVictoryFanfare();
-  audio.playRocketIgnition();
-  npcs.triggerAllCheer(OUTRO_DURATION + 1.0);
-  world.spawnVictoryCashRain(gameState.meta.permUpgrades.billSize);
-  ui.setCutsceneCaption('50 MILLIARDEN AUSGEGEBEN! Geldregen in der Mall & Raketenstart!');
+  npcs.triggerAllCheer(3.0);
+  world.updateTruckCashVisual(0);
+  gameState.setPhase('victory');
   ui.syncPhase();
 }
 
@@ -237,8 +286,9 @@ function prepareRunWorld() {
   gameState.startNewRun();
   player.resetToSpawn();
   world.resetShopVisuals();
-  world.clearGambaBriefcase();
-  world.setRocketLaunchProgress(0);
+  world.clearGoldCase();
+  world.setTruckCrashProgress(1);
+  world.updateTruckCashVisual(1);
   automation.reset();
   ui.clearFloatingTexts();
   bots.syncCount(gameState.meta.permUpgrades.bots ?? 0, gameState.meta.botNames);
@@ -246,11 +296,12 @@ function prepareRunWorld() {
   lastCountdownWhole = Math.ceil(gameState.run.timeRemaining);
   activeZone = null;
   activeAction = null;
+  recentShopEvent = null;
   spendPopupAccum = 0;
   spendPopupTimer = 0;
   spendPopupShopId = null;
   spendHistory.length = 0;
-  nextGambaSpawnIn = scheduleNextGambaSpawn(true);
+  nextGoldCaseSpawnIn = scheduleNextGoldCaseSpawn(true);
 }
 
 function startRun({ forceIntro = false } = {}) {
@@ -261,14 +312,14 @@ function startRun({ forceIntro = false } = {}) {
 
   if (shouldPlayIntro) {
     cutsceneTimer = 0;
+    crashCueTriggered = false;
+    world.setTruckCrashProgress(0);
     gameState.setPhase('intro');
     player.setHandVisible(false);
-    audio.playIntroCrashCue();
-    ui.setCutsceneCaption(
-      'ALARM! Geldtransporter kracht vor die Mall – 50 Mrd. € liegen frei!',
-    );
+    ui.setCutsceneCaption('ACHTUNG! Ein Geldtransporter verliert die Kontrolle auf der Straße…');
     ui.syncPhase();
   } else {
+    world.setTruckCrashProgress(1);
     player.setHandVisible(true);
     ui.syncPhase();
     requestPointerLockSafe();
@@ -277,6 +328,7 @@ function startRun({ forceIntro = false } = {}) {
 
 function finishIntroCutscene() {
   gameState.markIntroSeen();
+  world.setTruckCrashProgress(1);
   player.resetToSpawn();
   player.setHandVisible(true);
   gameState.setPhase('playing');
@@ -284,17 +336,9 @@ function finishIntroCutscene() {
   requestPointerLockSafe();
 }
 
-function finishOutroCutscene() {
-  world.setRocketLaunchProgress(0);
-  gameState.setPhase('victory');
-  ui.syncPhase();
-}
-
 function skipCutscene() {
   if (gameState.phase === 'intro') {
     finishIntroCutscene();
-  } else if (gameState.phase === 'outro') {
-    finishOutroCutscene();
   }
 }
 
@@ -305,13 +349,21 @@ function resumePlaying() {
   requestPointerLockSafe();
 }
 
+function returnToMainMenu() {
+  player.clearKeys();
+  exitPointerLockSafe();
+  world.setTruckCrashProgress(1);
+  gameState.setPhase('title');
+  ui.syncPhase();
+}
+
 function openUpgradesModal() {
   if (gameState.phase !== 'playing') return;
   if (!canAccessRunUpgrades()) {
     audio.playError();
     ui.showToast(
       'Gehe zum 3D-Terminal rechts neben dem Van (oder schalte „Smartphone-Banking“ frei)',
-      '#facc15',
+      '#b8892e',
     );
     return;
   }
@@ -326,12 +378,44 @@ function closeUpgradesModal() {
   resumePlaying();
 }
 
+function openSlotmachineModal() {
+  if (gameState.phase !== 'playing') return;
+  player.clearKeys();
+  gameState.setPhase('slotmachine');
+  exitPointerLockSafe();
+  ui.syncPhase();
+}
+
+function closeSlotmachineModal() {
+  if (gameState.phase !== 'slotmachine') return;
+  resumePlaying();
+}
+
+function handleSpinSlotmachine(betFraction) {
+  const res = gameState.spinSecretSlotmachine(betFraction);
+  if (!res.ok) {
+    audio.playError();
+    ui.showToast('Mindestens 50 Cashback zum Spielen nötig!', '#b91c1c');
+    return res;
+  }
+  world.triggerSlotReelSpin();
+  audio.playSlotSpin();
+  window.setTimeout(() => {
+    if (res.outcome.cashbackMult === 0) {
+      audio.playSlotLoss();
+    } else {
+      audio.playSlotWin(res.outcome.id === 'mega');
+    }
+  }, 660);
+  return res;
+}
+
 function buyRunUpgrade(upgradeId, { checkAccess = false } = {}) {
   if (checkAccess && !canAccessRunUpgrades()) {
     audio.playError();
     ui.showToast(
-      'Schnell-Kauf [1]–[4] nur am Upgrade-Terminal oder mit „Smartphone-Banking“!',
-      '#facc15',
+      'Schnell-Kauf [1]–[5] nur am Upgrade-Terminal oder mit „Smartphone-Banking“!',
+      '#b8892e',
     );
     return;
   }
@@ -339,13 +423,30 @@ function buyRunUpgrade(upgradeId, { checkAccess = false } = {}) {
   if (res.ok) {
     audio.playUpgradeBuy();
     const def = RUN_UPGRADES[upgradeId];
-    if (upgradeId === 'automation' && res.newLevel === 1) {
-      ui.showToast('EG-Fließbänder zu den Läden aktiviert!', '#38bdf8');
-    } else if (upgradeId === 'automation' && res.newLevel === 2) {
-      ui.showToast('Geld-Aufzug in den 1. Stock & Auto-Abladen aktiv!', '#4ade80');
+    const effAutoLv =
+      upgradeId === 'automation'
+        ? (gameState.meta.permUpgrades.startAutomation ?? 0) + res.newLevel
+        : 0;
+    if (upgradeId === 'automation' && effAutoLv === 1) {
+      ui.showToast('Stufe 3: EG-Fließbänder zu den Läden aktiviert!', '#14422f');
+    } else if (upgradeId === 'automation' && effAutoLv === 2) {
+      ui.showToast('Stufe 3+: Geld-Aufzug in den 1. Stock & Auto-Abladen aktiv!', '#14422f');
+    } else if (upgradeId === 'automation' && effAutoLv === 3) {
+      ui.showToast('Stufe 4: VOLLAUTOMATIK-Rohrpost & Geld-Drohnen aktiv!', '#b8892e');
     } else {
-      ui.showToast(`${def.name} auf Lv. ${res.newLevel} verbessert!`, '#facc15');
+      ui.showToast(`${def.name} auf Lv. ${res.newLevel} verbessert!`, '#14422f');
     }
+  } else {
+    audio.playError();
+  }
+}
+
+function buyMaxRunUpgrade(upgradeId) {
+  const res = gameState.buyMaxRunUpgrade(upgradeId);
+  if (res.ok) {
+    audio.playUpgradeBuy();
+    const def = RUN_UPGRADES[upgradeId];
+    ui.showToast(`${def.name} +${res.bought} Lv. (MAX-Kauf auf Lv. ${res.newLevel})!`, '#14422f');
   } else {
     audio.playError();
   }
@@ -363,14 +464,14 @@ function buyPermUpgrade(upgradeId) {
   }
 }
 
-function handleRespecHype() {
+function handleRespecKronkorken() {
   const res = gameState.respecPermUpgrades();
   if (res.ok) {
     audio.playRespec();
     bots.syncCount(0, gameState.meta.botNames);
     ui.showToast(
-      `↺ 100 % Respec: +${formatInteger(res.refunded)} Hype vollständig erstattet!`,
-      '#38bdf8',
+      `↺ Skilltree zurückgesetzt: +${formatInteger(res.refunded)} Kronkorken erstattet!`,
+      '#14422f',
     );
   } else {
     audio.playError();
@@ -378,15 +479,27 @@ function handleRespecHype() {
 }
 
 function handleBotNameChange(index, nextName) {
-  gameState.setBotName(index, nextName);
-  bots.syncNames(gameState.meta.botNames);
+  if (gameState.setBotName(index, nextName)) {
+    bots.syncNames(gameState.meta.botNames);
+  }
 }
 
 function toggleMute() {
   const muted = gameState.toggleMute();
   audio.setMuted(muted);
   ui.syncPhase();
-  ui.showToast(muted ? 'Sound stummgeschaltet' : 'Sound aktiviert', '#38bdf8');
+  ui.showToast(muted ? 'Sound stummgeschaltet' : 'Sound aktiviert', '#14422f');
+}
+
+function handleVolumeChange(vol) {
+  const savedVol = gameState.setVolume(vol);
+  audio.setVolume(savedVol);
+  audio.setMuted(gameState.meta.muted);
+}
+
+function handleSensitivityChange(sens) {
+  const savedSens = gameState.setMouseSensitivity(sens);
+  player.setMouseSensitivity(savedSens);
 }
 
 function toggleGraphics() {
@@ -395,7 +508,7 @@ function toggleGraphics() {
   ui.syncPhase();
   ui.showToast(
     high ? 'Grafik: Hoch (Bloom & Schatten aktiv)' : 'Grafik: Leistung (Max. FPS)',
-    '#38bdf8',
+    '#14422f',
   );
 }
 
@@ -413,7 +526,7 @@ function continueEndless() {
   player.setHandVisible(true);
   ui.syncPhase();
   requestPointerLockSafe();
-  ui.showToast('Endlos-Modus aktiv – brich deinen Rekord!', '#facc15');
+  ui.showToast('Endlos-Modus aktiv – brich deinen Rekord!', '#b8892e');
 }
 
 function goToVictoryPrestige() {
@@ -429,17 +542,27 @@ function openTitlePrestige() {
 function resetSave() {
   gameState.resetSave();
   audio.setMuted(false);
+  audio.setVolume(gameState.meta.volume);
+  player.setMouseSensitivity(gameState.meta.mouseSensitivity);
   applyGraphicsQuality();
   bots.syncCount(0, gameState.meta.botNames);
   world.resetShopVisuals();
-  world.clearGambaBriefcase();
-  world.setRocketLaunchProgress(0);
+  world.clearGoldCase();
+  world.setTruckCrashProgress(1);
+  world.updateTruckCashVisual(1);
   automation.reset();
   ui.clearFloatingTexts();
   player.resetToSpawn();
   spendHistory.length = 0;
+  recentShopEvent = null;
   ui.syncPhase();
-  ui.showToast('Spielstand vollständig zurückgesetzt', '#f43f5e');
+  ui.showToast('Spielstand vollständig zurückgesetzt', '#b91c1c');
+}
+
+function quitDesktopApp() {
+  if (window.desktopApp?.quit) {
+    window.desktopApp.quit();
+  }
 }
 
 const ui = createUIController({
@@ -448,30 +571,71 @@ const ui = createUIController({
   onReplayIntro: () => startRun({ forceIntro: true }),
   onSkipCutscene: skipCutscene,
   onResume: resumePlaying,
+  onReturnToMainMenu: returnToMainMenu,
   onCloseUpgrades: closeUpgradesModal,
   onBuyRunUpgrade: (id) => buyRunUpgrade(id, { checkAccess: false }),
+  onBuyMaxRunUpgrade: buyMaxRunUpgrade,
   onBuyPermUpgrade: buyPermUpgrade,
-  onRespecHype: handleRespecHype,
+  onRespecKronkorken: handleRespecKronkorken,
   onBotNameChange: handleBotNameChange,
   onToggleMute: toggleMute,
+  onVolumeChange: handleVolumeChange,
+  onSensitivityChange: handleSensitivityChange,
   onToggleGraphics: toggleGraphics,
   onEarlyPrestige: triggerEarlyPrestige,
   onContinueEndless: continueEndless,
   onVictoryPrestige: goToVictoryPrestige,
   onOpenTitlePrestige: openTitlePrestige,
   onResetSave: resetSave,
+  onSpinSlotmachine: handleSpinSlotmachine,
+  onCloseSlotmachine: closeSlotmachineModal,
+  onQuitApp: quitDesktopApp,
 });
 
 applyGraphicsQuality();
 ui.syncPhase();
 
 // =========================================================================
-// INPUT & POINTERLOCK EVENTS
+// LOADING SCREEN SEQUENZ (mit Geheimwand-Hinweis!)
 // =========================================================================
+{
+  const tips = [
+    'Gerücht aus der Mall: Hinter dem großen Huebenthaler-Poster im Erdgeschoss soll noch eine alte Maschine stehen…',
+    'Tipp: Bot #1 ist immer Thomas – rechne damit, dass er zwischendurch eine kleine Spezi-Pause macht!',
+    'Tipp: Im Kronkorken-Skilltree kannst du Start-Level für alle 5 Run-Upgrades dauerhaft freischalten.',
+  ];
+  // Zeige den geheimen Poster-Hinweis bevorzugt beim Start!
+  const selectedTip = Math.random() < 0.72 ? tips[0] : tips[Math.floor(Math.random() * tips.length)];
+  ui.setLoadingProgress(28, '50 Milliarden Huebenthaler werden verladen…', selectedTip);
+  window.setTimeout(() => {
+    ui.setLoadingProgress(68, 'Echte 3D-Rolltreppen & Spezi-Automaten werden hochgefahren…');
+  }, 320);
+  window.setTimeout(() => {
+    ui.setLoadingProgress(100, 'Kaufhaus eröffnet!');
+    ui.hideLoadingScreen();
+    if (gameState.tamperDetected) {
+      ui.showToast('Spielstand-Integrität verletzt – Stand wurde sicher zurückgesetzt.', '#b91c1c');
+    }
+  }, 900);
+}
+
+// =========================================================================
+// INPUT, STABILER POINTERLOCK & AUTO-PAUSE BEI TAB-/FENSTERWECHSEL
+// =========================================================================
+canvas.addEventListener('mousedown', (e) => {
+  if (e.button === 0 && gameState.phase === 'playing') {
+    audio.unlock();
+    if (document.pointerLockElement !== canvas) {
+      isDraggingLook = true;
+      requestPointerLockSafe({ allowDeferredRetry: false });
+    }
+  }
+});
+
 canvas.addEventListener('click', () => {
   if (gameState.phase === 'playing' && document.pointerLockElement !== canvas) {
     audio.unlock();
-    requestPointerLockSafe();
+    requestPointerLockSafe({ allowDeferredRetry: false });
   }
 });
 
@@ -479,8 +643,11 @@ document.addEventListener('pointerlockchange', () => {
   const isLocked = document.pointerLockElement === canvas;
   if (isLocked) {
     wasPointerLocked = true;
+    isDraggingLook = false;
+    updateLockHint();
     return;
   }
+  lastPointerUnlockAt = performance.now();
   player.clearKeys();
   const shouldPause = wasPointerLocked && !suppressPauseOnUnlock;
   wasPointerLocked = false;
@@ -489,12 +656,11 @@ document.addEventListener('pointerlockchange', () => {
     gameState.setPhase('paused');
     ui.syncPhase();
   }
+  updateLockHint();
 });
 
-canvas.addEventListener('mousedown', (e) => {
-  if (e.button === 0 && gameState.phase === 'playing' && document.pointerLockElement !== canvas) {
-    isDraggingLook = true;
-  }
+document.addEventListener('pointerlockerror', () => {
+  updateLockHint();
 });
 
 window.addEventListener('mouseup', () => {
@@ -510,14 +676,33 @@ document.addEventListener('mousemove', (e) => {
   }
 });
 
+// Auto-Pause bei Tab-Wechsel oder Fensterverlust!
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && gameState.phase === 'playing') {
+    pauseFromFocusLoss();
+  }
+});
+
+window.addEventListener('blur', () => {
+  player.clearKeys();
+  if (gameState.phase === 'playing') {
+    pauseFromFocusLoss();
+  }
+});
+
 window.addEventListener('keydown', (e) => {
-  // Never steal keystrokes while the player edits Bot names!
   const tag = document.activeElement?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA') {
     return;
   }
 
-  // Close How-to-Play modal cleanly on Escape
+  if (ui.isSettingsOpen()) {
+    if (e.code === 'Escape' && !e.repeat) {
+      ui.closeSettings();
+    }
+    return;
+  }
+
   if (ui.isHowtoOpen()) {
     if (e.code === 'Escape' && !e.repeat) {
       ui.closeHowto();
@@ -525,8 +710,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  // Allow skipping Intro & Outro cutscenes with Space / Enter / Escape
-  if (gameState.phase === 'intro' || gameState.phase === 'outro') {
+  if (gameState.phase === 'intro') {
     if (!e.repeat && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) {
       e.preventDefault();
       skipCutscene();
@@ -552,26 +736,27 @@ window.addEventListener('keydown', (e) => {
     }
   }
 
-  // Pressing [E] inside the 3D Upgrade Terminal opens the Run-Upgrades modal
-  if (
-    e.code === 'KeyE' &&
-    !e.repeat &&
-    gameState.phase === 'playing' &&
-    activeZone?.type === 'terminal'
-  ) {
-    openUpgradesModal();
-    return;
+  // [E] im Terminal oder an der geheimen Slotmachine öffnet das jeweilige Menü
+  if (e.code === 'KeyE' && !e.repeat && gameState.phase === 'playing') {
+    if (activeZone?.type === 'terminal') {
+      openUpgradesModal();
+      return;
+    }
+    if (activeZone?.type === 'slotmachine') {
+      openSlotmachineModal();
+      return;
+    }
   }
 
-  // Active [Q] Turbo Skill (6s 3x Checkout Speed, 25s Cooldown)
+  // Aktive [Q]-Turbo-Taste
   if (e.code === 'KeyQ' && !e.repeat && gameState.phase === 'playing') {
     const res = gameState.activateTurboSkill();
     if (res.ok) {
       audio.playTurboBoost();
-      ui.showToast('⚡ TURBO AKTIV! 6 Sek. lang 3× Kassier-Tempo!', '#38bdf8');
+      ui.showToast('⚡ TURBO AKTIV! 6 Sek. lang 3× Kassier-Tempo!', '#0369a1');
     } else if (res.reason === 'cooldown') {
       audio.playError();
-      ui.showToast(`Turbo lädt noch (${res.remaining.toFixed(1)} s)`, '#94a3b8');
+      ui.showToast(`Turbo lädt noch (${res.remaining.toFixed(1)} s)`, '#787163');
     }
     return;
   }
@@ -584,6 +769,10 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && !e.repeat) {
     if (gameState.phase === 'upgrades') {
       closeUpgradesModal();
+      return;
+    }
+    if (gameState.phase === 'slotmachine') {
+      closeSlotmachineModal();
       return;
     }
     if (gameState.phase === 'paused') {
@@ -600,23 +789,16 @@ window.addEventListener('keydown', (e) => {
 
   if (!e.repeat && (gameState.phase === 'playing' || gameState.phase === 'upgrades')) {
     const checkAccess = gameState.phase === 'playing';
-    if (e.code === 'Digit1') {
-      buyRunUpgrade('capacity', { checkAccess });
-      if (gameState.phase === 'upgrades') ui.renderRunUpgradesModal();
-      return;
-    }
-    if (e.code === 'Digit2') {
-      buyRunUpgrade('speed', { checkAccess });
-      if (gameState.phase === 'upgrades') ui.renderRunUpgradesModal();
-      return;
-    }
-    if (e.code === 'Digit3') {
-      buyRunUpgrade('checkout', { checkAccess });
-      if (gameState.phase === 'upgrades') ui.renderRunUpgradesModal();
-      return;
-    }
-    if (e.code === 'Digit4') {
-      buyRunUpgrade('automation', { checkAccess });
+    const keyMap = {
+      Digit1: 'capacity',
+      Digit2: 'speed',
+      Digit3: 'checkout',
+      Digit4: 'automation',
+      Digit5: 'pickup',
+    };
+    const upgId = keyMap[e.code];
+    if (upgId) {
+      buyRunUpgrade(upgId, { checkAccess });
       if (gameState.phase === 'upgrades') ui.renderRunUpgradesModal();
       return;
     }
@@ -629,10 +811,6 @@ window.addEventListener('keydown', (e) => {
 
 window.addEventListener('keyup', (e) => {
   player.setKey(e.code, false);
-});
-
-window.addEventListener('blur', () => {
-  player.clearKeys();
 });
 
 window.addEventListener('resize', () => {
@@ -656,7 +834,44 @@ function smoothstep(t) {
 }
 
 // =========================================================================
-// MAIN GAME LOOP
+// EVENT-RICHTUNGS-PFEIL BERECHNUNG (GOLDKOFFER / NEUER LADEN)
+// =========================================================================
+function computeEventArrowInfo() {
+  let targetPos = null;
+  let label = '';
+
+  const gcPos = world.getGoldCasePosition();
+  if (gcPos) {
+    targetPos = gcPos;
+    label = '💼 Goldkoffer (5×)';
+  } else if (recentShopEvent && SHOP_LAYOUTS[recentShopEvent.shop.id]) {
+    const layout = SHOP_LAYOUTS[recentShopEvent.shop.id];
+    targetPos = new THREE.Vector3(layout.zoneX, layout.y, layout.zoneZ);
+    label = `🛍️ ${recentShopEvent.shop.shortName} (${recentShopEvent.shop.floorLabel})`;
+  }
+
+  if (!targetPos) return null;
+
+  const dx = targetPos.x - player.pos.x;
+  const dz = targetPos.z - player.pos.z;
+  const dist = Math.hypot(dx, dz);
+  if (dist < 2.6) return null;
+
+  const yaw = player.yaw;
+  const forwardX = -Math.sin(yaw);
+  const forwardZ = -Math.cos(yaw);
+  const rightX = Math.cos(yaw);
+  const rightZ = -Math.sin(yaw);
+
+  const fDot = dx * forwardX + dz * forwardZ;
+  const rDot = dx * rightX + dz * rightZ;
+  const angleDeg = Math.atan2(rDot, fDot) * (180 / Math.PI);
+
+  return { label, dist, angleDeg };
+}
+
+// =========================================================================
+// MAIN GAME LOOP & ECHTE CRASH-INTRO-CUTSCENE
 // =========================================================================
 const clock = new THREE.Clock();
 const handWorldPos = new THREE.Vector3();
@@ -670,29 +885,44 @@ function updateIntroCutscene(dt) {
   cutsceneTimer += dt;
   const t = cutsceneTimer;
 
-  if (t < 1.75) {
-    const p = smoothstep(t / 1.75);
-    camPosA.set(4.5, 2.9, 17.8);
-    camPosB.set(0.8, 2.4, 11.4);
+  // Phase 1 (0..2.25s): Transporter rast über die Straße und kracht durch die Glasfront!
+  const crashT = THREE.MathUtils.clamp(t / 2.25, 0, 1);
+  world.setTruckCrashProgress(crashT);
+
+  if (!crashCueTriggered && crashT >= 0.62) {
+    crashCueTriggered = true;
+    audio.playGlassCrash();
+    world.cashParticles.spawn(
+      new THREE.Vector3(-4.5, 1.8, 8.8),
+      new THREE.Vector3(-1.0, 2.2, 1.5),
+      0,
+      26,
+    );
+    ui.setCutsceneCaption('KRACH!! 50 Milliarden Huebenthaler fliegen quer durch den Eingang!');
+  }
+
+  if (t < 2.35) {
+    const p = smoothstep(t / 2.35);
+    camPosA.set(7.5, 3.3, 22.5);
+    camPosB.set(4.2, 2.8, 12.2);
     camera.position.lerpVectors(camPosA, camPosB, p);
-    camLookA.set(-4.6, 1.8, 6.2);
-    camLookB.set(-3.2, 1.9, 4.4);
-    camLookCur.lerpVectors(camLookA, camLookB, p);
-    camera.lookAt(camLookCur);
-  } else if (t < 3.35) {
-    ui.setCutsceneCaption('Gib alle 50 Mrd. € aus, bevor die Polizei die Mall stürmt!');
-    const p = smoothstep((t - 1.75) / 1.6);
-    camPosA.set(0.8, 2.4, 11.4);
-    camPosB.set(0.6, 3.1, 3.2);
+    const truckLookZ = THREE.MathUtils.lerp(24.0, 6.2, crashT);
+    const truckLookX = THREE.MathUtils.lerp(-1.5, -5.8, crashT);
+    camera.lookAt(truckLookX, 1.8, truckLookZ);
+  } else if (t < 3.75) {
+    ui.setCutsceneCaption('Gib alles aus, bevor die Polizei eintrifft!');
+    const p = smoothstep((t - 2.35) / 1.4);
+    camPosA.set(4.2, 2.8, 12.2);
+    camPosB.set(1.2, 3.2, 3.2);
     camera.position.lerpVectors(camPosA, camPosB, p);
-    camLookA.set(-3.2, 1.9, 4.4);
+    camLookA.set(-5.8, 1.8, 6.2);
     camLookB.set(0, 2.5, -24);
     camLookCur.lerpVectors(camLookA, camLookB, p);
     camera.lookAt(camLookCur);
   } else {
-    ui.setCutsceneCaption('LOS GEHT’S – Bargeld schnappen & Shoppen!');
-    const p = smoothstep((t - 3.35) / (INTRO_DURATION - 3.35));
-    camPosA.set(0.6, 3.1, 3.2);
+    ui.setCutsceneCaption('LOS GEHT’S – Huebenthaler schnappen & ausgeben!');
+    const p = smoothstep((t - 3.75) / (INTRO_DURATION - 3.75));
+    camPosA.set(1.2, 3.2, 3.2);
     camPosB.set(WORLD_CONFIG.spawn.x, 1.68, WORLD_CONFIG.spawn.z);
     camera.position.lerpVectors(camPosA, camPosB, p);
     camLookA.set(0, 2.5, -24);
@@ -701,40 +931,12 @@ function updateIntroCutscene(dt) {
     camera.lookAt(camLookCur);
   }
 
-  world.update(dt, 10, null, { upgradeAffordable: false });
-  npcs.update(dt, { playerPos: null, timeRemaining: 10, onBubble: null });
+  // Im Intro KEINE Polizei draußen (timeRemaining hoch!)
+  world.update(dt, 150, null, { upgradeAffordable: false });
+  npcs.update(dt, { playerPos: null, timeRemaining: 150, onBubble: null });
 
   if (cutsceneTimer >= INTRO_DURATION) {
     finishIntroCutscene();
-  }
-}
-
-function updateOutroCutscene(dt) {
-  cutsceneTimer += dt;
-  const p = smoothstep(cutsceneTimer / OUTRO_DURATION);
-
-  // Epic upward camera sweep through the sunlit Atrium watching the Cash Rain & Space Rocket launch!
-  camPosA.set(0, 4.2, -16.5);
-  camPosB.set(4.8, 9.6, -30.5);
-  camera.position.lerpVectors(camPosA, camPosB, p);
-
-  const launchProgress = THREE.MathUtils.clamp((cutsceneTimer - 1.0) / 3.9, 0, 1);
-  world.setRocketLaunchProgress(launchProgress);
-
-  camLookCur.set(0, 6.2 + launchProgress * 5.8, -55);
-  camera.lookAt(camLookCur);
-
-  outroRainAccum += dt;
-  if (outroRainAccum >= 0.42) {
-    outroRainAccum = 0;
-    world.spawnVictoryCashRain(gameState.meta.permUpgrades.billSize);
-  }
-
-  world.update(dt, gameState.run.totalDuration, null, { upgradeAffordable: false });
-  npcs.update(dt, { playerPos: null, timeRemaining: gameState.run.totalDuration, onBubble: null });
-
-  if (cutsceneTimer >= OUTRO_DURATION) {
-    finishOutroCutscene();
   }
 }
 
@@ -746,11 +948,11 @@ function tick() {
     player.setHandVisible(false);
     titleOrbitTime += dt;
     camera.position.set(
-      Math.sin(titleOrbitTime * 0.25) * 4.5,
-      3.8 + Math.sin(titleOrbitTime * 0.4) * 0.6,
-      8.2,
+      3.5 + Math.sin(titleOrbitTime * 0.22) * 4.2,
+      4.0 + Math.sin(titleOrbitTime * 0.36) * 0.55,
+      8.0,
     );
-    camera.lookAt(0, 2.3, -24);
+    camera.lookAt(-1.0, 2.3, -24);
     world.update(dt, gameState.run.totalDuration, null, { upgradeAffordable: false });
     npcs.update(dt, { playerPos: null, timeRemaining: gameState.run.totalDuration, onBubble: null });
     renderFrame();
@@ -764,17 +966,10 @@ function tick() {
     return;
   }
 
-  if (gameState.phase === 'outro') {
-    player.setHandVisible(false);
-    updateOutroCutscene(dt);
-    renderFrame();
-    return;
-  }
-
   player.setHandVisible(true);
 
   if (gameState.phase === 'playing') {
-    // 1. Timer & active buff/cooldown countdown
+    // 1. Timer & Buff-Countdown
     const timerRes = gameState.tickTimer(dt);
     if (timerRes.expired) {
       handleRunExpired();
@@ -792,9 +987,15 @@ function tick() {
       }
     }
 
-    // 2. Player movement & zone detection
+    if (recentShopEvent) {
+      recentShopEvent.timer -= dt;
+      if (recentShopEvent.timer <= 0) recentShopEvent = null;
+    }
+
+    // 2. Spielerbewegung & Zonenerkennung
     const maxCap = getMaxCapacity(gameState.meta.permUpgrades, gameState.run.runUpgrades);
     activeZone = player.update(dt, {
+      permUpgrades: gameState.meta.permUpgrades,
       runUpgrades: gameState.run.runUpgrades,
       billSizeLevel: gameState.meta.permUpgrades.billSize,
       carriedCash: gameState.run.carriedCash,
@@ -802,26 +1003,25 @@ function tick() {
       activeAction,
     });
 
-    // 2b. „Gamba“-Drops spawner & proximity pickup check
-    if ((gameState.meta.permUpgrades.gambaDrops ?? 0) >= 1) {
-      if (!world.isGambaActive()) {
-        nextGambaSpawnIn -= dt;
-        if (nextGambaSpawnIn <= 0) {
-          world.spawnGambaBriefcase(GAMBA_LIFETIME_SEC);
-          audio.playGambaSpawn();
-          ui.showToast('🎰 GAMBA-KOFFER am Geldtransporter gespawnt! (5× Tempo)', '#facc15');
-          nextGambaSpawnIn = scheduleNextGambaSpawn(false);
+    // 2b. Goldkoffer-Bonus spawnen & einsammeln
+    if ((gameState.meta.permUpgrades.goldCaseDrops ?? 0) >= 1) {
+      if (!world.isGoldCaseActive()) {
+        nextGoldCaseSpawnIn -= dt;
+        if (nextGoldCaseSpawnIn <= 0) {
+          world.spawnGoldCase(GOLD_CASE_LIFETIME_SEC);
+          audio.playGoldCaseSpawn();
+          ui.showToast('💼 GOLDKOFFER am Geldtransporter gespawnt! (5× Tempo)', '#b8892e');
+          nextGoldCaseSpawnIn = scheduleNextGoldCaseSpawn(false);
         }
-      } else if (world.checkGambaPickup(player.pos)) {
-        gameState.triggerGambaDrop();
-        audio.playGambaJackpot();
-        ui.showToast('🎰 GAMBA JACKPOT! 10 Sek. lang 5× Ausgabetempo!', '#facc15');
-        nextGambaSpawnIn = scheduleNextGambaSpawn(false);
+      } else if (world.checkGoldCasePickup(player.pos)) {
+        gameState.triggerGoldCaseDrop();
+        audio.playGoldCasePickup();
+        ui.showToast('💼 GOLDKOFFER EINGESAMMELT! 10 Sek. lang 5× Ausgabetempo!', '#b8892e');
+        nextGoldCaseSpawnIn = scheduleNextGoldCaseSpawn(false);
       }
     }
 
-    // 3. Pickup & Shop Spend ([E] OR automatic with „Geld-Staubsauger“ perk!)
-    //    + Automatic unload at the Glass Cash Elevator
+    // 3. Aufnehmen & Ausgeben ([E] ODER automatisch mit „Geld-Staubsauger“!)
     const hasAutoE = (gameState.meta.permUpgrades.autoInteract ?? 0) >= 1;
     activeAction = null;
 
@@ -914,7 +1114,7 @@ function tick() {
 
     const buffs = gameState.getBuffs();
 
-    // 4. Mitläufer-Bots (with 3D Nametags & Thomas-Gag speech bubbles)
+    // 4. Mitläufer-Bots (Bot #1 immer Thomas!)
     if (gameState.phase === 'playing') {
       bots.update(dt, {
         permUpgrades: gameState.meta.permUpgrades,
@@ -936,9 +1136,10 @@ function tick() {
             if (popupAmount > 0) {
               ui.spawnFloatingText(
                 originVec.clone().add(new THREE.Vector3(0, 1.0, 0)),
-                `+${formatMoney(popupAmount)}`,
-                '#86efac',
+                `+${formatAmountNumber(popupAmount)}`,
+                '#15803d',
                 false,
+                true,
               );
             }
           }
@@ -953,7 +1154,7 @@ function tick() {
       });
     }
 
-    // 4b. Conveyors & 1st-Floor Cash Elevator Automation
+    // 4b. 4-Stufen-Automatisierung (EG-Bänder -> 1.-OG-Aufzug -> Vollautomatik-Rohrpost & Drohnen!)
     if (gameState.phase === 'playing') {
       const autoStats = getAutomationStats(
         gameState.meta.permUpgrades,
@@ -978,7 +1179,7 @@ function tick() {
         const target = SHOP_LAYOUTS[autoStats.targetShop.id].counterTarget
           .clone()
           .add(new THREE.Vector3(0, 1.0, 0));
-        ui.spawnFloatingText(target, `+${formatMoney(autoPopup)}`, '#38bdf8', false);
+        ui.spawnFloatingText(target, `+${formatAmountNumber(autoPopup)}`, '#0369a1', false, true);
       }
       handleShopUnlocks(autoRes.newlyUnlocked);
       if (autoRes.triggeredVictory) {
@@ -986,7 +1187,11 @@ function tick() {
       }
     }
 
-    // 5. Ambient Mall NPCs (Shopkeepers, Visitors & Entrance Police)
+    // 5. Geldberg im Transporter linear zu 50 Mrd. schrumpfen lassen!
+    const remainingRatio = Math.max(0, 1 - (gameState.run.runSpent + gameState.run.carriedCash) / GOAL_AMOUNT);
+    world.updateTruckCashVisual(remainingRatio);
+
+    // 6. Ambient Mall-NPCs (Polizei erst ab 16 s!)
     npcs.update(dt, {
       playerPos: player.pos,
       timeRemaining: gameState.run.timeRemaining,
@@ -995,17 +1200,19 @@ function tick() {
       },
     });
 
-    // 6. World animations (including pulsing 3D Terminal & Gamba briefcase), Floating Popups & HUD
+    // 7. World, Floating Popups, Event-Pfeil & HUD
     world.update(dt, gameState.run.timeRemaining, activeZone?.id ?? null, {
       upgradeAffordable: hasAffordableRunUpgrade(),
     });
     ui.updateFloatingTexts(dt, camera);
+    ui.updateEventArrow(computeEventArrowInfo());
     ui.updateHUD({
       floor: player.floor,
       activeZone,
       activeAction,
       liveSpendPerSec: getLiveSpendPerSec(),
     });
+    updateLockHint();
   } else {
     world.update(dt * 0.25, gameState.run.timeRemaining, null, {
       upgradeAffordable: false,
@@ -1016,6 +1223,8 @@ function tick() {
       onBubble: null,
     });
     ui.updateFloatingTexts(dt, camera);
+    ui.updateEventArrow(null);
+    ui.setLockHintVisible(false);
     ui.updateHUD({
       floor: player.floor,
       activeZone: null,
