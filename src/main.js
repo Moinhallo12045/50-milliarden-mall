@@ -9,10 +9,15 @@ import { createAudioEngine } from './audio.js';
 import { createAutomationSystem } from './automation.js';
 import { createBotManager } from './bots.js';
 import {
+  GAMBA_LIFETIME_SEC,
+  GAMBA_SPAWN_MAX_SEC,
+  GAMBA_SPAWN_MIN_SEC,
   RUN_UPGRADES,
+  formatInteger,
   formatMoney,
   getAutomationStats,
   getMaxCapacity,
+  getRunUpgradeCost,
   isShopUnlocked,
 } from './economy.js';
 import { createNPCManager } from './npcs.js';
@@ -20,6 +25,9 @@ import { createPlayerController } from './player.js';
 import { createGameState } from './state.js';
 import { createUIController } from './ui.js';
 import { SHOP_LAYOUTS, WORLD_CONFIG, buildMallWorld } from './world.js';
+
+const INTRO_DURATION = 4.6;
+const OUTRO_DURATION = 5.2;
 
 const canvas = document.getElementById('game-canvas');
 
@@ -31,29 +39,29 @@ const renderer = new THREE.WebGLRenderer({
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.06;
+renderer.toneMappingExposure = 1.02;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 
-// Subtle luxury environment reflections for clearcoat marble, chrome, gold & supercar paint
+// Bright luxury daylight environment reflections for clearcoat marble, chrome, gold & supercar paint
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.65;
+scene.environmentIntensity = 0.72;
 pmrem.dispose();
 
-const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 145);
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 165);
 scene.add(camera);
 
-// Post-Processing Bloom Pipeline (selective bloom for neon signs, rings, chandeliers & strobes)
+// Selective Bloom Pipeline tuned for bright daylight: sky stays crisp while neon signs, Gamba & rocket plasma glow
 const composer = new EffectComposer(renderer);
 const renderPass = new RenderPass(scene, camera);
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.34, // strength
-  0.5, // radius
-  0.84, // high threshold so text & marble stay razor-sharp while neon glows
+  0.26, // strength
+  0.45, // radius
+  0.9, // high threshold for bright daylight clarity
 );
 const outputPass = new OutputPass();
 composer.addPass(renderPass);
@@ -79,6 +87,68 @@ let suppressPauseOnUnlock = false;
 let wasPointerLocked = false;
 let isDraggingLook = false;
 let titleOrbitTime = 0;
+let nextGambaSpawnIn = 12;
+let cutsceneTimer = 0;
+let outroRainAccum = 0;
+
+// Sliding 1.0-second window for Live €/s display in HUD
+const spendHistory = [];
+
+function recordSpend(amount) {
+  if (amount > 0) {
+    spendHistory.push({ t: gameState.run.elapsed, amt: amount });
+  }
+}
+
+function getLiveSpendPerSec() {
+  const cutoff = gameState.run.elapsed - 1.0;
+  let sum = 0;
+  let firstValid = 0;
+  while (firstValid < spendHistory.length && spendHistory[firstValid].t < cutoff) {
+    firstValid += 1;
+  }
+  if (firstValid > 0) {
+    spendHistory.splice(0, firstValid);
+  }
+  for (let i = 0; i < spendHistory.length; i++) {
+    sum += spendHistory[i].amt;
+  }
+  return sum;
+}
+
+function scheduleNextGambaSpawn(initial = false) {
+  if (initial) {
+    return 11 + Math.random() * 4;
+  }
+  return (
+    GAMBA_SPAWN_MIN_SEC +
+    Math.random() * (GAMBA_SPAWN_MAX_SEC - GAMBA_SPAWN_MIN_SEC)
+  );
+}
+
+function hasMobileBanking() {
+  return (gameState.meta.permUpgrades.mobileBanking ?? 0) >= 1;
+}
+
+function canAccessRunUpgrades() {
+  return (
+    gameState.phase === 'upgrades' ||
+    hasMobileBanking() ||
+    activeZone?.type === 'terminal'
+  );
+}
+
+function hasAffordableRunUpgrade() {
+  const { run } = gameState;
+  for (const key of ['capacity', 'speed', 'checkout', 'automation']) {
+    const def = RUN_UPGRADES[key];
+    const level = run.runUpgrades[key] ?? 0;
+    if (level >= def.maxLevel) continue;
+    const cost = getRunUpgradeCost(key, level);
+    if (run.cashback + 1e-6 >= cost) return true;
+  }
+  return false;
+}
 
 function applyGraphicsQuality() {
   const high = gameState.meta.highQuality;
@@ -141,9 +211,17 @@ function handleShopUnlocks(newlyUnlocked) {
 
 function handleVictoryTriggered() {
   flushSpendPopup(true);
-  audio.playVictoryFanfare();
   player.clearKeys();
   exitPointerLockSafe();
+  cutsceneTimer = 0;
+  outroRainAccum = 0;
+  gameState.setPhase('outro');
+  player.setHandVisible(false);
+  audio.playVictoryFanfare();
+  audio.playRocketIgnition();
+  npcs.triggerAllCheer(OUTRO_DURATION + 1.0);
+  world.spawnVictoryCashRain(gameState.meta.permUpgrades.billSize);
+  ui.setCutsceneCaption('50 MILLIARDEN AUSGEGEBEN! Geldregen in der Mall & Raketenstart!');
   ui.syncPhase();
 }
 
@@ -155,14 +233,15 @@ function handleRunExpired() {
   ui.syncPhase();
 }
 
-function startRun() {
-  audio.unlock();
+function prepareRunWorld() {
   gameState.startNewRun();
   player.resetToSpawn();
   world.resetShopVisuals();
+  world.clearGambaBriefcase();
+  world.setRocketLaunchProgress(0);
   automation.reset();
   ui.clearFloatingTexts();
-  bots.syncCount(gameState.meta.permUpgrades.bots ?? 0);
+  bots.syncCount(gameState.meta.permUpgrades.bots ?? 0, gameState.meta.botNames);
   bots.resetAllBots();
   lastCountdownWhole = Math.ceil(gameState.run.timeRemaining);
   activeZone = null;
@@ -170,8 +249,53 @@ function startRun() {
   spendPopupAccum = 0;
   spendPopupTimer = 0;
   spendPopupShopId = null;
+  spendHistory.length = 0;
+  nextGambaSpawnIn = scheduleNextGambaSpawn(true);
+}
+
+function startRun({ forceIntro = false } = {}) {
+  audio.unlock();
+  const shouldPlayIntro =
+    forceIntro || (!gameState.meta.introSeen && gameState.phase === 'title');
+  prepareRunWorld();
+
+  if (shouldPlayIntro) {
+    cutsceneTimer = 0;
+    gameState.setPhase('intro');
+    player.setHandVisible(false);
+    audio.playIntroCrashCue();
+    ui.setCutsceneCaption(
+      'ALARM! Geldtransporter kracht vor die Mall – 50 Mrd. € liegen frei!',
+    );
+    ui.syncPhase();
+  } else {
+    player.setHandVisible(true);
+    ui.syncPhase();
+    requestPointerLockSafe();
+  }
+}
+
+function finishIntroCutscene() {
+  gameState.markIntroSeen();
+  player.resetToSpawn();
+  player.setHandVisible(true);
+  gameState.setPhase('playing');
   ui.syncPhase();
   requestPointerLockSafe();
+}
+
+function finishOutroCutscene() {
+  world.setRocketLaunchProgress(0);
+  gameState.setPhase('victory');
+  ui.syncPhase();
+}
+
+function skipCutscene() {
+  if (gameState.phase === 'intro') {
+    finishIntroCutscene();
+  } else if (gameState.phase === 'outro') {
+    finishOutroCutscene();
+  }
 }
 
 function resumePlaying() {
@@ -183,6 +307,14 @@ function resumePlaying() {
 
 function openUpgradesModal() {
   if (gameState.phase !== 'playing') return;
+  if (!canAccessRunUpgrades()) {
+    audio.playError();
+    ui.showToast(
+      'Gehe zum 3D-Terminal rechts neben dem Van (oder schalte „Smartphone-Banking“ frei)',
+      '#facc15',
+    );
+    return;
+  }
   player.clearKeys();
   gameState.setPhase('upgrades');
   exitPointerLockSafe();
@@ -194,7 +326,15 @@ function closeUpgradesModal() {
   resumePlaying();
 }
 
-function buyRunUpgrade(upgradeId) {
+function buyRunUpgrade(upgradeId, { checkAccess = false } = {}) {
+  if (checkAccess && !canAccessRunUpgrades()) {
+    audio.playError();
+    ui.showToast(
+      'Schnell-Kauf [1]–[4] nur am Upgrade-Terminal oder mit „Smartphone-Banking“!',
+      '#facc15',
+    );
+    return;
+  }
   const res = gameState.buyRunUpgrade(upgradeId);
   if (res.ok) {
     audio.playUpgradeBuy();
@@ -216,11 +356,30 @@ function buyPermUpgrade(upgradeId) {
   if (res.ok) {
     audio.playUpgradeBuy();
     if (upgradeId === 'bots') {
-      bots.syncCount(gameState.meta.permUpgrades.bots);
+      bots.syncCount(gameState.meta.permUpgrades.bots, gameState.meta.botNames);
     }
   } else {
     audio.playError();
   }
+}
+
+function handleRespecHype() {
+  const res = gameState.respecPermUpgrades();
+  if (res.ok) {
+    audio.playRespec();
+    bots.syncCount(0, gameState.meta.botNames);
+    ui.showToast(
+      `↺ 100 % Respec: +${formatInteger(res.refunded)} Hype vollständig erstattet!`,
+      '#38bdf8',
+    );
+  } else {
+    audio.playError();
+  }
+}
+
+function handleBotNameChange(index, nextName) {
+  gameState.setBotName(index, nextName);
+  bots.syncNames(gameState.meta.botNames);
 }
 
 function toggleMute() {
@@ -251,6 +410,7 @@ function triggerEarlyPrestige() {
 
 function continueEndless() {
   gameState.continueEndlessAfterVictory();
+  player.setHandVisible(true);
   ui.syncPhase();
   requestPointerLockSafe();
   ui.showToast('Endlos-Modus aktiv – brich deinen Rekord!', '#facc15');
@@ -270,22 +430,29 @@ function resetSave() {
   gameState.resetSave();
   audio.setMuted(false);
   applyGraphicsQuality();
-  bots.syncCount(0);
+  bots.syncCount(0, gameState.meta.botNames);
   world.resetShopVisuals();
+  world.clearGambaBriefcase();
+  world.setRocketLaunchProgress(0);
   automation.reset();
   ui.clearFloatingTexts();
   player.resetToSpawn();
+  spendHistory.length = 0;
   ui.syncPhase();
   ui.showToast('Spielstand vollständig zurückgesetzt', '#f43f5e');
 }
 
 const ui = createUIController({
   gameState,
-  onStartRun: startRun,
+  onStartRun: () => startRun({ forceIntro: false }),
+  onReplayIntro: () => startRun({ forceIntro: true }),
+  onSkipCutscene: skipCutscene,
   onResume: resumePlaying,
   onCloseUpgrades: closeUpgradesModal,
-  onBuyRunUpgrade: buyRunUpgrade,
+  onBuyRunUpgrade: (id) => buyRunUpgrade(id, { checkAccess: false }),
   onBuyPermUpgrade: buyPermUpgrade,
+  onRespecHype: handleRespecHype,
+  onBotNameChange: handleBotNameChange,
   onToggleMute: toggleMute,
   onToggleGraphics: toggleGraphics,
   onEarlyPrestige: triggerEarlyPrestige,
@@ -344,6 +511,29 @@ document.addEventListener('mousemove', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
+  // Never steal keystrokes while the player edits Bot names!
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') {
+    return;
+  }
+
+  // Close How-to-Play modal cleanly on Escape
+  if (ui.isHowtoOpen()) {
+    if (e.code === 'Escape' && !e.repeat) {
+      ui.closeHowto();
+    }
+    return;
+  }
+
+  // Allow skipping Intro & Outro cutscenes with Space / Enter / Escape
+  if (gameState.phase === 'intro' || gameState.phase === 'outro') {
+    if (!e.repeat && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) {
+      e.preventDefault();
+      skipCutscene();
+    }
+    return;
+  }
+
   if (e.code === 'Tab') {
     e.preventDefault();
     if (gameState.phase === 'playing') openUpgradesModal();
@@ -360,6 +550,30 @@ window.addEventListener('keydown', (e) => {
       closeUpgradesModal();
       return;
     }
+  }
+
+  // Pressing [E] inside the 3D Upgrade Terminal opens the Run-Upgrades modal
+  if (
+    e.code === 'KeyE' &&
+    !e.repeat &&
+    gameState.phase === 'playing' &&
+    activeZone?.type === 'terminal'
+  ) {
+    openUpgradesModal();
+    return;
+  }
+
+  // Active [Q] Turbo Skill (6s 3x Checkout Speed, 25s Cooldown)
+  if (e.code === 'KeyQ' && !e.repeat && gameState.phase === 'playing') {
+    const res = gameState.activateTurboSkill();
+    if (res.ok) {
+      audio.playTurboBoost();
+      ui.showToast('⚡ TURBO AKTIV! 6 Sek. lang 3× Kassier-Tempo!', '#38bdf8');
+    } else if (res.reason === 'cooldown') {
+      audio.playError();
+      ui.showToast(`Turbo lädt noch (${res.remaining.toFixed(1)} s)`, '#94a3b8');
+    }
+    return;
   }
 
   if (e.code === 'KeyM' && !e.repeat) {
@@ -385,23 +599,24 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (!e.repeat && (gameState.phase === 'playing' || gameState.phase === 'upgrades')) {
+    const checkAccess = gameState.phase === 'playing';
     if (e.code === 'Digit1') {
-      buyRunUpgrade('capacity');
+      buyRunUpgrade('capacity', { checkAccess });
       if (gameState.phase === 'upgrades') ui.renderRunUpgradesModal();
       return;
     }
     if (e.code === 'Digit2') {
-      buyRunUpgrade('speed');
+      buyRunUpgrade('speed', { checkAccess });
       if (gameState.phase === 'upgrades') ui.renderRunUpgradesModal();
       return;
     }
     if (e.code === 'Digit3') {
-      buyRunUpgrade('checkout');
+      buyRunUpgrade('checkout', { checkAccess });
       if (gameState.phase === 'upgrades') ui.renderRunUpgradesModal();
       return;
     }
     if (e.code === 'Digit4') {
-      buyRunUpgrade('automation');
+      buyRunUpgrade('automation', { checkAccess });
       if (gameState.phase === 'upgrades') ui.renderRunUpgradesModal();
       return;
     }
@@ -435,11 +650,93 @@ function renderFrame() {
   }
 }
 
+function smoothstep(t) {
+  const c = THREE.MathUtils.clamp(t, 0, 1);
+  return c * c * (3 - 2 * c);
+}
+
 // =========================================================================
 // MAIN GAME LOOP
 // =========================================================================
 const clock = new THREE.Clock();
 const handWorldPos = new THREE.Vector3();
+const camPosA = new THREE.Vector3();
+const camPosB = new THREE.Vector3();
+const camLookA = new THREE.Vector3();
+const camLookB = new THREE.Vector3();
+const camLookCur = new THREE.Vector3();
+
+function updateIntroCutscene(dt) {
+  cutsceneTimer += dt;
+  const t = cutsceneTimer;
+
+  if (t < 1.75) {
+    const p = smoothstep(t / 1.75);
+    camPosA.set(4.5, 2.9, 17.8);
+    camPosB.set(0.8, 2.4, 11.4);
+    camera.position.lerpVectors(camPosA, camPosB, p);
+    camLookA.set(-4.6, 1.8, 6.2);
+    camLookB.set(-3.2, 1.9, 4.4);
+    camLookCur.lerpVectors(camLookA, camLookB, p);
+    camera.lookAt(camLookCur);
+  } else if (t < 3.35) {
+    ui.setCutsceneCaption('Gib alle 50 Mrd. € aus, bevor die Polizei die Mall stürmt!');
+    const p = smoothstep((t - 1.75) / 1.6);
+    camPosA.set(0.8, 2.4, 11.4);
+    camPosB.set(0.6, 3.1, 3.2);
+    camera.position.lerpVectors(camPosA, camPosB, p);
+    camLookA.set(-3.2, 1.9, 4.4);
+    camLookB.set(0, 2.5, -24);
+    camLookCur.lerpVectors(camLookA, camLookB, p);
+    camera.lookAt(camLookCur);
+  } else {
+    ui.setCutsceneCaption('LOS GEHT’S – Bargeld schnappen & Shoppen!');
+    const p = smoothstep((t - 3.35) / (INTRO_DURATION - 3.35));
+    camPosA.set(0.6, 3.1, 3.2);
+    camPosB.set(WORLD_CONFIG.spawn.x, 1.68, WORLD_CONFIG.spawn.z);
+    camera.position.lerpVectors(camPosA, camPosB, p);
+    camLookA.set(0, 2.5, -24);
+    camLookB.set(-1.4, 1.4, -12);
+    camLookCur.lerpVectors(camLookA, camLookB, p);
+    camera.lookAt(camLookCur);
+  }
+
+  world.update(dt, 10, null, { upgradeAffordable: false });
+  npcs.update(dt, { playerPos: null, timeRemaining: 10, onBubble: null });
+
+  if (cutsceneTimer >= INTRO_DURATION) {
+    finishIntroCutscene();
+  }
+}
+
+function updateOutroCutscene(dt) {
+  cutsceneTimer += dt;
+  const p = smoothstep(cutsceneTimer / OUTRO_DURATION);
+
+  // Epic upward camera sweep through the sunlit Atrium watching the Cash Rain & Space Rocket launch!
+  camPosA.set(0, 4.2, -16.5);
+  camPosB.set(4.8, 9.6, -30.5);
+  camera.position.lerpVectors(camPosA, camPosB, p);
+
+  const launchProgress = THREE.MathUtils.clamp((cutsceneTimer - 1.0) / 3.9, 0, 1);
+  world.setRocketLaunchProgress(launchProgress);
+
+  camLookCur.set(0, 6.2 + launchProgress * 5.8, -55);
+  camera.lookAt(camLookCur);
+
+  outroRainAccum += dt;
+  if (outroRainAccum >= 0.42) {
+    outroRainAccum = 0;
+    world.spawnVictoryCashRain(gameState.meta.permUpgrades.billSize);
+  }
+
+  world.update(dt, gameState.run.totalDuration, null, { upgradeAffordable: false });
+  npcs.update(dt, { playerPos: null, timeRemaining: gameState.run.totalDuration, onBubble: null });
+
+  if (cutsceneTimer >= OUTRO_DURATION) {
+    finishOutroCutscene();
+  }
+}
 
 function tick() {
   requestAnimationFrame(tick);
@@ -454,8 +751,22 @@ function tick() {
       8.2,
     );
     camera.lookAt(0, 2.3, -24);
-    world.update(dt, gameState.run.totalDuration, null);
+    world.update(dt, gameState.run.totalDuration, null, { upgradeAffordable: false });
     npcs.update(dt, { playerPos: null, timeRemaining: gameState.run.totalDuration, onBubble: null });
+    renderFrame();
+    return;
+  }
+
+  if (gameState.phase === 'intro') {
+    player.setHandVisible(false);
+    updateIntroCutscene(dt);
+    renderFrame();
+    return;
+  }
+
+  if (gameState.phase === 'outro') {
+    player.setHandVisible(false);
+    updateOutroCutscene(dt);
     renderFrame();
     return;
   }
@@ -463,11 +774,11 @@ function tick() {
   player.setHandVisible(true);
 
   if (gameState.phase === 'playing') {
-    // 1. Timer countdown
+    // 1. Timer & active buff/cooldown countdown
     const timerRes = gameState.tickTimer(dt);
     if (timerRes.expired) {
       handleRunExpired();
-      world.update(dt, 0, null);
+      world.update(dt, 0, null, { upgradeAffordable: false });
       ui.updateFloatingTexts(dt, camera);
       renderFrame();
       return;
@@ -491,13 +802,34 @@ function tick() {
       activeAction,
     });
 
-    // 3. Classical [E] hold interaction at Armored Truck & Shop Buy Zones
-    //    + AUTOMATIC unload right at the Glass Cash Elevator (no [E] hold needed!)
+    // 2b. „Gamba“-Drops spawner & proximity pickup check
+    if ((gameState.meta.permUpgrades.gambaDrops ?? 0) >= 1) {
+      if (!world.isGambaActive()) {
+        nextGambaSpawnIn -= dt;
+        if (nextGambaSpawnIn <= 0) {
+          world.spawnGambaBriefcase(GAMBA_LIFETIME_SEC);
+          audio.playGambaSpawn();
+          ui.showToast('🎰 GAMBA-KOFFER am Geldtransporter gespawnt! (5× Tempo)', '#facc15');
+          nextGambaSpawnIn = scheduleNextGambaSpawn(false);
+        }
+      } else if (world.checkGambaPickup(player.pos)) {
+        gameState.triggerGambaDrop();
+        audio.playGambaJackpot();
+        ui.showToast('🎰 GAMBA JACKPOT! 10 Sek. lang 5× Ausgabetempo!', '#facc15');
+        nextGambaSpawnIn = scheduleNextGambaSpawn(false);
+      }
+    }
+
+    // 3. Pickup & Shop Spend ([E] OR automatic with „Geld-Staubsauger“ perk!)
+    //    + Automatic unload at the Glass Cash Elevator
+    const hasAutoE = (gameState.meta.permUpgrades.autoInteract ?? 0) >= 1;
     activeAction = null;
+
     if (activeZone?.type === 'elevator' && gameState.run.carriedCash > 0) {
       const unloadRes = gameState.autoUnloadAtElevator(dt);
       if (unloadRes.spent > 0) {
         activeAction = 'spend';
+        recordSpend(unloadRes.spent);
         if (unloadRes.targetShop) {
           npcs.triggerShopCheer(unloadRes.targetShop.id);
           audio.playCashSpend(unloadRes.targetShop.tier);
@@ -522,7 +854,7 @@ function tick() {
           handleVictoryTriggered();
         }
       }
-    } else if (player.keys.interact && activeZone) {
+    } else if (activeZone && (hasAutoE || player.keys.interact)) {
       if (activeZone.type === 'pickup') {
         const gained = gameState.pickupCash(dt);
         if (gained > 0) {
@@ -547,6 +879,7 @@ function tick() {
           const res = gameState.spendCashAtShop(shop.id, dt);
           if (res.spent > 0) {
             activeAction = 'spend';
+            recordSpend(res.spent);
             npcs.triggerShopCheer(shop.id);
             audio.playCashSpend(shop.tier);
 
@@ -572,19 +905,26 @@ function tick() {
             }
           }
         }
+      } else {
+        flushSpendPopup(true);
       }
     } else {
       flushSpendPopup(true);
     }
 
-    // 4. Mitläufer-Bots (NPC helpers)
+    const buffs = gameState.getBuffs();
+
+    // 4. Mitläufer-Bots (with 3D Nametags & Thomas-Gag speech bubbles)
     if (gameState.phase === 'playing') {
       bots.update(dt, {
         permUpgrades: gameState.meta.permUpgrades,
         runUpgrades: gameState.run.runUpgrades,
         runSpent: gameState.run.runSpent,
+        buffs,
+        botNames: gameState.meta.botNames,
         onBotSpend(shopId, amount, originVec, emitParticles, popupAmount) {
           const res = gameState.spendBotCashAtShop(shopId, amount);
+          recordSpend(res.spent);
           if (emitParticles && SHOP_LAYOUTS[shopId]) {
             npcs.triggerShopCheer(shopId);
             world.cashParticles.spawn(
@@ -607,6 +947,9 @@ function tick() {
             handleVictoryTriggered();
           }
         },
+        onBotBubble(worldPos, text, color) {
+          ui.spawnFloatingText(worldPos, text, color, true);
+        },
       });
     }
 
@@ -616,8 +959,10 @@ function tick() {
         gameState.meta.permUpgrades,
         gameState.run.runUpgrades,
         gameState.run.runSpent,
+        buffs,
       );
       const autoRes = gameState.spendAutomationCash(dt);
+      recordSpend(autoRes.spent);
       automation.update(dt, {
         stats: autoStats,
         unlockedShopIds: gameState.run.unlockedShopIds,
@@ -650,17 +995,21 @@ function tick() {
       },
     });
 
-    // 6. World animations, 3D Floating Popups & HUD refresh
-    world.update(dt, gameState.run.timeRemaining, activeZone?.id ?? null);
+    // 6. World animations (including pulsing 3D Terminal & Gamba briefcase), Floating Popups & HUD
+    world.update(dt, gameState.run.timeRemaining, activeZone?.id ?? null, {
+      upgradeAffordable: hasAffordableRunUpgrade(),
+    });
     ui.updateFloatingTexts(dt, camera);
     ui.updateHUD({
       floor: player.floor,
-      escalatorInfo: player.escalatorInfo,
       activeZone,
       activeAction,
+      liveSpendPerSec: getLiveSpendPerSec(),
     });
   } else {
-    world.update(dt * 0.25, gameState.run.timeRemaining, null);
+    world.update(dt * 0.25, gameState.run.timeRemaining, null, {
+      upgradeAffordable: false,
+    });
     npcs.update(dt * 0.25, {
       playerPos: null,
       timeRemaining: gameState.run.timeRemaining,
@@ -669,9 +1018,9 @@ function tick() {
     ui.updateFloatingTexts(dt, camera);
     ui.updateHUD({
       floor: player.floor,
-      escalatorInfo: null,
       activeZone: null,
       activeAction: null,
+      liveSpendPerSec: 0,
     });
   }
 

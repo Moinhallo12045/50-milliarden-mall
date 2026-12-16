@@ -135,6 +135,110 @@ describe('game state, progression, prestige & persistence', () => {
     expect(reloaded.meta.permUpgrades.logisticsCapacity).toBe(1);
   });
 
+  it('enforces 2D skilltree prerequisites and refunds 100% Hype on respec', () => {
+    const storage = createMemoryStorage();
+    const gs = createGameState(storage);
+    gs.startNewRun();
+    // Earn 31 Hype (1.000.000 € spent)
+    gs.spendBotCashAtShop('kiosk', 1_000_000);
+    gs.finishRunToPrestige();
+    expect(gs.meta.hype).toBe(31);
+
+    // Child perks are locked before their parent node is purchased
+    expect(gs.buyPermUpgrade('mobileBanking')).toMatchObject({
+      ok: false,
+      reason: 'prerequisite_locked',
+      parentId: 'autoInteract',
+    });
+    expect(gs.buyPermUpgrade('gambaDrops').reason).toBe('prerequisite_locked');
+    expect(gs.buyPermUpgrade('turboSkill').reason).toBe('prerequisite_locked');
+
+    // Buy Auto-[E] (2 Hype) -> unlocks Smartphone-Banking (4 Hype)
+    expect(gs.buyPermUpgrade('autoInteract').ok).toBe(true);
+    expect(gs.buyPermUpgrade('mobileBanking').ok).toBe(true);
+    // Buy Bill Size (5 Hype) -> unlocks Gamba-Drops (6 Hype)
+    expect(gs.buyPermUpgrade('billSize').ok).toBe(true);
+    expect(gs.buyPermUpgrade('gambaDrops').ok).toBe(true);
+    // Buy Start Capacity (4 Hype) -> unlocks Turbo-Taste [Q] (7 Hype)
+    expect(gs.buyPermUpgrade('startCapacity').ok).toBe(true);
+    expect(gs.buyPermUpgrade('turboSkill').ok).toBe(true);
+
+    // Total invested: 2 + 4 + 5 + 6 + 4 + 7 = 28 Hype -> 3 remaining
+    expect(gs.meta.hype).toBe(3);
+
+    // 100% Free Respec refunds every single Hype point cleanly
+    const respec = gs.respecPermUpgrades();
+    expect(respec).toEqual({ ok: true, refunded: 28 });
+    expect(gs.meta.hype).toBe(31);
+    expect(gs.meta.permUpgrades.autoInteract).toBe(0);
+    expect(gs.meta.permUpgrades.mobileBanking).toBe(0);
+    expect(gs.meta.permUpgrades.turboSkill).toBe(0);
+  });
+
+  it('handles Gamba 5x drop, Turbo [Q] 3x active skill & cooldown, custom bot names and v1.4 save migration', () => {
+    const storage = createMemoryStorage();
+    // Simulate an existing v1.4 save without v2.0 fields
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        hype: 50,
+        runNumber: 4,
+        bestRunSpent: 500_000,
+        permUpgrades: {
+          billSize: 2,
+          policeDelay: 1,
+          startCapacity: 1,
+          bots: 2,
+          logisticsSpeed: 1,
+          logisticsCapacity: 0,
+        },
+      }),
+    );
+
+    const gs = createGameState(storage);
+    expect(gs.meta.version).toBe(2);
+    expect(gs.meta.hype).toBe(50);
+    expect(gs.meta.permUpgrades.billSize).toBe(2);
+    expect(gs.meta.permUpgrades.autoInteract).toBe(0);
+    expect(gs.meta.botNames[0]).toBe('Thomas');
+    expect(gs.meta.introSeen).toBe(false);
+
+    // Unlock Turbo Skill (startCapacity is already 1 from v1.4 save!)
+    expect(gs.buyPermUpgrade('turboSkill').ok).toBe(true);
+    gs.markIntroSeen();
+    gs.setBotName(1, 'Huebi');
+
+    gs.startNewRun();
+    // Trigger both Gamba (5x) & Turbo (3x) -> 15x total spend multiplier!
+    gs.triggerGambaDrop();
+    expect(gs.activateTurboSkill().ok).toBe(true);
+    expect(gs.activateTurboSkill().reason).toBe('cooldown');
+
+    gs.pickupCash(5.0);
+    const spend = gs.spendCashAtShop('kiosk', 1.0);
+    // Kiosk base 50 €/s * 15x = 750 €/s (capped by carried cash which is 4.000 €)
+    expect(spend.spent).toBeCloseTo(750, 4);
+
+    // Tick 7 seconds -> Turbo expires, Gamba remains 3s, cooldown remains 18s
+    gs.tickTimer(7.0);
+    expect(gs.run.turboActiveTimer).toBe(0);
+    expect(gs.run.gambaTimer).toBeCloseTo(3.0, 5);
+    expect(gs.run.turboCooldown).toBeCloseTo(18.0, 5);
+
+    // Trigger Victory & check Personal Best tracking
+    const win = gs.spendBotCashAtShop('kiosk', GOAL_AMOUNT);
+    expect(win.triggeredVictory).toBe(true);
+    expect(gs.run.victoryIsNewPB).toBe(true);
+    expect(gs.meta.bestVictorySeconds).toBeCloseTo(7.0, 5);
+
+    // Reload verifies persistence of botNames, introSeen, and PB
+    const reloaded = createGameState(storage);
+    expect(reloaded.meta.introSeen).toBe(true);
+    expect(reloaded.meta.botNames[1]).toBe('Huebi');
+    expect(reloaded.meta.bestVictorySeconds).toBeCloseTo(7.0, 5);
+  });
+
   it('safely recovers from corrupted localStorage data', () => {
     const storage = createMemoryStorage();
     storage.setItem(STORAGE_KEY, '{broken json!!!');

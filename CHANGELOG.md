@@ -2,6 +2,20 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 2.0 – 2026-12-16
+
+### Neu
+- **Interaktiver 2D-Hype-Skilltree & 100-%-Respec:** Die flache Prestige-Liste wurde durch ein interaktives 2D-Knotennetz mit SVG-Verbindungslinien über 4 Skill-Äste (*Komfort & Zeit*, *Kasse & Gamba*, *Kraft & Active Skill*, *Automation & Crew*), Live-Vorher/Nachher-Inspektor und einem kostenlosen **100-%-Respec-Button** ersetzt (volle Rückwärtskompatibilität zu bestehenden v1.4-Spielständen).
+- **Früher Auto-[E]-Perk („Geld-Staubsauger“):** Permanenter Skilltree-Perk (`2 Hype`), der Bargeld am Transporter und in allen freigeschalteten Läden automatisch im Radius aufnimmt bzw. ausgibt – kein dauerhaftes `[E]`-Halten mehr nötig.
+- **Physisches 3D-Upgrade-Terminal & „Smartphone-Banking“:** Beleuchtetes 3D-Terminal rechts neben dem Geldtransporter inkl. pulsierender Bodenzone bei bezahlbaren Run-Upgrades. Globale Hotkeys (`Tab`/`U` & `1`–`4`) von überall in der Mall werden über den Perk **Smartphone-Banking** (`4 Hype`) freigeschaltet.
+- **„Gamba“-Drops & aktive Turbo-Taste `[Q]`:**
+  - **Gamba-Drops (`6 Hype`):** Alle 20–30 s spawnt ein goldener Bonus-Koffer mit Lichtstrahl beim Transporter – Einsammeln zündet 10 Sek. lang **5× Ausgabetempo** inkl. Jackpot-Jingle.
+  - **Turbo-Taste `[Q]` (`7 Hype`):** Aktive Fähigkeit mit HUD-Fortschrittsbalken für 6 Sek. lang **3× Kassier-Tempo** (`25 s` Cooldown, stapelt multiplikativ mit Gamba auf bis zu **15×**!).
+- **Umbenennbare Bots, 3D-Nametags & „Thomas“-Gag:** Alle Mitläufer-Bots tragen jetzt schwebende 3D-Nametags (`THREE.Sprite`) mit Community-Standardnamen (u. a. *Thomas, Alina, Dävid, Basti, Vik, Sephiron, Domtendo, Mezzo-Hater, Spezi-Bot*), lassen sich im Pause-Menü dauerhaft umbenennen, und jeder Bot namens **Thomas** macht regelmäßig kurze Pausen mit lustigen Sprechblasen.
+- **„How to Play“-Modal:** Kompakter 4-Karten-Guide direkt im Titel- und Pause-Menü.
+- **Überspringbare Intro- & Outro-Cutscenes:** Kinobalken-Kamerafahrten beim ersten Start (Transporter-Crash & Polizei-Sirene vor der Mall, jederzeit im Titelmenü erneut abspielbar) und beim 50-Mrd.-€-Sieg (Atrium-Jubel aller 7 Verkäufer, Geldregen aus allen 7 Läden & Start der Tier-7-Raumfahrtrakete).
+- **Tageslicht-Atmosphäre, Speedrun-PB & Live-€/s-HUD:** Heller blauer Tageshimmel mit ziehenden Wolken und sonnendurchflutetem Glasdach, prominente **Personal-Best-Anzeige** inkl. `< 01:00.0` Sub-60-Speedrun-Anreiz im Titel- & Sieg-Screen sowie eine rollende **Live-`€/s`-Anzeige** im HUD.
+
 ## 1.4.0.1 – 2026-12-16
 
 ### Behoben

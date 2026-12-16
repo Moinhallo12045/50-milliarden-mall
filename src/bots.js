@@ -4,7 +4,13 @@ import {
   buildStylizedCharacter,
   relaxCharacterLimbs,
 } from './characterRig.js';
-import { ESCALATOR_SPEED, getBillStyle, getBotStats, getHighestUnlockedShop } from './economy.js';
+import {
+  DEFAULT_BOT_NAMES,
+  ESCALATOR_SPEED,
+  getBillStyle,
+  getBotStats,
+  getHighestUnlockedShop,
+} from './economy.js';
 import { SHOP_LAYOUTS, WORLD_CONFIG, getRampY } from './world.js';
 
 const BOT_COLORS = [
@@ -22,6 +28,65 @@ const BOT_COLORS = [
   '#34d399',
 ];
 
+const THOMAS_BREAK_LINES = [
+  'Kurz Spezi-Pause… 🥤',
+  'Moment, bin kurz AFK 😴',
+  'Thomas braucht ’ne Pause!',
+  'Kurz entspannt machen…',
+  'Wo war nochmal der Laden? 🤔',
+];
+
+function makeNametagTexture(name, accentColor) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 384;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+
+  // Rounded dark glass pill background
+  const r = 28;
+  ctx.beginPath();
+  ctx.moveTo(12 + r, 12);
+  ctx.lineTo(372 - r, 12);
+  ctx.quadraticCurveTo(372, 12, 372, 12 + r);
+  ctx.lineTo(372, 84 - r);
+  ctx.quadraticCurveTo(372, 84, 372 - r, 84);
+  ctx.lineTo(12 + r, 84);
+  ctx.quadraticCurveTo(12, 84, 12, 84 - r);
+  ctx.lineTo(12, 12 + r);
+  ctx.quadraticCurveTo(12, 12, 12 + r, 12);
+  ctx.closePath();
+
+  ctx.fillStyle = 'rgba(10, 15, 29, 0.88)';
+  ctx.fill();
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 6;
+  ctx.stroke();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 38px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(name, 192, 50, 320);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createNametagSprite(name, accentColor) {
+  const tex = makeNametagTexture(name, accentColor);
+  const mat = new THREE.SpriteMaterial({
+    map: tex,
+    transparent: true,
+    depthTest: true,
+    depthWrite: false,
+  });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(1.45, 0.36, 1);
+  sprite.position.set(0, 2.22, 0);
+  return sprite;
+}
+
 function buildRouteToShop(shop, laneJitter) {
   const layout = SHOP_LAYOUTS[shop.id];
   const points = [];
@@ -35,7 +100,6 @@ function buildRouteToShop(shop, laneJitter) {
       mode: 'ground',
     });
   } else {
-    // Upper floor route ALWAYS rides the RIGHT (UP) Escalator!
     const rampCenterX = (WORLD_CONFIG.rightRampX.min + WORLD_CONFIG.rightRampX.max) / 2;
     const rampX = rampCenterX + laneJitter * 0.28;
     points.push({ x: rampX, z: -1.8, mode: 'ground' });
@@ -84,7 +148,6 @@ function buildRouteToTruck(shop, laneJitter) {
     return reversed;
   }
 
-  // Descending from Upper Floor: ALWAYS ride the LEFT (DOWN) Escalator!
   const rampCenterX = (WORLD_CONFIG.leftRampX.min + WORLD_CONFIG.leftRampX.max) / 2;
   const rampX = rampCenterX + laneJitter * 0.28;
   const points = [];
@@ -112,10 +175,11 @@ function buildRouteToTruck(shop, laneJitter) {
 export function createBotManager(scene) {
   const bots = [];
 
-  function syncCount(targetCount) {
+  function syncCount(targetCount, botNames = DEFAULT_BOT_NAMES) {
     while (bots.length < targetCount) {
       const idx = bots.length;
       const color = BOT_COLORS[idx % BOT_COLORS.length];
+      const name = botNames[idx] ?? DEFAULT_BOT_NAMES[idx] ?? `Bot ${idx + 1}`;
       const mesh = buildStylizedCharacter({
         shirtColor: color,
         hatColor: color,
@@ -123,6 +187,9 @@ export function createBotManager(scene) {
         shoeColor: '#f8fafc',
         carryCash: true,
       });
+      const nametag = createNametagSprite(name, color);
+      mesh.add(nametag);
+
       const angle = (idx / Math.max(1, targetCount)) * Math.PI * 2;
       mesh.position.set(
         WORLD_CONFIG.pickupZone.x + Math.cos(angle) * 1.1,
@@ -133,7 +200,10 @@ export function createBotManager(scene) {
 
       bots.push({
         id: idx,
+        name,
+        color,
         mesh,
+        nametag,
         state: 'pickingUp',
         carriedCash: 0,
         targetShop: null,
@@ -143,12 +213,35 @@ export function createBotManager(scene) {
         walkPhase: idx * 1.3,
         particleAccum: 0,
         popupSpent: 0,
+        // Thomas-Gag state
+        thomasBreakTimer: 0,
+        thomasBreakCooldown: 11 + Math.random() * 5,
       });
     }
 
     while (bots.length > targetCount) {
       const removed = bots.pop();
+      if (removed.nametag?.material?.map) {
+        removed.nametag.material.map.dispose();
+      }
       scene.remove(removed.mesh);
+    }
+
+    syncNames(botNames);
+  }
+
+  function syncNames(botNames = DEFAULT_BOT_NAMES) {
+    for (let i = 0; i < bots.length; i++) {
+      const bot = bots[i];
+      const nextName = botNames[i] ?? DEFAULT_BOT_NAMES[i] ?? `Bot ${i + 1}`;
+      if (bot.name !== nextName) {
+        bot.name = nextName;
+        if (bot.nametag.material.map) {
+          bot.nametag.material.map.dispose();
+        }
+        bot.nametag.material.map = makeNametagTexture(nextName, bot.color);
+        bot.nametag.material.needsUpdate = true;
+      }
     }
   }
 
@@ -168,6 +261,8 @@ export function createBotManager(scene) {
       bot.wpIndex = 0;
       bot.particleAccum = 0;
       bot.popupSpent = 0;
+      bot.thomasBreakTimer = 0;
+      bot.thomasBreakCooldown = 11 + Math.random() * 5;
       bot.mesh.userData.cashStack.visible = false;
     }
   }
@@ -206,15 +301,14 @@ export function createBotManager(scene) {
       }
     }
 
-    // Proper Hip + Knee walk animation!
     bot.walkPhase += dt * speed * 2.2;
     animateCharacterWalk(bot.mesh, bot.walkPhase, { holdingCash, intensity: 1.0 });
 
     return bot.wpIndex >= bot.waypoints.length;
   }
 
-  function update(dt, { permUpgrades, runUpgrades, runSpent, onBotSpend }) {
-    syncCount(permUpgrades.bots ?? 0);
+  function update(dt, { permUpgrades, runUpgrades, runSpent, buffs, botNames, onBotSpend, onBotBubble }) {
+    syncCount(permUpgrades.bots ?? 0, botNames);
     if (bots.length === 0) return;
 
     const bestShop = getHighestUnlockedShop(runSpent);
@@ -222,8 +316,33 @@ export function createBotManager(scene) {
 
     for (const bot of bots) {
       const activeShop = bot.targetShop ?? bestShop;
-      const stats = getBotStats(permUpgrades, runUpgrades, activeShop);
+      const stats = getBotStats(permUpgrades, runUpgrades, activeShop, buffs);
       bot.mesh.userData.cashMat.color.set(billStyle.color);
+
+      // „Thomas“-Gag: Bot „Thomas“ macht regelmäßig kurze Pausen mit lustiger Sprechblase!
+      const isThomas = bot.name.trim().toLowerCase() === 'thomas';
+      if (isThomas && (bot.state === 'toShop' || bot.state === 'toTruck')) {
+        if (bot.thomasBreakTimer > 0) {
+          bot.thomasBreakTimer = Math.max(0, bot.thomasBreakTimer - dt);
+          relaxCharacterLimbs(bot.mesh, { holdingCash: bot.state === 'toShop' });
+          continue;
+        }
+        bot.thomasBreakCooldown -= dt;
+        if (bot.thomasBreakCooldown <= 0) {
+          bot.thomasBreakTimer = 3.2;
+          bot.thomasBreakCooldown = 17 + Math.random() * 8;
+          if (onBotBubble) {
+            const line =
+              THOMAS_BREAK_LINES[Math.floor(Math.random() * THOMAS_BREAK_LINES.length)];
+            onBotBubble(
+              new THREE.Vector3(bot.mesh.position.x, bot.mesh.position.y + 2.55, bot.mesh.position.z),
+              `Thomas: ${line}`,
+              '#fde047',
+            );
+          }
+          continue;
+        }
+      }
 
       if (bot.state === 'pickingUp') {
         relaxCharacterLimbs(bot.mesh, { holdingCash: bot.carriedCash > 0.1 });
@@ -290,6 +409,7 @@ export function createBotManager(scene) {
 
   return {
     syncCount,
+    syncNames,
     resetAllBots,
     update,
     get count() {

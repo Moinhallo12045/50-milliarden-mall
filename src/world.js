@@ -15,6 +15,8 @@ export const WORLD_CONFIG = {
   fountainObstacle: { minX: -2.3, maxX: 2.3, minZ: -36.8, maxZ: -32.2 },
   elevatorObstacle: { minX: -1.08, maxX: 1.08, minZ: -20.85, maxZ: -18.45 },
   elevatorUnloadZone: { x: 0, y: 0, z: -16.6, radius: 2.35 },
+  terminalObstacle: { minX: 4.55, maxX: 5.75, minZ: 4.45, maxZ: 5.65 },
+  terminalZone: { x: 3.9, y: 0, z: 4.0, radius: 2.45 },
   spawn: { x: 1.8, y: 0, z: 7.4, yaw: 0.16, pitch: -0.04 },
   pickupZone: {
     x: -1.2,
@@ -1370,6 +1372,8 @@ function buildShopProps(shopId, accentColor) {
     spinner.userData.spinSpeed = 0.55;
     group.add(spinner);
     group.userData.spinners = [spinner];
+    group.userData.rocketGroup = rocketHull;
+    group.userData.rocketSpinner = spinner;
   } else {
     const box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), metalMat);
     box.position.set(1.5, 0.5, 0);
@@ -1730,6 +1734,191 @@ function buildAtriumFountain() {
   return group;
 }
 
+function makeTerminalScreenTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 384;
+  const ctx = canvas.getContext('2d');
+
+  const grad = ctx.createLinearGradient(0, 0, 512, 384);
+  grad.addColorStop(0, '#0f172a');
+  grad.addColorStop(1, '#1e293b');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 384);
+
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 12;
+  ctx.strokeRect(12, 12, 488, 360);
+
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(42, 36, 428, 56);
+  ctx.fillStyle = '#090d16';
+  ctx.font = '900 32px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('UPGRADE-TERMINAL', 256, 65);
+
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = '800 28px system-ui, -apple-system, sans-serif';
+  ctx.fillText('20 % CASHBACK INVESTIEREN', 256, 144);
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '700 24px system-ui, -apple-system, sans-serif';
+  ctx.fillText('[1] Kapazität   [2] Tempo', 256, 206);
+  ctx.fillText('[3] Kasse       [4] Aufzug', 256, 246);
+
+  ctx.fillStyle = '#4ade80';
+  ctx.font = '900 30px system-ui, -apple-system, sans-serif';
+  ctx.fillText('[E] / [Tab] / [U] ÖFFNEN', 256, 320);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function buildUpgradeTerminal() {
+  const group = new THREE.Group();
+  group.position.set(5.1, 0, 5.05);
+  group.rotation.y = -0.78;
+
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: '#1e293b',
+    metalness: 0.65,
+    roughness: 0.25,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: '#facc15',
+    metalness: 0.85,
+    roughness: 0.2,
+  });
+
+  // Base pedestal
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.78, 0.24, 24), bodyMat);
+  base.position.y = 0.12;
+  const column = new THREE.Mesh(new THREE.BoxGeometry(0.96, 2.35, 0.56), bodyMat);
+  column.position.y = 1.32;
+  group.add(base, column);
+
+  // Angled glowing touchscreen display
+  const screenTex = makeTerminalScreenTexture();
+  const screenMat = new THREE.MeshStandardMaterial({
+    map: screenTex,
+    emissive: '#ffffff',
+    emissiveMap: screenTex,
+    emissiveIntensity: 0.45,
+    roughness: 0.2,
+  });
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 0.88), screenMat);
+  screen.position.set(0, 1.72, 0.34);
+  screen.rotation.x = -0.18;
+  group.add(screen);
+
+  const screenFrame = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.96, 0.08), trimMat);
+  screenFrame.position.set(0, 1.72, 0.29);
+  screenFrame.rotation.x = -0.18;
+  group.add(screenFrame);
+
+  // Pulsing top beacon bar (glows bright green/gold when an upgrade is affordable!)
+  const beaconMat = new THREE.MeshStandardMaterial({
+    color: '#38bdf8',
+    emissive: '#38bdf8',
+    emissiveIntensity: 0.9,
+  });
+  const beacon = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.92, 8, 14), beaconMat);
+  beacon.rotation.z = Math.PI / 2;
+  beacon.position.set(0, 2.62, 0);
+  group.add(beacon);
+
+  enableShadows(group, true, true);
+  group.userData = { beaconMat };
+  return group;
+}
+
+function buildGambaBriefcase() {
+  const group = new THREE.Group();
+  group.visible = false;
+
+  const caseMat = new THREE.MeshPhysicalMaterial({
+    color: '#facc15',
+    metalness: 0.88,
+    roughness: 0.16,
+    clearcoat: 1.0,
+    emissive: '#ca8a04',
+    emissiveIntensity: 0.55,
+  });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: '#a855f7',
+    emissive: '#d946ef',
+    emissiveIntensity: 1.4,
+    roughness: 0.2,
+  });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.52, 0.28), caseMat);
+  body.position.y = 0.72;
+  const band = new THREE.Mesh(new THREE.BoxGeometry(0.79, 0.12, 0.31), accentMat);
+  band.position.y = 0.72;
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.032, 8, 16, Math.PI), accentMat);
+  handle.position.y = 1.02;
+  group.add(body, band, handle);
+
+  // Orbiting glowing halo + vertical light beacon beam so you spot Gamba drops instantly!
+  const halo = new THREE.Mesh(
+    new THREE.TorusGeometry(0.95, 0.055, 10, 36),
+    new THREE.MeshBasicMaterial({ color: '#fde047' }),
+  );
+  halo.rotation.x = Math.PI / 2;
+  halo.position.y = 0.12;
+  group.add(halo);
+
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.32, 0.68, 7.5, 20, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: '#fde047',
+      transparent: true,
+      opacity: 0.22,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  beam.position.y = 3.8;
+  group.add(beam);
+
+  group.userData = { body, band, handle, halo, beam };
+  return group;
+}
+
+function buildDaylightClouds() {
+  const clouds = new THREE.Group();
+  const cloudMat = new THREE.MeshBasicMaterial({
+    color: '#ffffff',
+    transparent: true,
+    opacity: 0.88,
+  });
+  const cloudCenters = [
+    [-16, 15, 28, 1.3],
+    [6, 17, 34, 1.5],
+    [22, 14, 29, 1.1],
+    [-4, 19, -76, 1.8],
+    [18, 18, -72, 1.4],
+  ];
+  for (const [cx, cy, cz, sc] of cloudCenters) {
+    const c = new THREE.Group();
+    c.position.set(cx, cy, cz);
+    for (const [px, py, pz, r] of [
+      [0, 0, 0, 2.2],
+      [-2.1, -0.4, 0.3, 1.6],
+      [2.2, -0.3, -0.2, 1.7],
+      [0.8, 0.7, 0.2, 1.5],
+    ]) {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(r * sc, 14, 10), cloudMat);
+      puff.position.set(px * sc, py * sc, pz * sc);
+      c.add(puff);
+    }
+    clouds.add(c);
+  }
+  return clouds;
+}
+
 function buildChandelier(zPos) {
   const group = new THREE.Group();
   group.position.set(0, WORLD_CONFIG.ceilingY - 1.9, zPos);
@@ -1859,16 +2048,17 @@ export function buildMallWorld(scene) {
   const mallGroup = new THREE.Group();
   scene.add(mallGroup);
 
-  scene.background = new THREE.Color('#0c1428');
-  scene.fog = new THREE.Fog('#101b33', 42, 110);
+  // Bright, crisp sunlit daylight sky & horizon atmosphere (v2.0!)
+  scene.background = new THREE.Color('#7ec8f8');
+  scene.fog = new THREE.Fog('#c8e6fb', 48, 132);
 
-  // Rich multi-layered lighting with real-time directional skylight shadows
-  const hemiLight = new THREE.HemisphereLight('#f8fafc', '#334155', 1.1);
-  hemiLight.position.set(0, 18, -20);
+  // Rich sunlit daylight lighting with soft architectural shadows
+  const hemiLight = new THREE.HemisphereLight('#f8fafc', '#94a3b8', 1.32);
+  hemiLight.position.set(0, 20, -20);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight('#fff8eb', 1.35);
-  sunLight.position.set(10, 26, 8);
+  const sunLight = new THREE.DirectionalLight('#fffdf2', 1.48);
+  sunLight.position.set(12, 28, 12);
   sunLight.target.position.set(0, 0, -24);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
@@ -1882,11 +2072,11 @@ export function buildMallWorld(scene) {
   sunLight.shadow.normalBias = 0.03;
   scene.add(sunLight, sunLight.target);
 
-  const atriumGlow = new THREE.PointLight('#e0f2fe', 1.8, 52, 1.3);
+  const atriumGlow = new THREE.PointLight('#f0f9ff', 1.35, 52, 1.3);
   atriumGlow.position.set(0, 11.2, -34);
   scene.add(atriumGlow);
 
-  const entranceFill = new THREE.PointLight('#fef3c7', 1.1, 26, 1.4);
+  const entranceFill = new THREE.PointLight('#fffbeb', 1.0, 26, 1.4);
   entranceFill.position.set(-1.5, 5.2, 4.5);
   scene.add(entranceFill);
 
@@ -1895,6 +2085,10 @@ export function buildMallWorld(scene) {
   const policeBlueLight = new THREE.PointLight('#3b82f6', 1.2, 30, 1.4);
   policeBlueLight.position.set(4.5, 4.5, 13.5);
   scene.add(policeRedLight, policeBlueLight);
+
+  // Daylight sky clouds drifting outside the glass entrance & roof
+  const daylightClouds = buildDaylightClouds();
+  mallGroup.add(daylightClouds);
 
   // Polished reflective marble concourse floor
   const groundTex = makeLuxuryMarbleTexture('#dde6f2', '#f1f5fa', '#94a3b8');
@@ -1914,13 +2108,13 @@ export function buildMallWorld(scene) {
   groundFloor.receiveShadow = true;
   mallGroup.add(groundFloor);
 
-  // Outside sidewalk plaza (visible through front glass entrance!)
+  // Sunlit daylight concrete sidewalk plaza outside the front glass facade
   const outsidePlaza = new THREE.Mesh(
-    new THREE.PlaneGeometry(36, 18),
-    new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.8 }),
+    new THREE.PlaneGeometry(44, 24),
+    new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.75 }),
   );
   outsidePlaza.rotation.x = -Math.PI / 2;
-  outsidePlaza.position.set(0, -0.02, 20);
+  outsidePlaza.position.set(0, -0.02, 22);
   mallGroup.add(outsidePlaza);
 
   const wallMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.55 });
@@ -1992,10 +2186,15 @@ export function buildMallWorld(scene) {
   frontHeader.position.set(0, 11.9, 11.2);
   mallGroup.add(frontGlassLeft, frontGlassRight, frontHeader);
 
-  // Vaulted skylight canopy + dramatic ceiling steel arches + chandeliers!
+  // Bright sunlit glass skylight canopy (semi-transparent so daylight sky shines in!)
   const skylightRoof = new THREE.Mesh(
     new THREE.PlaneGeometry(24, 70),
-    new THREE.MeshBasicMaterial({ color: '#dbeafe', side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({
+      color: '#e0f2fe',
+      transparent: true,
+      opacity: 0.36,
+      side: THREE.DoubleSide,
+    }),
   );
   skylightRoof.rotation.x = Math.PI / 2;
   skylightRoof.position.set(0, WORLD_CONFIG.ceilingY, -22);
@@ -2244,6 +2443,24 @@ export function buildMallWorld(scene) {
   );
   mallGroup.add(pickupRing);
 
+  // Physical 3D Upgrade Terminal right beside the Armored Truck + pulsing floor zone!
+  const upgradeTerminal = buildUpgradeTerminal();
+  mallGroup.add(upgradeTerminal);
+
+  const terminalRing = makeZoneRing('#facc15', WORLD_CONFIG.terminalZone.radius);
+  terminalRing.position.set(
+    WORLD_CONFIG.terminalZone.x,
+    WORLD_CONFIG.terminalZone.y,
+    WORLD_CONFIG.terminalZone.z,
+  );
+  mallGroup.add(terminalRing);
+
+  // Rare glowing Gamba Bonus Briefcase (spawns near Van when Perk unlocked!)
+  const gambaBriefcase = buildGambaBriefcase();
+  mallGroup.add(gambaBriefcase);
+  let gambaActive = false;
+  let gambaLifeLeft = 0;
+
   const fountain = buildAtriumFountain();
   mallGroup.add(fountain);
 
@@ -2314,6 +2531,7 @@ export function buildMallWorld(scene) {
   // =========================================================================
   const shopVisuals = {};
   const animatedSpinners = [];
+  let spaceRocketSpinner = null;
 
   for (const shop of SHOPS) {
     const layout = SHOP_LAYOUTS[shop.id];
@@ -2424,6 +2642,9 @@ export function buildMallWorld(scene) {
     if (props.userData.spinners) {
       animatedSpinners.push(...props.userData.spinners);
     }
+    if (props.userData.rocketSpinner) {
+      spaceRocketSpinner = props.userData.rocketSpinner;
+    }
 
     const zoneRing = makeZoneRing(shop.color, layout.zoneRadius);
     zoneRing.position.set(layout.zoneX, layout.y, layout.zoneZ);
@@ -2499,12 +2720,79 @@ export function buildMallWorld(scene) {
     }
   }
 
+  function spawnGambaBriefcase(lifetimeSec = 18) {
+    // Pick a clean visible spot around the Armored Truck plaza
+    const spots = [
+      [0.8, 1.4],
+      [-0.4, 5.2],
+      [1.8, 3.2],
+      [-2.1, 0.8],
+      [2.2, 1.2],
+    ];
+    const [gx, gz] = spots[Math.floor(Math.random() * spots.length)];
+    gambaBriefcase.position.set(gx, 0, gz);
+    gambaBriefcase.visible = true;
+    gambaActive = true;
+    gambaLifeLeft = lifetimeSec;
+    return { x: gx, z: gz };
+  }
+
+  function clearGambaBriefcase() {
+    gambaActive = false;
+    gambaLifeLeft = 0;
+    gambaBriefcase.visible = false;
+  }
+
+  function checkGambaPickup(playerPos) {
+    if (!gambaActive || !playerPos || playerPos.y > 1.5) return false;
+    const d = Math.hypot(
+      playerPos.x - gambaBriefcase.position.x,
+      playerPos.z - gambaBriefcase.position.z,
+    );
+    if (d <= 2.15) {
+      const origin = gambaBriefcase.position.clone().add(new THREE.Vector3(0, 1.0, 0));
+      clearGambaBriefcase();
+      cashParticles.spawn(origin, origin.clone().add(new THREE.Vector3(0, 3.0, 0)), 7, 14);
+      return true;
+    }
+    return false;
+  }
+
+  function setRocketLaunchProgress(progress) {
+    if (!spaceRocketSpinner) return;
+    const t = THREE.MathUtils.clamp(progress, 0, 1);
+    spaceRocketSpinner.position.y = 0.3 + t * t * 9.5;
+  }
+
+  function spawnVictoryCashRain(billSizeLevel = 7) {
+    const atriumCenter = new THREE.Vector3(0, 4.5, -34.5);
+    for (const shop of SHOPS) {
+      const layout = SHOP_LAYOUTS[shop.id];
+      if (!layout) continue;
+      cashParticles.spawn(
+        layout.counterTarget,
+        atriumCenter.clone().add(
+          new THREE.Vector3(
+            (Math.random() - 0.5) * 8,
+            Math.random() * 5,
+            (Math.random() - 0.5) * 14,
+          ),
+        ),
+        Math.max(billSizeLevel, shop.tier),
+        2,
+      );
+    }
+  }
+
   function setShadowsEnabled(enabled) {
     sunLight.castShadow = Boolean(enabled);
   }
 
-  function update(dt, timeRemaining, activeZoneId) {
+  function update(dt, timeRemaining, activeZoneId, { upgradeAffordable = false } = {}) {
     animTime += dt;
+
+    // Gentle daylight cloud drift
+    daylightClouds.position.x = Math.sin(animTime * 0.04) * 6;
 
     // Scroll counter-directional escalator belts in opposite directions!
     rampUpTex.offset.y -= dt * 0.78;
@@ -2534,6 +2822,40 @@ export function buildMallWorld(scene) {
     pickupRing.userData.innerFill.material.opacity = pickupActive
       ? 0.36
       : 0.16 + Math.sin(animTime * 3.5) * 0.05;
+
+    // Upgrade Terminal floor ring & top beacon pulse vibrantly when an upgrade is affordable!
+    const termActive = activeZoneId === 'terminal';
+    const pulse = 0.5 + 0.5 * Math.sin(animTime * (upgradeAffordable ? 7.5 : 2.5));
+    terminalRing.userData.dashedRing.rotation.z += dt * (upgradeAffordable ? 3.4 : 0.9);
+    terminalRing.userData.outerRing.material.color.set(upgradeAffordable ? '#4ade80' : '#facc15');
+    terminalRing.userData.innerFill.material.color.set(upgradeAffordable ? '#4ade80' : '#facc15');
+    terminalRing.userData.innerFill.material.opacity = termActive
+      ? 0.42
+      : upgradeAffordable
+        ? 0.18 + pulse * 0.22
+        : 0.12;
+    upgradeTerminal.userData.beaconMat.color.set(upgradeAffordable ? '#4ade80' : '#38bdf8');
+    upgradeTerminal.userData.beaconMat.emissive.set(upgradeAffordable ? '#4ade80' : '#38bdf8');
+    upgradeTerminal.userData.beaconMat.emissiveIntensity = upgradeAffordable
+      ? 1.1 + pulse * 1.4
+      : 0.7;
+
+    // Gamba Briefcase bobbing, rotation & lifetime countdown
+    if (gambaActive) {
+      gambaLifeLeft -= dt;
+      if (gambaLifeLeft <= 0) {
+        clearGambaBriefcase();
+      } else {
+        const hover = 0.74 + Math.sin(animTime * 5.2) * 0.14;
+        gambaBriefcase.userData.body.position.y = hover;
+        gambaBriefcase.userData.band.position.y = hover;
+        gambaBriefcase.userData.handle.position.y = hover + 0.3;
+        gambaBriefcase.userData.body.rotation.y += dt * 2.4;
+        gambaBriefcase.userData.band.rotation.y += dt * 2.4;
+        gambaBriefcase.userData.handle.rotation.y += dt * 2.4;
+        gambaBriefcase.userData.halo.rotation.z += dt * 3.8;
+      }
+    }
 
     for (const shop of SHOPS) {
       const vis = shopVisuals[shop.id];
@@ -2565,6 +2887,12 @@ export function buildMallWorld(scene) {
     syncUnlockedShops,
     resetShopVisuals,
     setShadowsEnabled,
+    spawnGambaBriefcase,
+    clearGambaBriefcase,
+    checkGambaPickup,
+    isGambaActive: () => gambaActive,
+    setRocketLaunchProgress,
+    spawnVictoryCashRain,
     update,
   };
 }

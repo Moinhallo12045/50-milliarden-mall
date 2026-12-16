@@ -292,6 +292,7 @@ export function createPlayerController(camera) {
       resolveBoxCollision(pos, WORLD_CONFIG.truckObstacle, PLAYER_RADIUS);
       resolveBoxCollision(pos, WORLD_CONFIG.fountainObstacle, PLAYER_RADIUS);
       resolveBoxCollision(pos, WORLD_CONFIG.elevatorObstacle, PLAYER_RADIUS);
+      resolveBoxCollision(pos, WORLD_CONFIG.terminalObstacle, PLAYER_RADIUS);
 
       pos.x = THREE.MathUtils.clamp(pos.x, bounds.minX, bounds.maxX);
       pos.z = THREE.MathUtils.clamp(pos.z, bounds.minZ, bounds.maxZ);
@@ -361,7 +362,16 @@ export function createPlayerController(camera) {
       }
     }
 
-    // 2. Cash Elevator Auto-Unload Zone right between the escalators (EG)
+    // 2. Physical 3D Upgrade Terminal beside Armored Truck (EG)
+    const tz = WORLD_CONFIG.terminalZone;
+    if (Math.abs(pos.y - tz.y) < 1.6) {
+      const dist = Math.hypot(pos.x - tz.x, pos.z - tz.z);
+      if (dist <= tz.radius) {
+        return { type: 'terminal', id: 'terminal' };
+      }
+    }
+
+    // 3. Cash Elevator Auto-Unload Zone right between the escalators (EG)
     const ez = WORLD_CONFIG.elevatorUnloadZone;
     if (Math.abs(pos.y - ez.y) < 1.6) {
       const dist = Math.hypot(pos.x - ez.x, pos.z - ez.z);
@@ -370,7 +380,7 @@ export function createPlayerController(camera) {
       }
     }
 
-    // 3. Any of the 7 Shops
+    // 4. Any of the 7 Shops
     for (const shop of SHOPS) {
       const layout = SHOP_LAYOUTS[shop.id];
       if (Math.abs(pos.y - layout.y) > 1.8) continue;

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>50-Milliarden-Mall – 3D Incremental</title>
+    <title>50-Milliarden-Mall 2.0 – 3D Incremental</title>
   </head>
   <body>
     <canvas id="game-canvas"></canvas>
@@ -14,9 +14,20 @@
     <!-- 3D-Projected Floating +€ & NPC Speech Bubbles -->
     <div id="floating-popups" class="floating-popups" aria-hidden="true"></div>
 
+    <!-- Cinema Cutscene Overlay (Intro & Outro with Skip) -->
+    <div id="cutscene-overlay" class="cutscene-overlay hidden">
+      <div class="cinema-bar cinema-bar-top"></div>
+      <div class="cinema-bar cinema-bar-bottom">
+        <div id="cutscene-caption" class="cutscene-caption"></div>
+        <button id="btn-skip-cutscene" class="btn btn-secondary cutscene-skip">
+          Überspringen [Leertaste]
+        </button>
+      </div>
+    </div>
+
     <!-- In-Game Minimalist HUD -->
     <div id="hud" class="hud hidden">
-      <!-- Top Left: Run / Floor / Guide -->
+      <!-- Top Left: Run / Floor / Bots / Automation -->
       <div class="hud-card hud-top-left">
         <div class="hud-meta-row">
           <span id="hud-run-badge" class="pill pill-blue">RUN #1</span>
@@ -27,10 +38,11 @@
         <div id="hud-auto-badge" class="hud-auto-line">Logistik: Inaktiv ([4])</div>
       </div>
 
-      <!-- Top Center: Police Timer + 50 Mrd Progress -->
+      <!-- Top Center: Police Timer + Live €/s + 50 Mrd Progress -->
       <div class="hud-card hud-top-center">
         <div class="timer-header">
           <span class="timer-label">POLIZEI TRIFFT EIN IN</span>
+          <span id="hud-live-rate" class="pill pill-green">⚡ 0 €/s</span>
           <span id="hud-endless-tag" class="pill pill-gold hidden">ENDLOS</span>
         </div>
         <div id="hud-timer" class="timer-value">02:30.0</div>
@@ -56,10 +68,16 @@
         </div>
       </div>
 
+      <!-- Active Buffs Banner (Gamba 5x / Turbo 3x) -->
+      <div id="hud-buff-bar" class="hud-buff-bar">
+        <div id="buff-gamba" class="buff-pill buff-gamba hidden">🎰 GAMBA 5× • 10.0s</div>
+        <div id="buff-turbo" class="buff-pill buff-turbo hidden">⚡ TURBO 3× • 6.0s</div>
+      </div>
+
       <!-- Top Right: Controls & Quick Buy Hotkeys -->
       <div class="hud-card hud-top-right">
         <div class="controls-mini">
-          <span><kbd>Tab</kbd>/<kbd>U</kbd> Upgrades</span>
+          <span id="hud-banking-mode" class="banking-tag">Terminal am Van</span>
           <span><kbd>M</kbd> <span id="hud-mute-text">Ton An</span></span>
           <span><kbd>Esc</kbd> Pause</span>
         </div>
@@ -102,6 +120,17 @@
         </div>
       </div>
 
+      <!-- Bottom Center: Active Skill [Q] Turbo Widget -->
+      <div id="hud-turbo-widget" class="hud-card hud-bottom-center hidden">
+        <div class="turbo-row">
+          <span class="turbo-key"><kbd>Q</kbd> TURBO 3×</span>
+          <span id="hud-turbo-status" class="turbo-status">BEREIT</span>
+        </div>
+        <div class="progress-track thin-track">
+          <div id="hud-turbo-fill" class="progress-fill turbo-fill" style="width: 100%"></div>
+        </div>
+      </div>
+
       <!-- Bottom Right: Cashback & Hype -->
       <div class="hud-card hud-bottom-right">
         <div class="currency-row">
@@ -127,56 +156,97 @@
     ===================================================================== -->
     <div id="overlay-title" class="overlay">
       <div class="modal modal-hero">
-        <div class="hero-kicker">3D FIRST-PERSON INCREMENTAL • PRESTIGE-RUNNER</div>
+        <div class="hero-kicker">VERSION 2.0 • 3D FIRST-PERSON INCREMENTAL • PRESTIGE-RUNNER</div>
         <h1 class="hero-title">50-MILLIARDEN-MALL</h1>
         <p class="hero-subtitle">
-          Ein Geldtransporter ist direkt in den Mall-Eingang gekracht! Schnapp dir so viel Bargeld wie
-          möglich und gib <strong>50.000.000.000 €</strong> innerhalb eines Runs aus, bevor die Polizei eintrifft.
+          Ein Geldtransporter ist am helllichten Tag in die Mall gekracht! Schnapp dir so viel Bargeld wie
+          möglich und gib <strong>50.000.000.000 €</strong> in einem einzigen Run aus, bevor die Polizei eintrifft.
         </p>
 
-        <div class="how-to-grid">
-          <div class="how-to-item">
-            <div class="step-num">1</div>
-            <div>
-              <strong>Bargeld greifen</strong>
-              <p>Am Transporter <kbd>E</kbd> gedrückt halten, bis deine Hände voll sind.</p>
-            </div>
-          </div>
-          <div class="how-to-item">
-            <div class="step-num">2</div>
-            <div>
-              <strong>7 Läden auf 2 Etagen</strong>
-              <p>In Kaufzonen <kbd>E</kbd> halten. Über die Rolltreppen geht’s ins Luxus-OG!</p>
-            </div>
-          </div>
-          <div class="how-to-item">
-            <div class="step-num">3</div>
-            <div>
-              <strong>Upgrades & Prestige</strong>
-              <p>Mit Cashback (<kbd>Tab</kbd>/<kbd>U</kbd>) boosten und per Hype dauerhaft skalieren.</p>
-            </div>
-          </div>
+        <div id="title-pb-banner" class="pb-banner">
+          ⏱️ Speedrun-Ziel: 50 Mrd. € unter <strong>01:00.0</strong> schaffen!
         </div>
 
         <div id="title-save-summary" class="save-summary hidden"></div>
 
         <div class="modal-actions">
           <button id="btn-start-game" class="btn btn-primary btn-lg">In die Mall starten</button>
-          <button id="btn-title-prestige" class="btn btn-secondary hidden">Prestige-Upgrades</button>
+          <button id="btn-title-prestige" class="btn btn-perm hidden">2D-Hype-Skilltree</button>
+          <button id="btn-title-howto" class="btn btn-secondary">How to Play</button>
+          <button id="btn-title-intro" class="btn btn-secondary">Intro ansehen</button>
         </div>
 
         <div class="controls-footer">
           <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Laufen</span>
           <span><kbd>Shift</kbd> Sprint</span>
-          <span><kbd>Maus</kbd> Umsehen</span>
-          <span><kbd>E</kbd> Halten: Nehmen / Kaufen</span>
+          <span><kbd>E</kbd> Nehmen / Kaufen / Terminal</span>
+          <span><kbd>Q</kbd> Turbo-Skill</span>
           <span><kbd>Tab</kbd> / <kbd>U</kbd> Upgrades</span>
         </div>
       </div>
     </div>
 
     <!-- =====================================================================
-         TEMPORARY RUN-UPGRADES MODAL (Tab / U)
+         HOW TO PLAY MODAL (4-Card Guide)
+    ===================================================================== -->
+    <div id="overlay-howto" class="overlay hidden">
+      <div class="modal modal-wide">
+        <div class="modal-top-bar">
+          <div>
+            <div class="kicker-row">
+              <span class="pill pill-blue">HOW TO PLAY</span>
+              <span class="pill pill-gold">4-SCHRITTE-GUIDE</span>
+            </div>
+            <h2>So knacks du die 50 Milliarden €</h2>
+          </div>
+        </div>
+
+        <div class="howto-grid-4">
+          <div class="howto-card">
+            <div class="howto-icon">🚐</div>
+            <h3>1. Bargeld &amp; Gamba holen</h3>
+            <p>
+              Schnapp dir am gecrashten Transporter mit <kbd>E</kbd> Bargeld (später vollautomatisch per
+              <strong>Geld-Staubsauger</strong>). Achte auf goldene <strong>Gamba-Koffer</strong> für 10 s
+              <strong>5× Ausgabetempo</strong>!
+            </p>
+          </div>
+          <div class="howto-card">
+            <div class="howto-icon">🛍️</div>
+            <h3>2. Ausgeben &amp; Rolltreppen</h3>
+            <p>
+              Gib Geld in freigeschalteten Läden aus – 20 % landen als <strong>Cashback</strong> auf deinem Konto.
+              Rechts trägt dich die grüne Rolltreppe mit Boost hoch ins 1. OG, links fährt orange runter!
+            </p>
+          </div>
+          <div class="howto-card">
+            <div class="howto-icon">🖥️</div>
+            <h3>3. Terminal &amp; Automation</h3>
+            <p>
+              Investiere Cashback am <strong>3D-Upgrade-Terminal</strong> neben dem Van (oder von überall mit
+              <em>Smartphone-Banking</em>). Mit <kbd>4</kbd> baust du <strong>Fließbänder</strong> und den
+              <strong>1.-Stock-Geld-Aufzug</strong>!
+            </p>
+          </div>
+          <div class="howto-card">
+            <div class="howto-icon">🌳</div>
+            <h3>4. 2D-Skilltree, Bots &amp; PB</h3>
+            <p>
+              Wandle Run-Umsatz in <strong>Hype</strong> um, schalte im 2D-Skilltree <kbd>Q</kbd>-Turbo,
+              umbenennbare Bots (wie <em>Thomas</em>) &amp; Perks frei (100 % Respec!) und jage die
+              <strong>Sub-60-Sekunden-PB</strong>!
+            </p>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button id="btn-close-howto" class="btn btn-primary">Verstanden – los geht’s!</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         TEMPORARY RUN-UPGRADES MODAL (Terminal / Tab / U)
     ===================================================================== -->
     <div id="overlay-upgrades" class="overlay hidden">
       <div class="modal modal-wide">
@@ -208,47 +278,68 @@
     </div>
 
     <!-- =====================================================================
-         PAUSE OVERLAY (Esc)
+         PAUSE OVERLAY (Esc) + BOT NAME EDITOR
     ===================================================================== -->
     <div id="overlay-pause" class="overlay hidden">
-      <div class="modal modal-compact">
+      <div class="modal modal-pause">
         <div class="pill pill-slate">PAUSIERT</div>
         <h2>Kurze Verschnaufpause</h2>
         <p class="muted-text">Der Polizei-Timer ist angehalten. Klicke auf Weiterspielen, um die Maus wieder zu sperren.</p>
 
-        <div class="pause-controls-list">
-          <div><kbd>WASD</kbd> + <kbd>Shift</kbd><span>Laufen & Sprinten (Rampen ins OG)</span></div>
-          <div><kbd>E</kbd> gedrückt halten<span>Geld aufnehmen & in Kaufzonen ausgeben</span></div>
-          <div><kbd>Tab</kbd> / <kbd>U</kbd> oder <kbd>1</kbd>–<kbd>4</kbd><span>Run-Upgrades &amp; Fließbänder/Aufzug kaufen</span></div>
-          <div><kbd>M</kbd><span>Web-Audio-Sound an / aus</span></div>
-        </div>
+        <div class="pause-grid">
+          <div class="pause-col">
+            <div class="pause-controls-list">
+              <div><kbd>WASD</kbd> + <kbd>Shift</kbd><span>Laufen &amp; Sprinten</span></div>
+              <div><kbd>E</kbd><span>Nehmen / Kaufen / 3D-Terminal</span></div>
+              <div><kbd>Tab</kbd> / <kbd>U</kbd> / <kbd>1</kbd>–<kbd>4</kbd><span>Run-Upgrades (Terminal / Mobile)</span></div>
+              <div><kbd>Q</kbd><span>Aktiver Turbo-Skill (3× Tempo)</span></div>
+              <div><kbd>M</kbd><span>Web-Audio-Sound an / aus</span></div>
+            </div>
 
-        <div class="modal-actions vertical">
-          <button id="btn-resume" class="btn btn-primary">Weiterspielen</button>
-          <button id="btn-pause-graphics" class="btn btn-secondary">Grafik: Hoch (Bloom &amp; Schatten)</button>
-          <button id="btn-pause-mute" class="btn btn-secondary">Sound: An</button>
-          <button id="btn-early-prestige" class="btn btn-warning">Run jetzt beenden &amp; Hype einsammeln</button>
-          <button id="btn-reset-save" class="btn btn-danger-ghost">Spielstand zurücksetzen</button>
+            <div class="modal-actions vertical">
+              <button id="btn-resume" class="btn btn-primary">Weiterspielen</button>
+              <div class="btn-row-2">
+                <button id="btn-pause-howto" class="btn btn-secondary">How to Play</button>
+                <button id="btn-pause-mute" class="btn btn-secondary">Sound: An</button>
+              </div>
+              <button id="btn-pause-graphics" class="btn btn-secondary">Grafik: Hoch (Bloom &amp; Schatten)</button>
+              <button id="btn-early-prestige" class="btn btn-warning">Run beenden &amp; zum 2D-Skilltree</button>
+              <button id="btn-reset-save" class="btn btn-danger-ghost">Spielstand zurücksetzen</button>
+            </div>
+          </div>
+
+          <div class="pause-col bot-editor-box">
+            <div class="bot-editor-head">
+              <h3>Mitläufer-Namen (3D-Nametags)</h3>
+              <span class="muted-text">Tipp: „Thomas“ macht Spezi-Pausen!</span>
+            </div>
+            <div id="pause-bot-names-list" class="bot-names-list"></div>
+          </div>
         </div>
       </div>
     </div>
 
     <!-- =====================================================================
-         PRESTIGE / RUN-END SCREEN (Timer = 0)
+         PRESTIGE / 2D HYPE SKILLTREE SCREEN
     ===================================================================== -->
     <div id="overlay-prestige" class="overlay hidden">
-      <div class="modal modal-wide modal-prestige">
+      <div class="modal modal-skilltree modal-prestige">
         <div class="modal-top-bar">
           <div>
             <div class="kicker-row">
               <span class="pill pill-red">POLIZEI EINGETROFFEN</span>
               <span id="prestige-run-pill" class="pill pill-blue">RUN #1 ABGESCHLOSSEN</span>
             </div>
-            <h2>Prestige-Auswertung</h2>
+            <h2>2D-Hype-Skilltree</h2>
           </div>
-          <div class="balance-box purple-box">
-            <span>Gesamtes Hype-Guthaben</span>
-            <strong id="prestige-hype-total">0 Hype</strong>
+          <div class="prestige-header-right">
+            <button id="btn-respec-hype" class="btn btn-warning btn-sm" title="Alle investierten Hype-Punkte 100 % zurückerstatten">
+              ↺ 100 % Respec
+            </button>
+            <div class="balance-box purple-box">
+              <span>Hype-Guthaben</span>
+              <strong id="prestige-hype-total">0 Hype</strong>
+            </div>
           </div>
         </div>
 
@@ -271,12 +362,32 @@
           </div>
         </div>
 
-        <div class="section-heading">
-          <h3>Permanente Prestige-Upgrades</h3>
-          <span class="muted-text">Bleiben über alle Runs dauerhaft erhalten</span>
+        <!-- Interactive 2D Node Graph + SVG Connections -->
+        <div class="skilltree-board">
+          <div class="branch-tag branch-tl">Komfort &amp; Zeit</div>
+          <div class="branch-tag branch-tr">Kasse &amp; Gamba</div>
+          <div class="branch-tag branch-br">Kraft &amp; Active Skill</div>
+          <div class="branch-tag branch-bl">Automation &amp; Crew</div>
+          <svg id="skilltree-svg" class="skilltree-svg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+          <div class="skilltree-core" style="left: 50%; top: 48%">★ HYPE</div>
+          <div id="skilltree-nodes" class="skilltree-nodes"></div>
         </div>
 
-        <div id="perm-upgrades-list" class="upgrade-grid perm-grid"></div>
+        <!-- Hover / Selected Node Vorher-Nachher Inspector -->
+        <div id="skilltree-inspector" class="skilltree-inspector">
+          <div class="inspector-main">
+            <div class="inspector-head">
+              <strong id="insp-title">Wähle einen Knoten im Skilltree</strong>
+              <span id="insp-branch" class="pill pill-purple">Prestige</span>
+              <span id="insp-level" class="upg-level">Lv. 0</span>
+            </div>
+            <div id="insp-desc" class="inspector-desc">
+              Fahre über einen Knoten oder klicke darauf, um Vorher/Nachher-Werte und Kosten zu sehen.
+            </div>
+            <div id="insp-preview" class="inspector-preview"></div>
+          </div>
+          <button id="btn-insp-buy" class="btn btn-perm" disabled>Kaufen</button>
+        </div>
 
         <div class="modal-actions space-between">
           <button id="btn-prestige-reset" class="btn btn-danger-ghost">Spielstand löschen</button>
@@ -286,15 +397,17 @@
     </div>
 
     <!-- =====================================================================
-         VICTORY SCREEN (50 Mrd. € in einem Run!)
+         VICTORY SCREEN (50 Mrd. € in einem Run + Personal Best!)
     ===================================================================== -->
     <div id="overlay-victory" class="overlay hidden">
       <div class="modal modal-hero modal-victory">
         <div class="hero-kicker gold-kicker">MISSION ERFÜLLT • 50.000.000.000 €</div>
         <h1 class="hero-title gold-gradient">50 MILLIARDEN AUSGEGEBEN!</h1>
         <p class="hero-subtitle">
-          Rild! Die Mall ist leergekauft, die Spezi-Vorräte sind gesichert und die Raketen bezahlt – bevor die Polizei dich schnappen konnte!
+          Rild! Die Mall ist leergekauft, die Spezi-Vorräte sind gesichert und die Rakete ist gezündet – bevor die Polizei dich schnappen konnte!
         </p>
+
+        <div id="victory-pb-badge" class="pb-banner victory-pb"></div>
 
         <div class="stats-grid">
           <div class="stat-tile">
@@ -302,12 +415,12 @@
             <strong id="victory-spent">50,00 Mrd. €</strong>
           </div>
           <div class="stat-tile">
-            <span>Benötigte Zeit</span>
+            <span>Run-Zeit</span>
             <strong id="victory-time">01:12.4</strong>
           </div>
           <div class="stat-tile">
-            <span>Geschafft in</span>
-            <strong id="victory-run">Run #5</strong>
+            <span>Personal Best (PB)</span>
+            <strong id="victory-pb">01:12.4</strong>
           </div>
           <div class="stat-tile">
             <span>Wartender Hype</span>
@@ -317,7 +430,7 @@
 
         <div class="modal-actions">
           <button id="btn-victory-endless" class="btn btn-primary btn-lg">Im Endlos-Modus weiterspielen</button>
-          <button id="btn-victory-prestige" class="btn btn-secondary btn-lg">Zur Prestige-Auswertung</button>
+          <button id="btn-victory-prestige" class="btn btn-perm btn-lg">Zum 2D-Hype-Skilltree</button>
         </div>
       </div>
     </div>

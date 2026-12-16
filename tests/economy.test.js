@@ -4,11 +4,16 @@ import {
   BASE_RUN_DURATION,
   BASE_WALK_SPEED,
   ESCALATOR_SPEED,
+  GAMBA_MULTIPLIER,
   GOAL_AMOUNT,
+  PERM_UPGRADES,
   SHOPS,
+  TURBO_MULTIPLIER,
   calculateHype,
+  calculateTotalInvestedHype,
   formatMoney,
   formatTimer,
+  getActiveBoostMultiplier,
   getAutomationStats,
   getBillStyle,
   getBotStats,
@@ -23,6 +28,7 @@ import {
   getShopSpendRate,
   getUpgradeCost,
   getWalkSpeed,
+  isPermUpgradeUnlocked,
 } from '../src/economy.js';
 
 describe('economy formulas & balancing', () => {
@@ -161,5 +167,57 @@ describe('economy formulas & balancing', () => {
     expect(boosted.speedMult).toBeCloseTo(1.7, 5);
     expect(boosted.capacityMult).toBe(8);
     expect(boosted.throughputPerSec).toBeCloseTo(lv2.throughputPerSec * 1.7 * 8, 2);
+  });
+
+  it('validates 2D skilltree prerequisites, invested Hype sum & Gamba/Turbo multipliers', () => {
+    const empty = {
+      autoInteract: 0,
+      mobileBanking: 0,
+      policeDelay: 0,
+      billSize: 0,
+      gambaDrops: 0,
+      startCapacity: 0,
+      turboSkill: 0,
+      bots: 0,
+      logisticsSpeed: 0,
+      logisticsCapacity: 0,
+    };
+
+    // Root nodes are immediately unlocked, child nodes require their parent
+    expect(isPermUpgradeUnlocked('autoInteract', empty)).toBe(true);
+    expect(isPermUpgradeUnlocked('mobileBanking', empty)).toBe(false);
+    expect(isPermUpgradeUnlocked('gambaDrops', empty)).toBe(false);
+    expect(isPermUpgradeUnlocked('turboSkill', empty)).toBe(false);
+
+    expect(isPermUpgradeUnlocked('mobileBanking', { ...empty, autoInteract: 1 })).toBe(true);
+    expect(isPermUpgradeUnlocked('gambaDrops', { ...empty, billSize: 1 })).toBe(true);
+    expect(isPermUpgradeUnlocked('turboSkill', { ...empty, startCapacity: 1 })).toBe(true);
+
+    // Exact sum of invested Hype across multi-level & single-level perks
+    const invested = calculateTotalInvestedHype({
+      ...empty,
+      autoInteract: 1, // 2
+      mobileBanking: 1, // 4
+      policeDelay: 2, // 3 + round(3*1.8)=5 => 8
+    });
+    expect(invested).toBe(
+      PERM_UPGRADES.autoInteract.baseCost +
+        PERM_UPGRADES.mobileBanking.baseCost +
+        getPermUpgradeCost('policeDelay', 0) +
+        getPermUpgradeCost('policeDelay', 1),
+    );
+
+    // Active Buff multipliers stack multiplicatively (5x Gamba * 3x Turbo = 15x)
+    expect(getActiveBoostMultiplier({ gambaTimer: 0, turboActiveTimer: 0 })).toBe(1);
+    expect(getActiveBoostMultiplier({ gambaTimer: 5, turboActiveTimer: 0 })).toBe(GAMBA_MULTIPLIER);
+    expect(getActiveBoostMultiplier({ gambaTimer: 0, turboActiveTimer: 3 })).toBe(TURBO_MULTIPLIER);
+    expect(getActiveBoostMultiplier({ gambaTimer: 5, turboActiveTimer: 3 })).toBe(
+      GAMBA_MULTIPLIER * TURBO_MULTIPLIER,
+    );
+
+    const baseRun = { capacity: 0, speed: 0, checkout: 0, automation: 2 };
+    const baseRate = getShopSpendRate(SHOPS[0], baseRun);
+    const boostedRate = getShopSpendRate(SHOPS[0], baseRun, { gambaTimer: 4, turboActiveTimer: 2 });
+    expect(boostedRate).toBeCloseTo(baseRate * 15, 5);
   });
 });

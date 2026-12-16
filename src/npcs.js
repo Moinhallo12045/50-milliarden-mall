@@ -275,6 +275,12 @@ export function createNPCManager(scene) {
     }
   }
 
+  function triggerAllCheer(duration = 1.5) {
+    for (const keeper of shopkeepers.values()) {
+      keeper.cheerTimer = Math.max(keeper.cheerTimer, duration);
+    }
+  }
+
   function update(dt, { playerPos, timeRemaining, onBubble }) {
     time += dt;
     globalBubbleCooldown = Math.max(0, globalBubbleCooldown - dt);
@@ -378,6 +384,7 @@ export function createNPCManager(scene) {
 
   return {
     triggerShopCheer,
+    triggerAllCheer,
     update,
     get totalCount() {
       return shopkeepers.size + visitors.length + officers.length;

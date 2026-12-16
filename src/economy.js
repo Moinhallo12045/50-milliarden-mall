@@ -8,6 +8,34 @@ export const SPRINT_MULTIPLIER = 1.48;
 export const PICKUP_FILL_SECONDS = 0.85; // Volles Inventar am Transporter in ~0,85s
 export const ESCALATOR_SPEED = 4.5; // Förderband-Tempo (m/s): Rechts hoch (-Z), Links runter (+Z)
 
+// Action & Escalation constants (v2.0)
+export const GAMBA_DURATION = 10; // Sekunden
+export const GAMBA_MULTIPLIER = 5; // 5× Ausgabetempo
+export const GAMBA_SPAWN_MIN_SEC = 20;
+export const GAMBA_SPAWN_MAX_SEC = 30;
+export const GAMBA_LIFETIME_SEC = 18;
+
+export const TURBO_DURATION = 6; // Sekunden
+export const TURBO_MULTIPLIER = 3; // 3× Kassier-Tempo
+export const TURBO_COOLDOWN = 25; // Sekunden Gesamt-Cooldown
+
+export const SPEEDRUN_TARGET_SECONDS = 60; // Sub-60-Sekunden-Anreiz
+
+export const DEFAULT_BOT_NAMES = [
+  'Thomas',
+  'Alina',
+  'Dävid',
+  'Basti',
+  'Vik',
+  'Sephiron',
+  'Domtendo',
+  'Mezzo-Hater',
+  'Spezi-Bot',
+  'Monopoly-Boss',
+  'Weddit-Mod',
+  'Rild-Runner',
+];
+
 export const SHOPS = [
   {
     id: 'kiosk',
@@ -134,42 +162,135 @@ export const RUN_UPGRADES = {
     id: 'automation',
     name: 'Fließbänder & Aufzug',
     hotkey: '4',
-    effectLabel: 'Lv.1: EG-Fließbänder • Lv.2: 1.-Stock-Aufzug + Auto-Abladen • Lv.3+: +60 % Durchsatz',
+    effectLabel:
+      'Lv.1: EG-Fließbänder • Lv.2: 1.-Stock-Aufzug + Auto-Abladen • Lv.3+: +60 % Durchsatz',
     baseCost: 600,
     factor: 2.4,
     maxLevel: Infinity,
   },
 };
 
+export const SKILL_BRANCHES = {
+  comfort: { id: 'comfort', label: 'Komfort & Zeit', color: '#38bdf8' },
+  cash: { id: 'cash', label: 'Kasse & Gamba', color: '#facc15' },
+  active: { id: 'active', label: 'Kraft & Active Skill', color: '#f472b6' },
+  automation: { id: 'automation', label: 'Automation & Crew', color: '#4ade80' },
+};
+
+/**
+ * 2D-Hype-Skilltree (10 Knoten über 4 Äste, normalisierte Koordinaten x/y in %).
+ * Kern-Upgrades aus v1.4 hängen direkt am zentralen Hype-Kern (100 % Savegame-kompatibel),
+ * während spezialisierte Perks (Smartphone-Banking, Gamba-Koffer, [Q]-Turbo) als Ast-Enden verzweigen.
+ */
 export const PERM_UPGRADES = {
-  billSize: {
-    id: 'billSize',
-    name: 'Schein-Größe',
-    effectLabel: 'Geldwert pro Trage-Slot ×2',
-    baseCost: 5,
-    factor: 2.5,
-    maxLevel: Infinity,
+  autoInteract: {
+    id: 'autoInteract',
+    name: 'Geld-Staubsauger',
+    shortName: 'Staubsauger',
+    icon: '🧲',
+    branch: 'comfort',
+    parentId: null,
+    x: 28,
+    y: 22,
+    effectLabel: 'Automatisches Aufnehmen am Van & Ausgeben in allen Läden (kein [E] mehr nötig)',
+    baseCost: 2,
+    factor: 1.0,
+    maxLevel: 1,
+  },
+  mobileBanking: {
+    id: 'mobileBanking',
+    name: 'Smartphone-Banking',
+    shortName: 'Mobile-App',
+    icon: '📱',
+    branch: 'comfort',
+    parentId: 'autoInteract',
+    x: 10,
+    y: 22,
+    effectLabel: 'Run-Upgrades ([Tab]/[U] & [1]–[4]) von überall öffnen – ohne Terminal am Van',
+    baseCost: 4,
+    factor: 1.0,
+    maxLevel: 1,
   },
   policeDelay: {
     id: 'policeDelay',
     name: 'Polizei-Verzögerung',
-    effectLabel: '+25 Sekunden Timer pro Level',
+    shortName: 'Mehr Zeit',
+    icon: '⏱️',
+    branch: 'comfort',
+    parentId: null,
+    x: 22,
+    y: 50,
+    effectLabel: '+25 Sekunden Polizei-Timer pro Level',
     baseCost: 3,
     factor: 1.8,
     maxLevel: Infinity,
   },
+  billSize: {
+    id: 'billSize',
+    name: 'Schein-Größe',
+    shortName: 'Scheine ×2',
+    icon: '💶',
+    branch: 'cash',
+    parentId: null,
+    x: 72,
+    y: 22,
+    effectLabel: 'Multipliziert Geldwert pro Trage-Slot (×2)',
+    baseCost: 5,
+    factor: 2.5,
+    maxLevel: Infinity,
+  },
+  gambaDrops: {
+    id: 'gambaDrops',
+    name: 'Gamba-Koffer',
+    shortName: 'Gamba 5×',
+    icon: '🎰',
+    branch: 'cash',
+    parentId: 'billSize',
+    x: 90,
+    y: 22,
+    effectLabel: 'Spawnt alle 20–30 s Bonus-Koffer am Van → 10 s lang 5× Ausgabetempo!',
+    baseCost: 6,
+    factor: 1.0,
+    maxLevel: 1,
+  },
   startCapacity: {
     id: 'startCapacity',
     name: 'Start-Kapazität',
-    effectLabel: 'Basis-Tragekapazität ×2',
+    shortName: 'Start-Kapa',
+    icon: '🎒',
+    branch: 'active',
+    parentId: null,
+    x: 78,
+    y: 50,
+    effectLabel: 'Erhöht Basis-Tragekapazität (×2)',
     baseCost: 4,
     factor: 2.0,
     maxLevel: Infinity,
   },
+  turboSkill: {
+    id: 'turboSkill',
+    name: 'Turbo-Taste [Q]',
+    shortName: 'Turbo [Q]',
+    icon: '⚡',
+    branch: 'active',
+    parentId: 'startCapacity',
+    x: 90,
+    y: 76,
+    effectLabel: 'Aktive [Q]-Fähigkeit: 6 s lang 3× Kassier-Tempo (25 s Cooldown)',
+    baseCost: 7,
+    factor: 1.0,
+    maxLevel: 1,
+  },
   bots: {
     id: 'bots',
     name: 'Mitläufer (Bots)',
-    effectLabel: '+1 NPC-Helfer trägt & gibt Geld aus',
+    shortName: 'Bots',
+    icon: '🤖',
+    branch: 'automation',
+    parentId: null,
+    x: 50,
+    y: 82,
+    effectLabel: '+1 umbenennbarer NPC-Helfer trägt & gibt selbstständig Geld aus',
     baseCost: 10,
     factor: 2.2,
     maxLevel: 12,
@@ -177,7 +298,13 @@ export const PERM_UPGRADES = {
   logisticsSpeed: {
     id: 'logisticsSpeed',
     name: 'Aufzug- & Band-Tempo',
-    effectLabel: '+35 % Tempo für Fließbänder & Aufzug pro Level',
+    shortName: 'Band-Tempo',
+    icon: '🚀',
+    branch: 'automation',
+    parentId: null,
+    x: 27,
+    y: 80,
+    effectLabel: '+35 % Tempo für Fließbänder & Geld-Aufzug pro Level',
     baseCost: 6,
     factor: 2.0,
     maxLevel: Infinity,
@@ -185,12 +312,20 @@ export const PERM_UPGRADES = {
   logisticsCapacity: {
     id: 'logisticsCapacity',
     name: 'Aufzug- & Band-Kapa',
+    shortName: 'Band-Kapa',
+    icon: '📦',
+    branch: 'automation',
+    parentId: null,
+    x: 71,
+    y: 82,
     effectLabel: 'Geld-Kapazität pro Ladung ×2',
     baseCost: 8,
     factor: 2.2,
     maxLevel: Infinity,
   },
 };
+
+export const PERM_UPGRADE_IDS = Object.keys(PERM_UPGRADES);
 
 export const BILL_TIERS = [
   { name: '5 €-Schein', color: '#86efac', bandColor: '#166534', label: '5 €' },
@@ -223,6 +358,25 @@ export function getPermUpgradeCost(upgradeId, level) {
     throw new Error(`Unbekanntes Prestige-Upgrade: ${upgradeId}`);
   }
   return getUpgradeCost(def.baseCost, def.factor, level);
+}
+
+export function isPermUpgradeUnlocked(upgradeId, permUpgrades) {
+  const def = PERM_UPGRADES[upgradeId];
+  if (!def) return false;
+  if ((permUpgrades?.[upgradeId] ?? 0) > 0) return true;
+  if (!def.parentId) return true;
+  return (permUpgrades?.[def.parentId] ?? 0) >= 1;
+}
+
+export function calculateTotalInvestedHype(permUpgrades) {
+  let total = 0;
+  for (const id of PERM_UPGRADE_IDS) {
+    const level = Math.max(0, Math.floor(permUpgrades?.[id] ?? 0));
+    for (let lv = 0; lv < level; lv++) {
+      total += getPermUpgradeCost(id, lv);
+    }
+  }
+  return total;
 }
 
 export function calculateHype(runSpent) {
@@ -258,12 +412,19 @@ export function getCheckoutMultiplier(runUpgrades) {
   return Math.pow(1.25, runUpgrades?.checkout ?? 0);
 }
 
+export function getActiveBoostMultiplier(buffs = null) {
+  let mult = 1;
+  if (buffs && buffs.gambaTimer > 0) mult *= GAMBA_MULTIPLIER;
+  if (buffs && buffs.turboActiveTimer > 0) mult *= TURBO_MULTIPLIER;
+  return mult;
+}
+
 export function getShopById(shopId) {
   return SHOPS.find((s) => s.id === shopId) ?? null;
 }
 
-export function getShopSpendRate(shop, runUpgrades) {
-  return shop.baseSpendRate * getCheckoutMultiplier(runUpgrades);
+export function getShopSpendRate(shop, runUpgrades, buffs = null) {
+  return shop.baseSpendRate * getCheckoutMultiplier(runUpgrades) * getActiveBoostMultiplier(buffs);
 }
 
 export function getPickupRate(permUpgrades, runUpgrades) {
@@ -298,10 +459,10 @@ export function getBillStyle(billSizeLevel) {
   return BILL_TIERS[idx];
 }
 
-export function getBotStats(permUpgrades, runUpgrades, targetShop) {
+export function getBotStats(permUpgrades, runUpgrades, targetShop, buffs = null) {
   const maxCapacity = getMaxCapacity(permUpgrades, runUpgrades) * 0.65;
   const moveSpeed = Math.max(5.5, getWalkSpeed(runUpgrades) * 0.85);
-  const spendRate = targetShop ? getShopSpendRate(targetShop, runUpgrades) * 0.65 : 50;
+  const spendRate = targetShop ? getShopSpendRate(targetShop, runUpgrades, buffs) * 0.65 : 50;
   const pickupRate = maxCapacity / 1.0;
   return { maxCapacity, moveSpeed, spendRate, pickupRate };
 }
@@ -326,9 +487,9 @@ export function getHighestUnlockedShopForFloor(runSpent, maxFloor = 2) {
 
 /**
  * Berechnet den Status & Durchsatz des temporären Fließband-/Aufzug-Systems
- * kombiniert mit den permanenten Tempo- und Kapazitäts-Upgrades.
+ * kombiniert mit den permanenten Tempo- und Kapazitäts-Upgrades + aktiven Buffs.
  */
-export function getAutomationStats(permUpgrades, runUpgrades, runSpent) {
+export function getAutomationStats(permUpgrades, runUpgrades, runSpent, buffs = null) {
   const level = runUpgrades?.automation ?? 0;
   const beltsActive = level >= 1;
   const elevatorActive = level >= 2;
@@ -350,7 +511,7 @@ export function getAutomationStats(permUpgrades, runUpgrades, runSpent) {
   }
 
   const runMult = Math.pow(1.6, Math.max(0, level - 1));
-  const shopRate = getShopSpendRate(targetShop, runUpgrades);
+  const shopRate = getShopSpendRate(targetShop, runUpgrades, buffs);
   const throughputPerSec = shopRate * 0.45 * runMult * speedMult * capacityMult;
   const autoUnloadRate = elevatorActive ? shopRate * 2.2 * speedMult : 0;
 
@@ -378,10 +539,6 @@ export function getEscalatorConveyorVz(surface) {
   return 0;
 }
 
-/**
- * Bewertet den aktuellen Rolltreppen-Zustand für HUD-Feedback:
- * 'boost' (mit Fahrtrichtung / Mitfahren), 'against' (gegen Fahrtrichtung), oder null.
- */
 export function getEscalatorState(surface, playerMoveVz = 0) {
   const conveyorVz = getEscalatorConveyorVz(surface);
   if (conveyorVz === 0) return null;
@@ -401,9 +558,6 @@ export function formatMoney(value) {
   const abs = Math.abs(value);
   const sign = value < 0 ? '-' : '';
 
-  if (abs < 1_000) {
-    return `${sign}${Math.floor(abs).toLocaleString('de-DE')} €`;
-  }
   if (abs < 10_000) {
     return `${sign}${Math.floor(abs).toLocaleString('de-DE')} €`;
   }

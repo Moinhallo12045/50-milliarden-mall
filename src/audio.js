@@ -96,6 +96,50 @@ export function createAudioEngine(initialMuted = false) {
     playTone({ freq: 880, duration: 0.16, type: 'triangle', gain: 0.085, delay: 0.065 });
   }
 
+  function playRespec() {
+    const notes = [880, 740, 622, 523];
+    notes.forEach((n, i) => {
+      playTone({ freq: n, duration: 0.14, type: 'sine', gain: 0.075, delay: i * 0.055 });
+    });
+  }
+
+  function playGambaSpawn() {
+    const notes = [659.25, 987.77, 1318.5];
+    notes.forEach((n, i) => {
+      playTone({ freq: n, duration: 0.16, type: 'sine', gain: 0.07, delay: i * 0.07 });
+    });
+  }
+
+  function playGambaJackpot() {
+    // Festive casino slot-machine arpeggio jingle!
+    const notes = [523.25, 659.25, 783.99, 1046.5, 987.77, 1046.5, 1318.5, 1567.98];
+    notes.forEach((n, i) => {
+      playTone({
+        freq: n,
+        duration: i === notes.length - 1 ? 0.42 : 0.12,
+        type: 'triangle',
+        gain: 0.095,
+        delay: i * 0.065,
+      });
+    });
+  }
+
+  function playTurboBoost() {
+    playTone({ freq: 240, endFreq: 1120, duration: 0.32, type: 'sawtooth', gain: 0.065 });
+    playTone({ freq: 587.33, endFreq: 1174.66, duration: 0.28, type: 'triangle', gain: 0.08, delay: 0.05 });
+  }
+
+  function playIntroCrashCue() {
+    playTone({ freq: 140, endFreq: 42, duration: 0.45, type: 'sawtooth', gain: 0.11 });
+    playTone({ freq: 680, endFreq: 920, duration: 0.45, type: 'sine', gain: 0.045, delay: 0.55 });
+    playTone({ freq: 920, endFreq: 680, duration: 0.45, type: 'sine', gain: 0.04, delay: 1.0 });
+  }
+
+  function playRocketIgnition() {
+    playTone({ freq: 95, endFreq: 190, duration: 1.4, type: 'sawtooth', gain: 0.07 });
+    playTone({ freq: 392, endFreq: 1046.5, duration: 1.2, type: 'triangle', gain: 0.08, delay: 0.35 });
+  }
+
   function playError() {
     playTone({ freq: 185, endFreq: 130, duration: 0.13, type: 'sawtooth', gain: 0.05 });
   }
@@ -119,7 +163,6 @@ export function createAudioEngine(initialMuted = false) {
     const vol = audio.createGain();
     osc.type = 'sawtooth';
 
-    // Classic European/Police alternating wail (4 cycles over ~2.2s)
     const freqs = [680, 960, 680, 960, 680, 960, 680];
     osc.frequency.setValueAtTime(freqs[0], now);
     for (let i = 1; i < freqs.length; i++) {
@@ -131,7 +174,6 @@ export function createAudioEngine(initialMuted = false) {
     vol.gain.setValueAtTime(0.09, now + 1.85);
     vol.gain.exponentialRampToValueAtTime(0.0001, now + 2.35);
 
-    // Soft low-pass filter so siren sounds punchy rather than harsh
     const filter = audio.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(1600, now);
@@ -168,6 +210,12 @@ export function createAudioEngine(initialMuted = false) {
     playCashSpend,
     playShopUnlock,
     playUpgradeBuy,
+    playRespec,
+    playGambaSpawn,
+    playGambaJackpot,
+    playTurboBoost,
+    playIntroCrashCue,
+    playRocketIgnition,
     playError,
     playCountdownTick,
     playPoliceSiren,

@@ -1,10 +1,16 @@
 import {
   CASHBACK_RATE,
+  DEFAULT_BOT_NAMES,
+  GAMBA_DURATION,
   GOAL_AMOUNT,
   PERM_UPGRADES,
+  PERM_UPGRADE_IDS,
   RUN_UPGRADES,
   SHOPS,
+  TURBO_COOLDOWN,
+  TURBO_DURATION,
   calculateHype,
+  calculateTotalInvestedHype,
   getAutomationStats,
   getMaxCapacity,
   getPermUpgradeCost,
@@ -13,14 +19,30 @@ import {
   getRunUpgradeCost,
   getShopById,
   getShopSpendRate,
+  isPermUpgradeUnlocked,
   isShopUnlocked,
 } from './economy.js';
 
 export const STORAGE_KEY = 'mall_50b_save_v1';
 
+function createDefaultPermUpgrades() {
+  return {
+    autoInteract: 0,
+    mobileBanking: 0,
+    policeDelay: 0,
+    billSize: 0,
+    gambaDrops: 0,
+    startCapacity: 0,
+    turboSkill: 0,
+    bots: 0,
+    logisticsSpeed: 0,
+    logisticsCapacity: 0,
+  };
+}
+
 function createDefaultMeta() {
   return {
-    version: 1,
+    version: 2,
     hype: 0,
     runNumber: 1,
     bestRunSpent: 0,
@@ -29,14 +51,9 @@ function createDefaultMeta() {
     bestVictorySeconds: null,
     muted: false,
     highQuality: true,
-    permUpgrades: {
-      billSize: 0,
-      policeDelay: 0,
-      startCapacity: 0,
-      bots: 0,
-      logisticsSpeed: 0,
-      logisticsCapacity: 0,
-    },
+    introSeen: false,
+    botNames: [...DEFAULT_BOT_NAMES],
+    permUpgrades: createDefaultPermUpgrades(),
   };
 }
 
@@ -53,8 +70,14 @@ function createRunState(meta) {
     automationSpent: 0,
     unlockedShopIds: ['kiosk'],
     victoryTriggered: false,
+    victoryIsNewPB: false,
     endlessContinued: false,
     lastHypeEarned: 0,
+    // Active Escalation Buffs (v2.0)
+    gambaTimer: 0,
+    gambaPickups: 0,
+    turboActiveTimer: 0,
+    turboCooldown: 0,
     runUpgrades: {
       capacity: 0,
       speed: 0,
@@ -62,6 +85,19 @@ function createRunState(meta) {
       automation: 0,
     },
   };
+}
+
+function sanitizeBotNames(rawNames) {
+  const result = [...DEFAULT_BOT_NAMES];
+  if (!Array.isArray(rawNames)) return result;
+  for (let i = 0; i < result.length; i++) {
+    const val = rawNames[i];
+    if (typeof val === 'string') {
+      const cleaned = val.trim().slice(0, 20);
+      if (cleaned.length > 0) result[i] = cleaned;
+    }
+  }
+  return result;
 }
 
 function sanitizeMeta(raw) {
@@ -73,9 +109,14 @@ function sanitizeMeta(raw) {
   const int = (v, fallback = 0) => Math.floor(num(v, fallback));
 
   const perm = raw.permUpgrades && typeof raw.permUpgrades === 'object' ? raw.permUpgrades : {};
+  const permUpgrades = createDefaultPermUpgrades();
+  for (const id of PERM_UPGRADE_IDS) {
+    const maxLv = PERM_UPGRADES[id].maxLevel;
+    permUpgrades[id] = Math.min(maxLv, int(perm[id], 0));
+  }
 
   return {
-    version: 1,
+    version: 2,
     hype: int(raw.hype, 0),
     runNumber: Math.max(1, int(raw.runNumber, 1)),
     bestRunSpent: num(raw.bestRunSpent, 0),
@@ -89,14 +130,9 @@ function sanitizeMeta(raw) {
         : null,
     muted: Boolean(raw.muted),
     highQuality: raw.highQuality === undefined ? true : Boolean(raw.highQuality),
-    permUpgrades: {
-      billSize: int(perm.billSize, 0),
-      policeDelay: int(perm.policeDelay, 0),
-      startCapacity: int(perm.startCapacity, 0),
-      bots: Math.min(PERM_UPGRADES.bots.maxLevel, int(perm.bots, 0)),
-      logisticsSpeed: int(perm.logisticsSpeed, 0),
-      logisticsCapacity: int(perm.logisticsCapacity, 0),
-    },
+    introSeen: Boolean(raw.introSeen),
+    botNames: sanitizeBotNames(raw.botNames),
+    permUpgrades,
   };
 }
 
@@ -104,8 +140,16 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
   const state = {
     meta: createDefaultMeta(),
     run: null,
-    phase: 'title', // 'title' | 'playing' | 'paused' | 'upgrades' | 'prestige' | 'victory'
+    // 'title' | 'intro' | 'playing' | 'paused' | 'upgrades' | 'prestige' | 'outro' | 'victory'
+    phase: 'title',
   };
+
+  function getBuffs() {
+    return {
+      gambaTimer: state.run?.gambaTimer ?? 0,
+      turboActiveTimer: state.run?.turboActiveTimer ?? 0,
+    };
+  }
 
   function load() {
     if (!storage) {
@@ -151,6 +195,13 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     return state.run;
   }
 
+  function markIntroSeen() {
+    if (!state.meta.introSeen) {
+      state.meta.introSeen = true;
+      save();
+    }
+  }
+
   function applySpentAmount(spent) {
     if (spent <= 0) {
       return { spent: 0, newlyUnlocked: [], triggeredVictory: false };
@@ -174,10 +225,11 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     if (!state.run.victoryTriggered && state.run.runSpent >= GOAL_AMOUNT) {
       state.run.victoryTriggered = true;
       state.meta.victories += 1;
-      if (
+      const isNewPB =
         state.meta.bestVictorySeconds === null ||
-        state.run.elapsed < state.meta.bestVictorySeconds
-      ) {
+        state.run.elapsed < state.meta.bestVictorySeconds;
+      state.run.victoryIsNewPB = isNewPB;
+      if (isNewPB) {
         state.meta.bestVictorySeconds = state.run.elapsed;
       }
       if (state.run.runSpent > state.meta.bestRunSpent) {
@@ -212,7 +264,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       return { spent: 0, newlyUnlocked: [], triggeredVictory: false };
     }
 
-    const rate = getShopSpendRate(shop, state.run.runUpgrades);
+    const rate = getShopSpendRate(shop, state.run.runUpgrades, getBuffs());
     const spent = Math.min(state.run.carriedCash, rate * dt);
     state.run.carriedCash = Math.max(0, state.run.carriedCash - spent);
     return applySpentAmount(spent);
@@ -234,7 +286,12 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     if (dt <= 0) {
       return { spent: 0, targetShop: null, newlyUnlocked: [], triggeredVictory: false };
     }
-    const stats = getAutomationStats(state.meta.permUpgrades, state.run.runUpgrades, state.run.runSpent);
+    const stats = getAutomationStats(
+      state.meta.permUpgrades,
+      state.run.runUpgrades,
+      state.run.runSpent,
+      getBuffs(),
+    );
     if (!stats.beltsActive || stats.throughputPerSec <= 0) {
       return { spent: 0, targetShop: stats.targetShop, newlyUnlocked: [], triggeredVictory: false };
     }
@@ -248,7 +305,12 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     if (dt <= 0 || state.run.carriedCash <= 0) {
       return { spent: 0, targetShop: null, newlyUnlocked: [], triggeredVictory: false };
     }
-    const stats = getAutomationStats(state.meta.permUpgrades, state.run.runUpgrades, state.run.runSpent);
+    const stats = getAutomationStats(
+      state.meta.permUpgrades,
+      state.run.runUpgrades,
+      state.run.runSpent,
+      getBuffs(),
+    );
     if (!stats.elevatorActive || stats.autoUnloadRate <= 0) {
       return { spent: 0, targetShop: stats.targetShop, newlyUnlocked: [], triggeredVictory: false };
     }
@@ -256,6 +318,24 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     state.run.carriedCash = Math.max(0, state.run.carriedCash - spent);
     const res = applySpentAmount(spent);
     return { ...res, targetShop: stats.targetShop };
+  }
+
+  function triggerGambaDrop() {
+    state.run.gambaTimer = GAMBA_DURATION;
+    state.run.gambaPickups += 1;
+    return { duration: GAMBA_DURATION };
+  }
+
+  function activateTurboSkill() {
+    if ((state.meta.permUpgrades.turboSkill ?? 0) < 1) {
+      return { ok: false, reason: 'locked' };
+    }
+    if (state.run.turboCooldown > 0) {
+      return { ok: false, reason: 'cooldown', remaining: state.run.turboCooldown };
+    }
+    state.run.turboActiveTimer = TURBO_DURATION;
+    state.run.turboCooldown = TURBO_COOLDOWN;
+    return { ok: true, duration: TURBO_DURATION, cooldown: TURBO_COOLDOWN };
   }
 
   function buyRunUpgrade(upgradeId) {
@@ -277,6 +357,10 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     const def = PERM_UPGRADES[upgradeId];
     if (!def) return { ok: false, reason: 'unknown' };
 
+    if (!isPermUpgradeUnlocked(upgradeId, state.meta.permUpgrades)) {
+      return { ok: false, reason: 'prerequisite_locked', parentId: def.parentId };
+    }
+
     const level = state.meta.permUpgrades[upgradeId] ?? 0;
     if (level >= def.maxLevel) return { ok: false, reason: 'max_level' };
 
@@ -289,12 +373,38 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     return { ok: true, newLevel: level + 1, cost };
   }
 
+  function respecPermUpgrades() {
+    const refunded = calculateTotalInvestedHype(state.meta.permUpgrades);
+    if (refunded <= 0) return { ok: false, refunded: 0 };
+    state.meta.hype += refunded;
+    state.meta.permUpgrades = createDefaultPermUpgrades();
+    save();
+    return { ok: true, refunded };
+  }
+
+  function setBotName(index, nextName) {
+    if (index < 0 || index >= DEFAULT_BOT_NAMES.length) return false;
+    const cleaned = typeof nextName === 'string' ? nextName.trim().slice(0, 20) : '';
+    state.meta.botNames[index] = cleaned || DEFAULT_BOT_NAMES[index];
+    save();
+    return true;
+  }
+
   function tickTimer(dt) {
     if (state.phase !== 'playing' || dt <= 0) {
       return { expired: false };
     }
     state.run.elapsed += dt;
     state.run.timeRemaining = Math.max(0, state.run.timeRemaining - dt);
+    if (state.run.gambaTimer > 0) {
+      state.run.gambaTimer = Math.max(0, state.run.gambaTimer - dt);
+    }
+    if (state.run.turboActiveTimer > 0) {
+      state.run.turboActiveTimer = Math.max(0, state.run.turboActiveTimer - dt);
+    }
+    if (state.run.turboCooldown > 0) {
+      state.run.turboCooldown = Math.max(0, state.run.turboCooldown - dt);
+    }
     if (state.run.timeRemaining <= 0) {
       finishRunToPrestige();
       return { expired: true };
@@ -345,6 +455,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     get phase() {
       return state.phase;
     },
+    getBuffs,
     setPhase(nextPhase) {
       state.phase = nextPhase;
     },
@@ -352,13 +463,18 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     save,
     resetSave,
     startNewRun,
+    markIntroSeen,
     pickupCash,
     spendCashAtShop,
     spendBotCashAtShop,
     spendAutomationCash,
     autoUnloadAtElevator,
+    triggerGambaDrop,
+    activateTurboSkill,
     buyRunUpgrade,
     buyPermUpgrade,
+    respecPermUpgrades,
+    setBotName,
     tickTimer,
     finishRunToPrestige,
     continueEndlessAfterVictory,
