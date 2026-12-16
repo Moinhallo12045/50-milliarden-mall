@@ -519,11 +519,11 @@ export function createUIController({
   function syncFeedbackModeUI() {
     const hasWebhook = Boolean(getConfiguredWebhookUrl());
     el.feedbackModeNote.textContent = hasWebhook
-      ? 'Direkt-Webhook aktiv: Dein Feedback wird sicher über den Proxy direkt als GitHub Issue angelegt.'
-      : 'GitHub-Direktmodus: Beim Absenden öffnet sich dein fertig vorausgefülltes GitHub Issue im Browser (kein Token im Client).';
+      ? 'Dein Feedback wird direkt als GitHub Issue an das Entwicklerteam übermittelt.'
+      : 'Beim Absenden öffnet sich dein vorausgefülltes GitHub Issue im Browser.';
     el.btnFeedbackSubmit.textContent = hasWebhook
-      ? 'Direkt als GitHub Issue absenden'
-      : 'Vorausgefülltes GitHub Issue öffnen';
+      ? 'Feedback absenden'
+      : 'GitHub Issue öffnen';
   }
 
   function openFeedback() {
@@ -577,7 +577,7 @@ export function createUIController({
     el.btnFeedbackSubmit.disabled = true;
     el.btnFeedbackGithubDirect.classList.add('hidden');
     if (hasWebhook) {
-      setFeedbackStatus('info', 'Sende Feedback über den Issue-Webhook…');
+      setFeedbackStatus('info', 'Feedback wird gesendet…');
     }
 
     const techInfo = collectAnonymousTechInfo({
@@ -1002,8 +1002,8 @@ export function createUIController({
     el.settingSensVal.textContent = `${sensPct} %`;
     el.btnSettingsMute.textContent = meta.muted ? 'Sound: Aus' : 'Sound: An';
     el.btnSettingsGraphics.textContent = meta.highQuality
-      ? 'Grafik: Hoch (Optimiert: Bloom & Schatten)'
-      : 'Grafik: Leistung (Ultra-Sparsam)';
+      ? 'Grafik: Hoch (Bloom & Schatten)'
+      : 'Grafik: Leistung';
 
     const themeLabels = { dark: 'Dunkel', light: 'Hell', system: 'System' };
     const curTheme = meta.theme || 'dark';
@@ -1045,7 +1045,7 @@ export function createUIController({
       if (i === 0) {
         input.value = LOCKED_FIRST_BOT_NAME;
         input.disabled = true;
-        input.title = 'Bot #1 ist fest Thomas und kann nicht umbenannt werden.';
+        input.title = 'Thomas ist der feste Teamleiter deiner Crew.';
       } else {
         input.value = meta.botNames[i] ?? DEFAULT_BOT_NAMES[i];
         input.placeholder = DEFAULT_BOT_NAMES[i];
@@ -1073,7 +1073,7 @@ export function createUIController({
 
     if (key === 'autoInteract') {
       return isMax
-        ? 'Aktiv: Auto-Aufnehmen & Auto-Ausgeben (kein [F] nötig)'
+        ? 'Aktiv: Automatisches Aufnehmen & Ausgeben'
         : 'Manuell [F] → Vollautomatisch im Zonen-Radius';
     }
     if (key === 'mobileBanking') {
@@ -1202,7 +1202,7 @@ export function createUIController({
     el.inspBranch.style.color = branch.color;
 
     if (el.inspCurrency) {
-      el.inspCurrency.textContent = isCashback ? '🪙 Cashback (dauerhaft)' : '🍾 Kronkorken';
+      el.inspCurrency.textContent = isCashback ? '🪙 Cashback' : '🍾 Kronkorken';
       el.inspCurrency.className = isCashback ? 'tag tag-brass' : 'tag tag-emerald';
     }
 
@@ -1322,12 +1322,13 @@ export function createUIController({
       }
     }
     if (el.skilltreeModalTitle) {
-      el.skilltreeModalTitle.textContent =
-        isTerminalMode || isTitleMode
-          ? '2D-Skilltree (Dauerhafte Upgrades)'
+      el.skilltreeModalTitle.textContent = isTerminalMode
+        ? 'Upgrade-Terminal & Skilltree'
+        : isTitleMode
+          ? 'Skilltree'
           : isVictoryMode
-            ? 'Sieg-Auswertung & 2D-Skilltree'
-            : 'Run-Abrechnung & 2D-Skilltree';
+            ? 'Sieg-Auswertung & Skilltree'
+            : 'Run-Abrechnung & Skilltree';
     }
 
     el.prestigeRunPill.textContent = isTerminalMode
@@ -1402,7 +1403,7 @@ export function createUIController({
       el.skilltreeSvg.appendChild(path);
     }
 
-    // 14 vereinheitlichte Knoten (Cashback-Basis-Stats + Kronkorken-Perks) sicher über DOM-API
+    // 14 Skilltree-Knoten (Cashback-Basis-Stats + Kronkorken-Perks) sicher über DOM-API
     el.skilltreeNodes.textContent = '';
     for (const id of PERM_UPGRADE_IDS) {
       const def = PERM_UPGRADES[id];
@@ -1780,7 +1781,7 @@ export function createUIController({
           : '🖥️ Terminal am Van',
     );
 
-    // Option 2A (Schlankes HUD): Zeige die 5 Schnell-Kauf-Chips NUR am Terminal oder mit Mobile-Banking!
+    // Zeige die 5 Schnell-Kauf-Chips am Terminal oder mit Mobile-Banking
     if (el.quickBuyRow) {
       el.quickBuyRow.classList.toggle('hidden', !canUpgradeNow);
     }
@@ -1891,16 +1892,16 @@ export function createUIController({
       }
     } else if (activeZone.type === 'terminal') {
       el.prompt.classList.remove('locked');
-      setTextCached(el.promptText, '🖥️ [F] / [Tab] / [U] – 2D-Skilltree öffnen');
+      setTextCached(el.promptText, '🖥️ [F] / [Tab] / [U] – Skilltree öffnen');
       setMoney(el.promptSub, meta.cashback, {
         prefix: anyAffordable ? 'Cashback bereit: ' : 'Cashback: ',
-        suffix: ' • Schnell-Kauf [1]–[5] (dauerhaft!)',
+        suffix: ' • Schnell-Kauf [1]–[5]',
       });
       el.promptBarWrap.classList.add('hidden');
     } else if (activeZone.type === 'slotmachine') {
       el.prompt.classList.remove('locked');
       setTextCached(el.promptText, '🪙 [F] – Geheimer Huebenthaler-Automat');
-      setTextCached(el.promptSub, 'Nur Cashback-Einsatz • > 130 % Ø-Auszahlung + Kronkorken!');
+      setTextCached(el.promptSub, 'Cashback-Einsatz • Chance auf Gewinne & Bonus-Kronkorken');
       el.promptBarWrap.classList.add('hidden');
     } else if (activeZone.type === 'belt') {
       if (!autoStats.beltsActive) {
@@ -1909,10 +1910,10 @@ export function createUIController({
       }
       el.prompt.classList.remove('locked');
       if (run.carriedCash <= 0.01) {
-        setTextCached(el.promptText, '📦 Band-Einwurf bereit (Teilautomatik)');
+        setTextCached(el.promptText, '📦 Band-Einwurf bereit');
         setTextCached(
           el.promptSub,
-          `Mit Bargeld einfach hier stehen bleiben (kein [F] nötig) → liefert an ${autoStats.targetShop.name}`,
+          `Mit Bargeld hier stehen bleiben → liefert automatisch an ${autoStats.targetShop.name}`,
         );
         el.promptBarWrap.classList.add('hidden');
       } else {
@@ -1934,10 +1935,10 @@ export function createUIController({
         el.promptBarWrap.classList.add('hidden');
       } else if (run.carriedCash <= 0.01) {
         el.prompt.classList.remove('locked');
-        setTextCached(el.promptText, 'Geld-Aufzug bereit zum Auto-Abladen');
+        setTextCached(el.promptText, 'Geld-Aufzug bereit');
         setTextCached(
           el.promptSub,
-          `Einfach mit Bargeld stehen bleiben (kein [F] nötig) → liefert an ${autoStats.targetShop.name}`,
+          `Mit Bargeld hier stehen bleiben → liefert automatisch an ${autoStats.targetShop.name}`,
         );
         el.promptBarWrap.classList.add('hidden');
       } else {

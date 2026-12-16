@@ -2214,11 +2214,11 @@ function makeTerminalScreenTexture() {
   ctx.font = '900 28px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('SKILLTREE-TERMINAL', 256, 66);
+  ctx.fillText('UPGRADE-TERMINAL', 256, 66);
 
   ctx.fillStyle = '#8a621c';
   ctx.font = '800 22px system-ui, -apple-system, sans-serif';
-  ctx.fillText('DAUERHAFTE UPGRADES (CASHBACK & KK)', 256, 134);
+  ctx.fillText('CASHBACK & KRONKORKEN', 256, 134);
 
   ctx.fillStyle = '#1c1917';
   ctx.font = '700 22px system-ui, -apple-system, sans-serif';
@@ -3044,7 +3044,7 @@ export function buildMallWorld(scene) {
   const mallGroup = new THREE.Group();
   scene.add(mallGroup);
 
-  // Ausgewogener, angenehmer Tageshimmel mit klaren Kontrasten (nicht mehr überstrahlt!)
+  // Ausgewogener Tageshimmel mit klaren Kontrasten
   scene.background = new THREE.Color('#7dbbe6');
   scene.fog = new THREE.Fog('#c8dfef', 56, 148);
 
@@ -3516,7 +3516,7 @@ export function buildMallWorld(scene) {
   );
   mallGroup.add(terminalRing);
 
-  // Goldkoffer-Bonus (ohne Glücksspiel-Begriff!)
+  // Goldkoffer-Bonus am Transporter
   const goldCaseBriefcase = buildGoldCaseBriefcase();
   mallGroup.add(goldCaseBriefcase);
   let goldCaseActive = false;

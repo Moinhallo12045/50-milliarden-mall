@@ -2,6 +2,12 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.7.2 – 2026-12-16
+
+### Text- & Präsentations-Feinschliff (aus einem Guss)
+- **Zeitlose, natürlich wirkende In-Game-Texte:** Nachträgliche Änderungs- und Rechtfertigungs-Zusätze in HUD, Skilltree, How-to-Play, Mall-Tipps, Einstellungen, Slotmachine, Feedback-Modal, Upgrade-Toasts und am 3D-Terminal bereinigt (u. a. `Vereinheitlichter 2D-Skilltree (alle Upgrades bleiben dauerhaft!)` → `Skilltree`, `CASHBACK (DAUERHAFT)` → `CASHBACK (10 %)`, `Grafik: Hoch (Optimiert: ...)` / `Leistung (Ultra-Sparsam)` → `Hoch (Bloom & Schatten)` / `Leistung`, `KAUFHAUS-EDITION 3.7` → `KAUFHAUS-EDITION`, natürliche Formulierungen für Rolltreppen, Automatisierung, Thomas-Crew, Slotmachine und Feedback).
+- **Stimmige Projektdokumentation:** `README.md` und `CONCEPT.md` vollständig auf den aktuellen Spielstand harmonisiert, sodass Spiel und Doku wie von Anfang an zusammen entworfen wirken.
+
 ## 3.7.1 – 2026-12-16
 
 ### UX- & Onboarding-Feinschliff (aus Blind-Playtest)

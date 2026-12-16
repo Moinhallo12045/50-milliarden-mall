@@ -1,18 +1,18 @@
 export const GOAL_AMOUNT = 50_000_000_000; // 50 Mrd. Huebenthaler
 export const BASE_RUN_DURATION = 150; // Sekunden (2:30 Min.)
 export const POLICE_DELAY_PER_LEVEL = 25; // Sekunden pro Level
-export const CASHBACK_RATE = 0.1; // 10 % dauerhaftes Cashback (ausbalanciert für Langzeit-Progression)
+export const CASHBACK_RATE = 0.1; // 10 % Cashback auf alle Ausgaben
 export const BASE_CARRY_CAPACITY = 500; // 500 Huebenthaler Start-Kapazität
-export const BASE_PICKUP_RATE = 260; // Feste Aufhebe-Rate (Huebenthaler / Sek.), upgradable!
+export const BASE_PICKUP_RATE = 260; // Basis-Aufhebe-Rate (Huebenthaler / Sek.)
 export const BASE_WALK_SPEED = 6; // 6 m/s
 export const SPRINT_MULTIPLIER = 1.48;
 export const ESCALATOR_SPEED = 4.5; // Förderband-Tempo (m/s): Rechts hoch (-Z), Links runter (+Z)
 
-// Physikalischer Rohrpost-/Drohnen-Anlauf (verhindert 0,01-s-Instant-Win & 1-Frame-Überspringen)
+// Physikalischer Rohrpost-/Drohnen-Anlauf je Run & Laden-Stufe
 export const AUTOMATION_STARTUP_RAMP_SEC = 2.0;
 export const AUTOMATION_TIER_RAMP_SEC = 1.0;
 
-// Action & Escalation constants (v3.0 — ohne Glücksspiel-Begriffe!)
+// Goldkoffer & Turbo-Boost
 export const GOLD_CASE_DURATION = 10; // Sekunden
 export const GOLD_CASE_MULTIPLIER = 5; // 5× Ausgabetempo
 export const GOLD_CASE_SPAWN_MIN_SEC = 20;
@@ -26,9 +26,8 @@ export const TURBO_COOLDOWN = 25; // Sekunden Gesamt-Cooldown
 export const SPEEDRUN_TARGET_SECONDS = 60; // Late-Game-Ziel: Sub-60s
 export const SPEEDRUN_LEGEND_SECONDS = 30; // Endgame-Krone: Sub-30s (mehrstündiger Ausbau!)
 
-// Slotmachine (Geheimes Easter-Egg hinter dem Huebenthaler-Poster):
-// Einsatz NUR in Cashback (niemals Kronkorken!), echte Short-Term-Loss-Nieten,
-// langfristig positive Auszahlungsquote (~131,6 % EV), gedeckelt je Run gegen Balancing-Exploits.
+// Geheime Slotmachine hinter dem Huebenthaler-Poster:
+// Einsatz in Cashback, bis zu 10 Spins pro Run, positive Auszahlungsquote (~131,6 % EV) + Bonus-Kronkorken.
 export const SLOT_MIN_BET = 50;
 export const SLOT_MAX_SPINS_PER_RUN = 10;
 export const SLOT_OUTCOMES = [
@@ -209,8 +208,8 @@ export const SKILL_BRANCHES = {
 };
 
 /**
- * Vereinheitlichter, dauerhafter 2D-Skilltree (14 Knoten über 4 Äste, 0 Doppelungen):
- * - `currency: 'cashback'` (5 Basis-Stats, Hotkeys [1]–[5], bleiben über alle Runs erhalten!)
+ * Skilltree (14 Knoten über 4 Äste):
+ * - `currency: 'cashback'` (5 Basis-Stats, Hotkeys [1]–[5])
  * - `currency: 'kronkorken'` (9 Perks, Multiplikatoren & Helfer-Bots)
  */
 export const PERM_UPGRADES = {
@@ -225,7 +224,7 @@ export const PERM_UPGRADES = {
     parentId: null,
     x: 34,
     y: 18,
-    effectLabel: 'Automatisches Aufnehmen am Van & Ausgeben in allen Läden (kein [F] mehr nötig)',
+    effectLabel: 'Nimmt am Van automatisch auf & gibt in allen Läden selbstständig aus',
     baseCost: 2,
     factor: 1.0,
     maxLevel: 1,
@@ -240,7 +239,7 @@ export const PERM_UPGRADES = {
     parentId: 'autoInteract',
     x: 12,
     y: 15,
-    effectLabel: 'Skilltree ([Tab]/[U]) & Schnell-Kauf ([1]–[5]) von überall öffnen – ohne Terminal am Van',
+    effectLabel: 'Skilltree ([Tab]/[U]) & Schnell-Kauf ([1]–[5]) von überall öffnen',
     baseCost: 4,
     factor: 1.0,
     maxLevel: 1,
@@ -256,7 +255,7 @@ export const PERM_UPGRADES = {
     parentId: null,
     x: 24,
     y: 34,
-    effectLabel: '+12 % dauerhaftes Lauftempo pro Level (max. Lv. 20)',
+    effectLabel: '+12 % Lauftempo pro Level (max. Lv. 20)',
     baseCost: 180,
     factor: 2.25,
     maxLevel: 20,
@@ -319,7 +318,7 @@ export const PERM_UPGRADES = {
     parentId: null,
     x: 76,
     y: 36,
-    effectLabel: '+20 % dauerhaftes Ausgabetempo in allen Läden pro Level (bis ×6,0 auf Lv. 25)',
+    effectLabel: '+20 % Ausgabetempo in allen Läden pro Level (bis ×6,0 auf Lv. 25)',
     baseCost: 250,
     factor: 2.35,
     maxLevel: 25,
@@ -337,7 +336,7 @@ export const PERM_UPGRADES = {
     parentId: null,
     x: 73,
     y: 58,
-    effectLabel: '+38 % dauerhafte Tragekapazität pro Level (max. Lv. 30, stapelt mit Schein-Größe)',
+    effectLabel: '+38 % Tragekapazität pro Level (max. Lv. 30, stapelt mit Schein-Größe)',
     baseCost: 50,
     factor: 2.2,
     maxLevel: 30,
@@ -353,7 +352,7 @@ export const PERM_UPGRADES = {
     parentId: null,
     x: 89,
     y: 64,
-    effectLabel: '+42 % dauerhafte Aufhebe-Rate pro Sekunde am Transporter (max. Lv. 30)',
+    effectLabel: '+42 % Aufhebe-Tempo pro Sekunde am Transporter (max. Lv. 30)',
     baseCost: 140,
     factor: 2.2,
     maxLevel: 30,
@@ -387,7 +386,7 @@ export const PERM_UPGRADES = {
     x: 24,
     y: 64,
     effectLabel:
-      'Dauerhaft (max. Lv. 12): Lv. 1 EG-Einwurf • Lv. 2 + 1.-OG-Aufzug • Lv. 3 Vollautomatik ab Van (14 % Basis) • Lv. 4–12: +8 % Basis/Lv.',
+      'Lv. 1 EG-Einwurf • Lv. 2 + 1.-OG-Aufzug • Lv. 3 Vollautomatik ab Van (14 % Basis) • Lv. 4–12: +8 %/Lv.',
     baseCost: 1_200,
     factor: 4.8,
     maxLevel: 12,
@@ -432,7 +431,7 @@ export const PERM_UPGRADES = {
     parentId: null,
     x: 50,
     y: 86,
-    effectLabel: '+1 NPC-Helfer (Bot #1 ist immer Thomas, ab #2 frei umbenennbar, max. 12)',
+    effectLabel: '+1 NPC-Helfer (angeführt von Thomas, ab Bot #2 frei benennbar, max. 12)',
     baseCost: 10,
     factor: 2.45,
     maxLevel: 12,
@@ -603,11 +602,11 @@ export function getEffectiveAutomationLevel(permUpgrades) {
 }
 
 /**
- * 4-Stufen-Automatisierung (ausbalanciert für mehrstündige Sub-30s-Progression ohne 0,01s-Exploit!):
- * - Lv. 0: Handarbeit (+ optionale Mitläufer-Bots) – alles selbst tragen & abgeben
- * - Lv. 1: Teilautomatik 1 (EG-Fließbänder mit Einwurfstation – KEIN passiver Durchsatz ab Van!)
- * - Lv. 2: Teilautomatik 2 (+ Gläserner 1.-Stock-Aufzug & OG-Bänder – weiterhin manuell füttern!)
- * - Lv. 3..12: Echte Vollautomatik (kontrollierte lineare Basis 14 % + 8 %/Lv., kein 4-fach-Exponent!)
+ * 4-Stufen-Automatisierung:
+ * - Lv. 0: Handarbeit (+ optionale Mitläufer-Bots)
+ * - Lv. 1: Teilautomatik (EG-Fließbänder mit Einwurfstation)
+ * - Lv. 2: Teilautomatik (+ Gläserner 1.-Stock-Aufzug & OG-Bänder)
+ * - Lv. 3..12: Vollautomatik ab Van (14 % Basis + 8 % pro weiterem Level)
  */
 export function getAutomationStats(permUpgrades, runSpent, buffs = null) {
   const autoLv = getEffectiveAutomationLevel(permUpgrades);

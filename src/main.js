@@ -314,7 +314,7 @@ function handleShopUnlocks(newlyUnlocked) {
   }
 }
 
-// KEIN Outro mehr – bei 50 Mrd. Huebenthalern direkt der Sieg-Screen!
+// Sieg-Screen direkt bei 50 Mrd. Huebenthalern
 function handleVictoryTriggered() {
   flushSpendPopup(true);
   player.clearKeys();
@@ -418,7 +418,7 @@ function openUpgradesModal() {
     audio.playError();
     terminalGuideTimer = 8.0;
     ui.showToast(
-      'Gehe zum gelben 3D-Terminal rechts beim Eingang (Pfeil oben zeigt den Weg!)',
+      'Gehe zum gelben Terminal rechts beim Eingang (Pfeil oben zeigt den Weg!)',
       '#b8892e',
     );
     return;
@@ -484,17 +484,17 @@ function showUpgradeBoughtToast(upgradeId, newLevel, boughtCount = 1) {
   const def = PERM_UPGRADES[upgradeId];
   if (!def) return;
   if (upgradeId === 'automation' && newLevel === 1) {
-    ui.showToast('Dauerhaft freigeschaltet: EG-Fließbänder (Teilautomatik-Einwurf)!', '#14422f');
+    ui.showToast('Freigeschaltet: EG-Fließbänder (Einwurf-Station)!', '#14422f');
   } else if (upgradeId === 'automation' && newLevel === 2) {
-    ui.showToast('Dauerhaft freigeschaltet: Geld-Aufzug in den 1. Stock!', '#14422f');
+    ui.showToast('Freigeschaltet: Geld-Aufzug in den 1. Stock!', '#14422f');
   } else if (upgradeId === 'automation' && newLevel === 3) {
-    ui.showToast('Dauerhaft freigeschaltet: Stufe 4 VOLLAUTOMATIK ab Van & Drohnen!', '#b8892e');
+    ui.showToast('Freigeschaltet: Vollautomatik ab Van & Geld-Drohnen!', '#b8892e');
   } else if (boughtCount > 1) {
     ui.showToast(`${def.name} +${boughtCount} Lv. (MAX-Kauf auf Lv. ${newLevel})!`, '#14422f');
   } else if (def.maxLevel === 1) {
     ui.showToast(`Perk freigeschaltet: ${def.name}!`, '#14422f');
   } else {
-    ui.showToast(`${def.name} dauerhaft auf Lv. ${newLevel} verbessert!`, '#14422f');
+    ui.showToast(`${def.name} auf Lv. ${newLevel} verbessert!`, '#14422f');
   }
 }
 
@@ -502,7 +502,7 @@ function buyPermUpgrade(upgradeId, { checkAccess = false } = {}) {
   if (checkAccess && !canAccessRunUpgrades()) {
     audio.playError();
     ui.showToast(
-      'Schnell-Kauf [1]–[5] nur am 3D-Terminal oder mit „Smartphone-Banking“!',
+      'Schnell-Kauf [1]–[5] nur am Terminal oder mit „Smartphone-Banking“!',
       '#b8892e',
     );
     return;
@@ -590,7 +590,7 @@ function toggleGraphics() {
   applyGraphicsQuality();
   ui.syncPhase();
   ui.showToast(
-    high ? 'Grafik: Hoch (Optimiert: Bloom & Schatten)' : 'Grafik: Leistung (Ultra-Sparsam)',
+    high ? 'Grafik: Hoch (Bloom & Schatten)' : 'Grafik: Leistung',
     '#14422f',
   );
 }
@@ -687,9 +687,9 @@ ui.syncPhase();
 {
   const tips = [
     'Gerücht aus der Mall: Hinter dem großen Huebenthaler-Poster im Erdgeschoss soll noch eine alte Maschine stehen…',
-    'Tipp: Bot #1 ist immer Thomas – rechne damit, dass er zwischendurch eine kleine Spezi-Pause macht!',
-    'Tipp: Fließbänder (Lv. 1) & Geld-Aufzug (Lv. 2) sind Teilautomatik – erst ab Lv. 3 läuft alles vollautomatisch ab Van!',
-    'Tipp: Im vereinten 2D-Skilltree bleiben alle 5 Cashback-Basis-Upgrades ([1]–[5]) dauerhaft über alle Runs erhalten!',
+    'Tipp: Bot #1 ist Thomas – rechne damit, dass er zwischendurch eine kleine Spezi-Pause macht!',
+    'Tipp: Auf Lv. 1 & 2 lädst du Bargeld blitzschnell an den Bändern und am Aufzug ab – ab Lv. 3 übernehmen Rohrpost & Drohnen komplett ab Van!',
+    'Tipp: Mit den Tasten [1]–[5] kaufst du Basis-Upgrades direkt am Terminal – oder mit Smartphone-Banking von überall!',
     'Tipp: Nutze rechts die Hoch-Rolltreppe für einen Tempo-Boost ins Luxus-Obergeschoss!',
   ];
   // Zeige den geheimen Poster-Hinweis bevorzugt beim Start & rotiere alle Tipps auch auf dem Start-Screen!
@@ -697,7 +697,7 @@ ui.syncPhase();
   ui.setTitleTips(tips, initialIdx);
   ui.setLoadingProgress(28, '50 Milliarden Huebenthaler werden verladen…', tips[initialIdx]);
   window.setTimeout(() => {
-    ui.setLoadingProgress(68, 'Echte 3D-Rolltreppen & Spezi-Automaten werden hochgefahren…');
+    ui.setLoadingProgress(68, 'Rolltreppen & Spezi-Automaten werden hochgefahren…');
   }, 320);
   window.setTimeout(() => {
     ui.setLoadingProgress(100, 'Kaufhaus eröffnet!');
@@ -888,7 +888,7 @@ window.addEventListener('keydown', (e) => {
       ui.showToast(`Turbo lädt noch (${res.remaining.toFixed(1).replace('.', ',')} s)`, '#787163');
     } else if (res.reason === 'locked') {
       audio.playError();
-      ui.showToast('⚡ Turbo [Q] erst im 2D-Skilltree (Ast „Kraft & Turbo“) freischalten!', '#b8892e');
+      ui.showToast('⚡ Turbo [Q] erst im Skilltree (Ast „Kraft & Turbo“) freischalten!', '#b8892e');
     }
     return;
   }
@@ -1003,7 +1003,7 @@ function computeEventArrowInfo() {
     const tz = WORLD_CONFIG.terminalZone;
     scratchArrowTarget.set(tz.x, tz.y, tz.z);
     targetPos = scratchArrowTarget;
-    label = '🖥️ 3D-Terminal';
+    label = '🖥️ Terminal';
   } else if (recentShopEvent && SHOP_LAYOUTS[recentShopEvent.shop.id]) {
     const layout = SHOP_LAYOUTS[recentShopEvent.shop.id];
     scratchArrowTarget.set(layout.zoneX, layout.y, layout.zoneZ);

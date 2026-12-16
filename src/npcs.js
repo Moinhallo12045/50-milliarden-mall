@@ -361,7 +361,7 @@ export function createNPCManager(scene) {
   const npcGroup = new THREE.Group();
   scene.add(npcGroup);
 
-  // 1. Shopkeepers (7) — Option 3B: ALLE Verkäufer tragen schwarzes ue-Cap & echte ue-clothing-Merch-Drops!
+  // 1. Shopkeepers (7) mit schwarzem ue-Cap & ue-clothing-Merch-Drops
   const shopkeepers = new Map();
   const shopMerchIndex = {
     kiosk: 8, // Spezi Sunset Drop
