@@ -2189,3 +2189,55 @@ kbd {
     display: none;
   }
 }
+
+/* Kompaktes Modal-Layout für 1280×800 / MacBook-Viewports (Skilltree & Footer passen ohne Scrollen!) */
+@media (max-height: 860px) {
+  .overlay {
+    padding: 10px 14px;
+  }
+  .modal {
+    max-height: calc(100vh - 18px);
+    padding: 14px 20px;
+  }
+  .modal-top-bar {
+    margin-bottom: 8px;
+  }
+  .modal-top-bar h2 {
+    font-size: 20px;
+  }
+  .stats-grid {
+    margin-bottom: 8px;
+    gap: 6px;
+  }
+  .stat-tile {
+    padding: 7px 10px;
+  }
+  .stat-tile strong {
+    font-size: 16px;
+  }
+  .section-heading {
+    margin: 6px 0 6px;
+  }
+  .skilltree-board {
+    height: 294px;
+    margin-bottom: 8px;
+  }
+  .skill-node {
+    padding: 4px 7px;
+  }
+  .skilltree-core {
+    width: 58px;
+    height: 58px;
+  }
+  .skilltree-core .kk-svg {
+    width: 40px;
+    height: 40px;
+  }
+  .skilltree-inspector {
+    padding: 9px 12px;
+    margin-bottom: 8px;
+  }
+  .shops-strip {
+    margin-bottom: 8px;
+  }
+}

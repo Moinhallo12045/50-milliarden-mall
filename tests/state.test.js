@@ -32,15 +32,15 @@ describe('game state v3.5: Vereinter Skilltree, persistentes Cashback, Slotmachi
     gs.spendBotCashAtShop('kiosk', 9_500); // +950 Cashback = 1.000 Cashback
     const maxBuy = gs.buyMaxPermUpgrade('capacity');
     expect(maxBuy.ok).toBe(true);
-    expect(maxBuy.bought).toBe(3); // 120 + 258 + 555 = 933
-    expect(gs.meta.permUpgrades.capacity).toBe(3);
-    expect(gs.meta.cashback).toBeCloseTo(67, 5);
+    expect(maxBuy.bought).toBe(4); // 50 + 110 + 242 + 532 = 934
+    expect(gs.meta.permUpgrades.capacity).toBe(4);
+    expect(gs.meta.cashback).toBeCloseTo(66, 5);
 
     // Neuer Run behält sowohl Cashback als auch gekaufte Basis-Upgrades dauerhaft!
     gs.finishRunToPrestige();
     gs.startNewRun();
-    expect(gs.meta.permUpgrades.capacity).toBe(3);
-    expect(gs.meta.cashback).toBeCloseTo(67, 5);
+    expect(gs.meta.permUpgrades.capacity).toBe(4);
+    expect(gs.meta.cashback).toBeCloseTo(66, 5);
   });
 
   it('locks Bot #1 permanently to Thomas, sanitizes Bot #2+ against XSS and persists audio/mouse/theme settings', () => {
@@ -158,7 +158,7 @@ describe('game state v3.5: Vereinter Skilltree, persistentes Cashback, Slotmachi
     expect(gs.buyPermUpgrade('logisticsSpeed').reason).toBe('prerequisite_locked');
 
     // Cashback-Knoten schalten abhängige Perks frei!
-    expect(gs.buyPermUpgrade('capacity').ok).toBe(true); // 120 Cashback
+    expect(gs.buyPermUpgrade('capacity').ok).toBe(true); // 50 Cashback
     expect(gs.buyPermUpgrade('automation').ok).toBe(true); // 1.200 Cashback
     expect(gs.buyPermUpgrade('turboSkill').ok).toBe(true); // 7 KK
     expect(gs.buyPermUpgrade('logisticsSpeed').ok).toBe(true); // 8 KK
@@ -167,8 +167,8 @@ describe('game state v3.5: Vereinter Skilltree, persistentes Cashback, Slotmachi
     expect(gs.buyPermUpgrade('billSize').ok).toBe(true); // 5 KK
     expect(gs.buyPermUpgrade('goldCaseDrops').ok).toBe(true); // 6 KK
 
-    // Investiert: 1.320 Cashback + 32 Kronkorken
-    expect(gs.meta.cashback).toBe(198_680);
+    // Investiert: 1.250 Cashback + 32 Kronkorken
+    expect(gs.meta.cashback).toBe(198_750);
     expect(gs.meta.kronkorken).toBe(12);
 
     const respec = gs.respecPermUpgrades();
@@ -176,7 +176,7 @@ describe('game state v3.5: Vereinter Skilltree, persistentes Cashback, Slotmachi
       ok: true,
       refunded: 32,
       refundedKronkorken: 32,
-      refundedCashback: 1_320,
+      refundedCashback: 1_250,
     });
     expect(gs.meta.kronkorken).toBe(44);
     expect(gs.meta.cashback).toBe(200_000);

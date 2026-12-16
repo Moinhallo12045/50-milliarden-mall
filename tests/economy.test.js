@@ -52,13 +52,13 @@ describe('economy formulas & v3.5 unified dual-currency skilltree', () => {
     expect(Object.keys(PERM_UPGRADES)).toHaveLength(14);
     expect(CASHBACK_UPGRADE_IDS).toEqual(['capacity', 'speed', 'checkout', 'automation', 'pickup']);
 
-    expect(getUpgradeCost(120, 2.15, 0)).toBe(120);
-    expect(getUpgradeCost(120, 2.15, 1)).toBe(258);
-    expect(getUpgradeCost(120, 2.15, 2)).toBe(555);
+    expect(getUpgradeCost(50, 2.2, 0)).toBe(50);
+    expect(getUpgradeCost(50, 2.2, 1)).toBe(110);
+    expect(getUpgradeCost(50, 2.2, 2)).toBe(242);
 
     // 5 permanente Cashback-Basis-Knoten (ausbalanciert für Langzeit-Progression)
     expect(PERM_UPGRADES.capacity.currency).toBe('cashback');
-    expect(getPermUpgradeCost('capacity', 0)).toBe(120);
+    expect(getPermUpgradeCost('capacity', 0)).toBe(50);
     expect(getPermUpgradeCost('speed', 0)).toBe(180);
     expect(getPermUpgradeCost('checkout', 0)).toBe(250);
     expect(getPermUpgradeCost('automation', 0)).toBe(1_200);
@@ -192,22 +192,22 @@ describe('economy formulas & v3.5 unified dual-currency skilltree', () => {
 
     const invested = calculateTotalInvested({
       ...empty,
-      capacity: 2, // 120 + 258 = 378 Cashback
+      capacity: 2, // 50 + 110 = 160 Cashback
       autoInteract: 1, // 2 KK
       mobileBanking: 1, // 4 KK
       policeDelay: 2, // 3 + 6 = 9 KK
     });
-    expect(invested).toEqual({ kronkorken: 15, cashback: 378 });
+    expect(invested).toEqual({ kronkorken: 15, cashback: 160 });
 
     // Goldkoffer 5x + Turbo 3x = 15x
     expect(getActiveBoostMultiplier({ goldCaseTimer: 5, turboActiveTimer: 3 })).toBe(
       GOLD_CASE_MULTIPLIER * TURBO_MULTIPLIER,
     );
 
-    // MAX-Kauf berechnet exakte Anzahl & Gesamtkosten (120 + 258 + 555 = 933)
+    // MAX-Kauf berechnet exakte Anzahl & Gesamtkosten (50 + 110 + 242 + 532 = 934)
     expect(calculateMaxAffordableUpgrade('capacity', 0, 950)).toEqual({
-      count: 3,
-      totalCost: 933,
+      count: 4,
+      totalCost: 934,
     });
 
     // Geheime Slotmachine hat echte Short-Term-Loss-Nieten (0x), aber > 100 % positive Auszahlungsquote!

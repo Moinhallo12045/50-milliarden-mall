@@ -130,6 +130,7 @@ let cutsceneTimer = 0;
 let crashCueTriggered = false;
 let crashShakeTimer = 0;
 let recentShopEvent = null; // { shop, timer }
+let terminalGuideTimer = 0;
 let staticSceneDirty = true;
 let lastStaticPhase = null;
 let shadowFrameCounter = 0;
@@ -348,6 +349,7 @@ function prepareRunWorld() {
   activeZone = null;
   activeAction = null;
   recentShopEvent = null;
+  terminalGuideTimer = 0;
   spendPopupAccum = 0;
   spendPopupTimer = 0;
   spendPopupShopId = null;
@@ -414,8 +416,9 @@ function openUpgradesModal() {
   if (gameState.phase !== 'playing') return;
   if (!canAccessRunUpgrades()) {
     audio.playError();
+    terminalGuideTimer = 8.0;
     ui.showToast(
-      'Gehe zum 3D-Terminal rechts neben dem Van (oder schalte „Smartphone-Banking“ frei)',
+      'Gehe zum gelben 3D-Terminal rechts beim Eingang (Pfeil oben zeigt den Weg!)',
       '#b8892e',
     );
     return;
@@ -996,6 +999,11 @@ function computeEventArrowInfo() {
   if (gcPos) {
     targetPos = gcPos;
     label = '💼 Goldkoffer (5×)';
+  } else if (terminalGuideTimer > 0 && activeZone?.type !== 'terminal') {
+    const tz = WORLD_CONFIG.terminalZone;
+    scratchArrowTarget.set(tz.x, tz.y, tz.z);
+    targetPos = scratchArrowTarget;
+    label = '🖥️ 3D-Terminal';
   } else if (recentShopEvent && SHOP_LAYOUTS[recentShopEvent.shop.id]) {
     const layout = SHOP_LAYOUTS[recentShopEvent.shop.id];
     scratchArrowTarget.set(layout.zoneX, layout.y, layout.zoneZ);
@@ -1238,6 +1246,9 @@ function tick(now = performance.now()) {
     if (recentShopEvent) {
       recentShopEvent.timer -= dt;
       if (recentShopEvent.timer <= 0) recentShopEvent = null;
+    }
+    if (terminalGuideTimer > 0) {
+      terminalGuideTimer = activeZone?.type === 'terminal' ? 0 : Math.max(0, terminalGuideTimer - dt);
     }
 
     // 2. Spielerbewegung & Zonenerkennung

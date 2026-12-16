@@ -338,8 +338,8 @@ export const PERM_UPGRADES = {
     x: 73,
     y: 58,
     effectLabel: '+38 % dauerhafte Tragekapazität pro Level (max. Lv. 30, stapelt mit Schein-Größe)',
-    baseCost: 120,
-    factor: 2.15,
+    baseCost: 50,
+    factor: 2.2,
     maxLevel: 30,
   },
   pickup: {

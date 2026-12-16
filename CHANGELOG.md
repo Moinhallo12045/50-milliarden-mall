@@ -2,6 +2,14 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.7.1 – 2026-12-16
+
+### UX- & Onboarding-Feinschliff (aus Blind-Playtest)
+- **Kein versehentlicher Sofortkauf im 2D-Skilltree:** Einzelklick wählt einen Knoten jetzt immer nur sicher im Inspektor aus (inkl. Vorher/Nachher-Vorschau); gekauft wird erst per **Doppelklick** oder über die Buttons **+1 Kaufen / MAX** rechts (behebt den `mouseenter`→`click`-Sofortkauf).
+- **Kompaktes Skilltree-Modal für `1280×800`-Laptops:** Neue `@media (max-height: 860px)`-Anpassung sorgt dafür, dass der komplette 2D-Skilltree inklusive Abrechnung, Inspektor und Footer-Buttons (*Run starten* / *Hauptmenü*) ohne Scrollen auf MacBook-Bildschirme passt.
+- **Klarere Erstspieler-Führung am Start:** Spawn-Position & Blickrichtung (`x: 1.4, z: 9.2, yaw: 0`) zeigen Van (links), 3D-Terminal (rechts), Kiosk und Rolltreppen ab Sekunde 0 gleichzeitig im Sichtfeld; `[U]` außerhalb des Terminals blendet zusätzlich einen 8-Sekunden-Richtungspfeil zum `3D-Terminal` ein.
+- **Startmenü, HUD-Klarheit & Run-1-Startschwelle:** `Maus Umsehen` in der Hauptmenü-Steuerungsleiste ergänzt, Kronkorken-Vorschau zeigt vor dem ersten Kronkorken `+0 (ab 1.000)`, und *Tragekapazität Lv. 1* startet bei `50` Cashback (Faktor `2,2`), sodass bereits nach der ersten Kiosk-Fuhre in Run #1 das erste Upgrade spürbar wird.
+
 ## 3.7 – 2026-12-16
 
 ### Kritische Fixes, UX & Kontraste

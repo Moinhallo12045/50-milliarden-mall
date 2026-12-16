@@ -25,7 +25,8 @@ export const WORLD_CONFIG = {
   // Sauber getrennte Zonen (Terminal-Display zeigt Richtung Rolltreppen/Mittelgang, > 3,2 m Abstand zum Van!)
   terminalObstacle: { minX: 6.55, maxX: 7.85, minZ: 4.5, maxZ: 5.7 },
   terminalZone: { x: 6.1, y: 0, z: 3.9, radius: 2.35 },
-  spawn: { x: 1.6, y: 0, z: 7.4, yaw: 0.14, pitch: -0.04 },
+  // Spawn-Position am Südeingang: Van (links), 3D-Terminal (rechts), Kiosk & Rolltreppen sind ab Sekunde 0 gleichzeitig im Sichtfeld!
+  spawn: { x: 1.4, y: 0, z: 9.2, yaw: 0.0, pitch: -0.05 },
   pickupZone: {
     x: -2.5,
     y: 0,

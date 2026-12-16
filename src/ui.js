@@ -1457,10 +1457,13 @@ export function createUIController({
       btn.append(topRow, metaRow);
       btn.addEventListener('mouseenter', () => renderSkillInspector(id));
       btn.addEventListener('focus', () => renderSkillInspector(id));
+      // Einzelklick wählt immer nur aus (kein versehentlicher Sofortkauf beim Lesen!), Doppelklick kauft direkt!
       btn.addEventListener('click', () => {
-        const wasSelected = selectedSkillId === id;
         renderSkillInspector(id);
-        if (wasSelected && affordable) {
+      });
+      btn.addEventListener('dblclick', () => {
+        renderSkillInspector(id);
+        if (affordable) {
           onBuyPermUpgrade(id);
           renderPrestigeModal();
         }
@@ -1853,7 +1856,11 @@ export function createUIController({
     el.upgradeReady.classList.toggle('hidden', !anyAffordable);
     setTextCached(el.upgradeReady, hasMobile ? 'Skilltree bereit! [U]' : 'Ab zum Terminal!');
     setKronkorken(el.kronkorken, meta.kronkorken);
-    setTextCached(el.kronkorkenPreview, `+${formatInteger(calculateKronkorken(run.runSpent))} im Run`);
+    const runKk = calculateKronkorken(run.runSpent);
+    setTextCached(
+      el.kronkorkenPreview,
+      runKk > 0 ? `+${formatInteger(runKk)} im Run` : '+0 (ab 1.000)',
+    );
 
     // Mitte: Kontext-Prompt
     el.crosshair.classList.toggle('active', Boolean(activeAction));
