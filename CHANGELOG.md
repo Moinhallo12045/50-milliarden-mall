@@ -2,6 +2,12 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.3.2 – 2026-12-16
+
+### Behoben
+- **Kritischer Hotfix im Game-Loop (`src/main.js`):** Ein beim Umbau des automatischen Maus-Capturings vergessener Aufruf von `updateLockHint()` im Haupt-Loop (`tick()`) wurde durch `syncCaptureMode()` ersetzt, sodass das Spiel nach dem Start wieder flüssig läuft und nicht mehr im ersten Frame einfriert.
+- **Saubere Electron-Lock-Trennung:** In der Desktop-App übernimmt der IPC-Handler `desktop:lockPointer` das Pointer-Capturing jetzt exklusiv ohne doppelten parallelen Browser-`requestPointerLock()`-Aufruf.
+
 ## 3.3.1 – 2026-12-16
 
 ### Verbessert

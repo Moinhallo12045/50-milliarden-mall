@@ -188,9 +188,10 @@ function requestPointerLockSafe({ allowDeferredRetry = true } = {}) {
 
   const attempt = () => {
     if (gameState.phase !== 'playing' || document.pointerLockElement === canvas) return;
-    // In der Desktop-App (Electron) per User-Gesture-IPC auch ohne Klick sofort einrasten
+    // In der Desktop-App (Electron) uebernimmt der User-Gesture-IPC-Handler exklusiv (kein Doppel-Lock!)
     if (window.desktopApp?.lockPointer) {
       window.desktopApp.lockPointer();
+      return;
     }
     try {
       if (canvas.requestPointerLock) {
@@ -1282,7 +1283,7 @@ function tick() {
       activeAction,
       liveSpendPerSec: getLiveSpendPerSec(),
     });
-    updateLockHint();
+    syncCaptureMode();
   } else {
     world.update(dt * 0.25, gameState.run.timeRemaining, null, {
       upgradeAffordable: false,
@@ -1294,7 +1295,7 @@ function tick() {
     });
     ui.updateFloatingTexts(dt, camera);
     ui.updateEventArrow(null);
-    ui.setLockHintVisible(false);
+    syncCaptureMode();
     ui.updateHUD({
       floor: player.floor,
       activeZone: null,
