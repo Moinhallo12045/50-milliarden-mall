@@ -2,6 +2,12 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.3 – 2026-12-16
+
+### Neu
+- **In-App-Update-Hinweis im Hauptmenü (`src/updates.js`):** Prüft beim Start einmalig und nicht-blockierend das neueste offizielle GitHub-Release. Ist eine neuere Version verfügbar, erscheint im Hauptmenü ein kompaktes Banknoten-Update-Banner mit sicherem Download-/Release-Link (auch über Electron's gewhitelistetes `openExternal`) und Ausblenden-Button; ist die App aktuell oder offline, bleibt das Menü unverändert aufgeräumt.
+- **Direkte macOS-Installation in `/Applications` (`npm run install:mac`):** Neues Installationsscript (`scripts/install-mac-app.mjs`) baut das macOS-Bundle inkl. lokalem Feedback-Webhook (`.env.local` durch `.gitignore` geschützt), beendet eine laufende App-Instanz sauber, prüft die Signatur per `codesign --verify --deep --strict` und tauscht `/Applications/50-Milliarden-Mall.app` atomar mit Rollback-Schutz aus.
+
 ## 3.2.1 – 2026-12-16
 
 ### Neu

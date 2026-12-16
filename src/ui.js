@@ -9,6 +9,7 @@ import {
   openExternalGitHubUrl,
   submitFeedback,
 } from './feedback.js';
+import { checkForAppUpdate } from './updates.js';
 import {
   DEFAULT_BOT_NAMES,
   GOAL_AMOUNT,
@@ -257,6 +258,11 @@ export function createUIController({
     overlayTitle: document.getElementById('overlay-title'),
     titlePbBanner: document.getElementById('title-pb-banner'),
     titleSaveSummary: document.getElementById('title-save-summary'),
+    titleUpdateBanner: document.getElementById('title-update-banner'),
+    titleUpdateTitle: document.getElementById('title-update-title'),
+    titleUpdateSub: document.getElementById('title-update-sub'),
+    btnTitleUpdateOpen: document.getElementById('btn-title-update-open'),
+    btnTitleUpdateDismiss: document.getElementById('btn-title-update-dismiss'),
     titleTipBox: document.getElementById('title-tip-box'),
     titleTipText: document.getElementById('title-tip-text'),
     btnStartGame: document.getElementById('btn-start-game'),
@@ -617,6 +623,36 @@ export function createUIController({
       advanceTitleTip();
     }
   });
+
+  // Schlanker, nicht-blockierender GitHub-Release-Check für das Hauptmenü (Desktop & Web)
+  let pendingUpdateUrl = '';
+  el.btnTitleUpdateOpen?.addEventListener('click', () => {
+    if (!pendingUpdateUrl) return;
+    openExternalGitHubUrl(pendingUpdateUrl);
+  });
+  el.btnTitleUpdateDismiss?.addEventListener('click', () => {
+    el.titleUpdateBanner?.classList.add('hidden');
+  });
+
+  function runUpdateCheck() {
+    if (!el.titleUpdateBanner) return;
+    checkForAppUpdate()
+      .then((res) => {
+        if (!res?.hasUpdate || !res.releaseUrl) return;
+        pendingUpdateUrl = res.releaseUrl;
+        const isDesktop = Boolean(window.desktopApp?.isElectron);
+        el.titleUpdateTitle.textContent = `🆕 Update v${res.displayLatest} verfügbar`;
+        el.titleUpdateSub.textContent = isDesktop
+          ? `Installiert: v${res.displayCurrent} · Neues Release auf GitHub`
+          : `Geladen: v${res.displayCurrent} · Neues Release live auf GitHub`;
+        el.btnTitleUpdateOpen.textContent = isDesktop ? 'Download ↗' : 'Release ↗';
+        el.titleUpdateBanner.classList.remove('hidden');
+      })
+      .catch(() => {
+        // Offline / Rate-Limit still ignorieren
+      });
+  }
+  runUpdateCheck();
 
   function setLoadingProgress(pct, statusText, tipText = null) {
     el.loadingBarFill.style.width = `${Math.min(100, Math.max(0, pct))}%`;
