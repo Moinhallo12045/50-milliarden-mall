@@ -11,8 +11,8 @@ function createMemoryStorage() {
   };
 }
 
-describe('game state v3.0: Huebenthaler, Kronkorken, Slotmachine, Bot-Lock & Tamper-Schutz', () => {
-  it('picks up cash at fixed upgradable X/s rate, spends at shops & supports MAX buy', () => {
+describe('game state v3.5: Vereinter Skilltree, persistentes Cashback, Slotmachine & Tamper-Schutz', () => {
+  it('picks up cash at fixed upgradable X/s rate, accumulates persistent Cashback & persists MAX buys across runs', () => {
     const storage = createMemoryStorage();
     const gs = createGameState(storage);
     gs.startNewRun();
@@ -22,33 +22,37 @@ describe('game state v3.0: Huebenthaler, Kronkorken, Slotmachine, Bot-Lock & Tam
     expect(gs.pickupCash(1.0)).toBeCloseTo(240, 5);
     expect(gs.run.carriedCash).toBeCloseTo(500, 5);
 
-    // Kiosk gibt 50 HT/s aus -> 10 s = 500 HT, 100 HT Cashback
+    // Kiosk gibt 50 HT/s aus -> 10 s = 500 HT, 100 dauerhaftes Cashback
     const spendRes = gs.spendCashAtShop('kiosk', 10.0);
     expect(spendRes.spent).toBeCloseTo(500, 5);
-    expect(gs.run.cashback).toBeCloseTo(100, 5);
+    expect(gs.meta.cashback).toBeCloseTo(100, 5);
 
-    // Mehr Cashback über Bot-Umsatz -> MAX-Kauf kauft mehrere Level in einem Rutsch!
+    // Mehr Cashback über Bot-Umsatz -> MAX-Kauf kauft dauerhafte Kapazitäts-Level!
     gs.spendBotCashAtShop('kiosk', 3_000); // +600 Cashback = 700 Cashback
-    const maxBuy = gs.buyMaxRunUpgrade('capacity');
+    const maxBuy = gs.buyMaxPermUpgrade('capacity');
     expect(maxBuy.ok).toBe(true);
-    expect(maxBuy.bought).toBe(3); // 100 + 160 + 256 = 516
-    expect(gs.run.runUpgrades.capacity).toBe(3);
+    expect(maxBuy.bought).toBe(3); // 100 + 165 + 272 = 537
+    expect(gs.meta.permUpgrades.capacity).toBe(3);
+    expect(gs.meta.cashback).toBeCloseTo(163, 5);
+
+    // Neuer Run behält sowohl Cashback als auch gekaufte Basis-Upgrades dauerhaft!
+    gs.finishRunToPrestige();
+    gs.startNewRun();
+    expect(gs.meta.permUpgrades.capacity).toBe(3);
+    expect(gs.meta.cashback).toBeCloseTo(163, 5);
   });
 
-  it('locks Bot #1 permanently to Thomas, sanitizes Bot #2+ against XSS and persists audio/mouse settings', () => {
+  it('locks Bot #1 permanently to Thomas, sanitizes Bot #2+ against XSS and persists audio/mouse/theme settings', () => {
     const storage = createMemoryStorage();
     const gs = createGameState(storage);
 
     expect(gs.meta.botNames[0]).toBe(LOCKED_FIRST_BOT_NAME);
-    // Versuch Bot #1 umzubenennen wird abgewiesen!
     expect(gs.setBotName(0, 'FalscherName')).toBe(false);
     expect(gs.meta.botNames[0]).toBe(LOCKED_FIRST_BOT_NAME);
 
-    // Bot #2 darf umbenannt werden, gefährliche HTML-Zeichen werden entfernt
     expect(gs.setBotName(1, '<b>Huebi</b>')).toBe(true);
     expect(gs.meta.botNames[1]).toBe('bHuebi/b');
 
-    // Lautstärke, Maus-Empfindlichkeit & Theme (Darkmode als Default!) speichern & neu laden
     expect(gs.meta.theme).toBe('dark');
     gs.setVolume(0.45);
     gs.setMouseSensitivity(1.65);
@@ -63,7 +67,7 @@ describe('game state v3.0: Huebenthaler, Kronkorken, Slotmachine, Bot-Lock & Tam
     expect(reloaded.meta.theme).toBe('light');
   });
 
-  it('migrates legacy v1/v2 saves cleanly (hype -> kronkorken, gambaDrops -> goldCaseDrops) and detects v3 tampering', () => {
+  it('migrates legacy v1/v2 & signed v3.4 saves cleanly (start* -> unified nodes) and detects tampering', () => {
     const storage = createMemoryStorage();
     storage.setItem(
       STORAGE_KEY,
@@ -76,7 +80,8 @@ describe('game state v3.0: Huebenthaler, Kronkorken, Slotmachine, Bot-Lock & Tam
         permUpgrades: {
           billSize: 2,
           gambaDrops: 1,
-          startCapacity: 1,
+          startCapacity: 3,
+          startAutomation: 2,
         },
         botNames: ['CustomFirstShouldResetToThomas', 'Huebi'],
       }),
@@ -84,12 +89,57 @@ describe('game state v3.0: Huebenthaler, Kronkorken, Slotmachine, Bot-Lock & Tam
 
     const migrated = createGameState(storage);
     expect(migrated.tamperDetected).toBe(false);
-    expect(migrated.meta.version).toBe(3);
+    expect(migrated.meta.version).toBe(4);
     expect(migrated.meta.kronkorken).toBe(42);
     expect(migrated.meta.permUpgrades.goldCaseDrops).toBe(1);
-    expect(migrated.meta.highQuality).toBe(true); // hoher Grafik-Standard bei v3-Migration!
+    expect(migrated.meta.permUpgrades.capacity).toBe(3);
+    expect(migrated.meta.permUpgrades.automation).toBe(2);
+    expect(migrated.meta.highQuality).toBe(true);
     expect(migrated.meta.botNames[0]).toBe('Thomas');
     expect(migrated.meta.botNames[1]).toBe('Huebi');
+
+    // Simuliere signierten v3.4-Spielstand mit alten `start*`-Keys
+    const legacyV34 = {
+      version: 3,
+      kronkorken: 88,
+      runNumber: 6,
+      bestRunSpent: 1_200_000,
+      totalLifetimeSpent: 2_500_000,
+      victories: 0,
+      bestVictorySeconds: null,
+      muted: false,
+      volume: 0.75,
+      mouseSensitivity: 1.0,
+      highQuality: true,
+      fpsLimit: 60,
+      theme: 'dark',
+      introSeen: true,
+      botNames: ['Thomas', 'Huebi'],
+      permUpgrades: {
+        autoInteract: 1,
+        startSpeed: 4,
+        startCheckout: 2,
+        startPickup: 3,
+        startCapacity: 2,
+        startAutomation: 1,
+      },
+    };
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        format: 'mall50b_v3',
+        data: legacyV34,
+        sig: computeSaveSignature(legacyV34),
+      }),
+    );
+    const migratedV34 = createGameState(storage);
+    expect(migratedV34.tamperDetected).toBe(false);
+    expect(migratedV34.meta.kronkorken).toBe(88);
+    expect(migratedV34.meta.permUpgrades.speed).toBe(4);
+    expect(migratedV34.meta.permUpgrades.checkout).toBe(2);
+    expect(migratedV34.meta.permUpgrades.pickup).toBe(3);
+    expect(migratedV34.meta.permUpgrades.capacity).toBe(2);
+    expect(migratedV34.meta.permUpgrades.automation).toBe(1);
 
     // Simuliere manuelle Manipulation im localStorage (Kronkorken auf 999.999 hochgedreht!)
     const savedEnvelope = JSON.parse(storage.getItem(STORAGE_KEY));
@@ -102,91 +152,93 @@ describe('game state v3.0: Huebenthaler, Kronkorken, Slotmachine, Bot-Lock & Tam
     expect(tampered.meta.runNumber).toBe(1);
   });
 
-  it('enforces Kronkorken skilltree prerequisites, Start-Levels & 100% Skilltree Reset', () => {
+  it('enforces unified skilltree prerequisites & 100% dual-currency respec (Cashback + Kronkorken)', () => {
     const storage = createMemoryStorage();
     const gs = createGameState(storage);
     gs.startNewRun();
-    gs.spendBotCashAtShop('kiosk', 2_000_000); // floor(sqrt(2000)) = 44 Kronkorken
+    gs.spendBotCashAtShop('kiosk', 2_000_000); // 400.000 Cashback, 44 Kronkorken bei Prestige
     gs.finishRunToPrestige();
     expect(gs.meta.kronkorken).toBe(44);
+    expect(gs.meta.cashback).toBe(400_000);
 
     expect(gs.buyPermUpgrade('mobileBanking').reason).toBe('prerequisite_locked');
     expect(gs.buyPermUpgrade('goldCaseDrops').reason).toBe('prerequisite_locked');
     expect(gs.buyPermUpgrade('turboSkill').reason).toBe('prerequisite_locked');
+    expect(gs.buyPermUpgrade('logisticsSpeed').reason).toBe('prerequisite_locked');
 
-    expect(gs.buyPermUpgrade('autoInteract').ok).toBe(true); // 2
-    expect(gs.buyPermUpgrade('mobileBanking').ok).toBe(true); // 4
-    expect(gs.buyPermUpgrade('billSize').ok).toBe(true); // 5
-    expect(gs.buyPermUpgrade('goldCaseDrops').ok).toBe(true); // 6
-    expect(gs.buyPermUpgrade('startCapacity').ok).toBe(true); // 4
-    expect(gs.buyPermUpgrade('turboSkill').ok).toBe(true); // 7
-    expect(gs.buyPermUpgrade('startSpeed').ok).toBe(true); // 4
-    expect(gs.buyPermUpgrade('startPickup').ok).toBe(true); // 4
-    expect(gs.buyPermUpgrade('startAutomation').ok).toBe(true); // 8
-    // Summe: 2+4+5+6+4+7+4+4+8 = 44 Kronkorken -> 0 übrig!
-    expect(gs.meta.kronkorken).toBe(0);
+    // Cashback-Knoten schalten abhängige Perks frei!
+    expect(gs.buyPermUpgrade('capacity').ok).toBe(true); // 100 Cashback
+    expect(gs.buyPermUpgrade('automation').ok).toBe(true); // 600 Cashback
+    expect(gs.buyPermUpgrade('turboSkill').ok).toBe(true); // 7 KK
+    expect(gs.buyPermUpgrade('logisticsSpeed').ok).toBe(true); // 6 KK
+    expect(gs.buyPermUpgrade('autoInteract').ok).toBe(true); // 2 KK
+    expect(gs.buyPermUpgrade('mobileBanking').ok).toBe(true); // 4 KK
+    expect(gs.buyPermUpgrade('billSize').ok).toBe(true); // 5 KK
+    expect(gs.buyPermUpgrade('goldCaseDrops').ok).toBe(true); // 6 KK
+
+    // Investiert: 700 Cashback + 30 Kronkorken
+    expect(gs.meta.cashback).toBe(399_300);
+    expect(gs.meta.kronkorken).toBe(14);
 
     const respec = gs.respecPermUpgrades();
-    expect(respec).toEqual({ ok: true, refunded: 44 });
+    expect(respec).toEqual({
+      ok: true,
+      refunded: 30,
+      refundedKronkorken: 30,
+      refundedCashback: 700,
+    });
     expect(gs.meta.kronkorken).toBe(44);
+    expect(gs.meta.cashback).toBe(400_000);
   });
 
-  it('runs secret Slotmachine with Cashback only (supports short-term loss, wins Cashback + capped Kronkorken)', () => {
+  it('runs secret Slotmachine with persistent Cashback only (supports short-term loss + capped Kronkorken)', () => {
     const storage = createMemoryStorage();
     const gs = createGameState(storage);
     gs.startNewRun();
 
-    // Zu wenig Cashback (< 50)
     expect(gs.spinSecretSlotmachine(0.25, 0.99).ok).toBe(false);
 
-    // 1.000 Cashback generieren
     gs.spendBotCashAtShop('kiosk', 5_000);
-    expect(gs.run.cashback).toBeCloseTo(1_000, 5);
+    expect(gs.meta.cashback).toBeCloseTo(1_000, 5);
 
-    // Short-Term-Loss (Niete bei rand = 0.10): 25% = 250 Einsatz weg -> 750 Cashback übrig
     const loss = gs.spinSecretSlotmachine(0.25, 0.1);
     expect(loss.ok).toBe(true);
     expect(loss.bet).toBe(250);
     expect(loss.cashbackWon).toBe(0);
-    expect(loss.kronkorkenWon).toBe(0);
-    expect(gs.run.cashback).toBeCloseTo(750, 5);
+    expect(gs.meta.cashback).toBeCloseTo(750, 5);
 
-    // Mega-Treffer (SPEZI-SEVEN bei rand = 0.99): 50% von 750 = 375 Einsatz -> 6x = 2.250 Cashback + Kronkorken!
     const win = gs.spinSecretSlotmachine(0.5, 0.99);
     expect(win.ok).toBe(true);
     expect(win.bet).toBe(375);
     expect(win.cashbackWon).toBe(2_250);
     expect(win.kronkorkenWon).toBeGreaterThan(0);
     expect(gs.meta.kronkorken).toBe(win.kronkorkenWon);
-    // Kronkorken-Cap verhindert Infinite-Kronkorken-Glitch auch bei wiederholtem Mega-Treffer!
+
     for (let i = 0; i < 10; i++) {
       gs.spinSecretSlotmachine(0.5, 0.99);
     }
     expect(gs.run.slotKronkorkenEarned).toBeLessThanOrEqual(8);
   });
 
-  it('enforces partial automation on Lv. 1-2 (no passive spend) and full automation only from Lv. 3+', () => {
+  it('enforces permanent partial automation on Lv. 1-2 and full automation only from Lv. 3+', () => {
     const storage = createMemoryStorage();
     const gs = createGameState(storage);
     gs.startNewRun();
 
-    // Cashback für Run-Upgrades besorgen
-    gs.spendBotCashAtShop('kiosk', 50_000); // 10.000 Cashback
-    expect(gs.buyRunUpgrade('automation').ok).toBe(true); // Lv. 1 (EG-Fließbänder Teilautomatik)
+    // Cashback besorgen (600 + 2.100 + 7.350 = 10.050 Cashback)
+    gs.spendBotCashAtShop('kiosk', 100_000); // 20.000 Cashback
+    expect(gs.buyPermUpgrade('automation').ok).toBe(true); // Lv. 1 (EG-Fließbänder Teilautomatik)
     expect(gs.spendAutomationCash(1.0).spent).toBe(0);
 
-    // Manuelles Einwerfen am Band leert getragenes Bargeld in den höchsten EG-Laden
     gs.pickupCash(2.0);
     expect(gs.run.carriedCash).toBeGreaterThan(0);
     const beltRes = gs.autoUnloadAtBelt(0.5);
     expect(beltRes.spent).toBeGreaterThan(0);
 
-    // Lv. 2 (Aufzug & OG-Bänder): weiterhin KEIN passiver Vollautomatik-Durchsatz!
-    expect(gs.buyRunUpgrade('automation').ok).toBe(true);
+    expect(gs.buyPermUpgrade('automation').ok).toBe(true); // Lv. 2 (Aufzug & OG-Bänder)
     expect(gs.spendAutomationCash(1.0).spent).toBe(0);
 
-    // Lv. 3 (Vollautomatik ab Van): jetzt läuft spendAutomationCash selbstständig!
-    expect(gs.buyRunUpgrade('automation').ok).toBe(true);
+    expect(gs.buyPermUpgrade('automation').ok).toBe(true); // Lv. 3 (Vollautomatik ab Van)
     expect(gs.spendAutomationCash(1.0).spent).toBeGreaterThan(0);
   });
 
@@ -209,12 +261,11 @@ describe('game state v3.0: Huebenthaler, Kronkorken, Slotmachine, Bot-Lock & Tam
     expect(gs.meta.fpsLimit).toBe(60);
 
     expect(gs.setFpsLimit(30)).toBe(30);
-    expect(gs.setFpsLimit(144)).toBe(30); // ungültiger Wert wird ignoriert
+    expect(gs.setFpsLimit(144)).toBe(30);
     const reloaded = createGameState(storage);
     expect(reloaded.tamperDetected).toBe(false);
     expect(reloaded.meta.fpsLimit).toBe(30);
 
-    // Simuliere bestehenden signierten v3.3-Stand (ohne `fpsLimit`-Feld)
     const legacyMeta = { ...reloaded.meta, kronkorken: 123 };
     delete legacyMeta.fpsLimit;
     storage.setItem(

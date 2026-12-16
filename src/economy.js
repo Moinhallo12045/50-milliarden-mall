@@ -185,55 +185,14 @@ export const SHOPS = [
   },
 ];
 
-export const RUN_UPGRADE_IDS = ['capacity', 'speed', 'checkout', 'automation', 'pickup'];
+export const CASHBACK_UPGRADE_IDS = ['capacity', 'speed', 'checkout', 'automation', 'pickup'];
 
-export const RUN_UPGRADES = {
-  capacity: {
-    id: 'capacity',
-    name: 'Tragekapazität',
-    hotkey: '1',
-    effectLabel: '+50 % Tragekapazität pro Level',
-    baseCost: 100,
-    factor: 1.6,
-    maxLevel: Infinity,
-  },
-  speed: {
-    id: 'speed',
-    name: 'Lauftempo',
-    hotkey: '2',
-    effectLabel: '+15 % Lauftempo pro Level',
-    baseCost: 150,
-    factor: 1.8,
-    maxLevel: 20,
-  },
-  checkout: {
-    id: 'checkout',
-    name: 'Kassier-Tempo',
-    hotkey: '3',
-    effectLabel: '+25 % Ausgaben/Sek. in allen Läden',
-    baseCost: 200,
-    factor: 1.7,
-    maxLevel: Infinity,
-  },
-  automation: {
-    id: 'automation',
-    name: 'Maschinen & Logistik',
-    hotkey: '4',
-    effectLabel:
-      'Lv. 1: EG-Fließbänder (Teilautomatik – Einwurf) • Lv. 2: + 1.-OG-Aufzug (Teilautomatik) • Lv. 3: Vollautomatik ab Van (Rohrpost & Drohnen) • Lv. 4+: +65 %',
-    baseCost: 500,
-    factor: 2.35,
-    maxLevel: Infinity,
-  },
-  pickup: {
-    id: 'pickup',
-    name: 'Aufhebe-Tempo',
-    hotkey: '5',
-    effectLabel: '+60 % Aufhebe-Rate pro Sekunde am Transporter',
-    baseCost: 120,
-    factor: 1.65,
-    maxLevel: Infinity,
-  },
+export const LEGACY_START_UPGRADE_MAP = {
+  startCapacity: 'capacity',
+  startSpeed: 'speed',
+  startCheckout: 'checkout',
+  startPickup: 'pickup',
+  startAutomation: 'automation',
 };
 
 export const SKILL_BRANCHES = {
@@ -244,8 +203,9 @@ export const SKILL_BRANCHES = {
 };
 
 /**
- * 2D-Kronkorken-Skilltree (14 Knoten über 4 Äste, normalisierte Koordinaten x/y in %).
- * Beinhaltet Start-Level-Knoten für ALLE 5 Run-Upgrades + Komfort- & Action-Perks.
+ * Vereinheitlichter, dauerhafter 2D-Skilltree (14 Knoten über 4 Äste, 0 Doppelungen):
+ * - `currency: 'cashback'` (5 Basis-Stats, Hotkeys [1]–[5], bleiben über alle Runs erhalten!)
+ * - `currency: 'kronkorken'` (9 Perks, Multiplikatoren & Helfer-Bots)
  */
 export const PERM_UPGRADES = {
   // --- Ast 1: Komfort & Tempo (oben links) ---
@@ -254,10 +214,11 @@ export const PERM_UPGRADES = {
     name: 'Geld-Staubsauger',
     shortName: 'Staubsauger',
     icon: '🧲',
+    currency: 'kronkorken',
     branch: 'comfort',
     parentId: null,
-    x: 31,
-    y: 22,
+    x: 34,
+    y: 18,
     effectLabel: 'Automatisches Aufnehmen am Van & Ausgeben in allen Läden (kein [F] mehr nötig)',
     baseCost: 2,
     factor: 1.0,
@@ -268,38 +229,42 @@ export const PERM_UPGRADES = {
     name: 'Smartphone-Banking',
     shortName: 'Mobile-App',
     icon: '📱',
+    currency: 'kronkorken',
     branch: 'comfort',
     parentId: 'autoInteract',
-    x: 11,
-    y: 16,
-    effectLabel: 'Run-Upgrades ([Tab]/[U] & [1]–[5]) von überall öffnen – ohne Terminal am Van',
+    x: 12,
+    y: 15,
+    effectLabel: 'Skilltree ([Tab]/[U]) & Schnell-Kauf ([1]–[5]) von überall öffnen – ohne Terminal am Van',
     baseCost: 4,
     factor: 1.0,
     maxLevel: 1,
   },
-  startSpeed: {
-    id: 'startSpeed',
-    name: 'Start-Lauftempo',
-    shortName: 'Start-Speed',
+  speed: {
+    id: 'speed',
+    name: 'Lauftempo',
+    shortName: 'Speed',
     icon: '👟',
+    hotkey: '2',
+    currency: 'cashback',
     branch: 'comfort',
     parentId: null,
-    x: 12,
-    y: 38,
-    effectLabel: '+1 Start-Level Lauftempo ab Sekunde 0 jedes Runs',
-    baseCost: 4,
-    factor: 1.9,
-    maxLevel: 10,
+    x: 24,
+    y: 34,
+    effectLabel: '+15 % dauerhaftes Lauftempo pro Level (bleibt über alle Runs erhalten)',
+    baseCost: 150,
+    factor: 1.85,
+    maxLevel: 20,
   },
   policeDelay: {
     id: 'policeDelay',
     name: 'Polizei-Verzögerung',
     shortName: 'Mehr Zeit',
     icon: '⏱️',
+    currency: 'kronkorken',
     branch: 'comfort',
     parentId: null,
-    x: 27,
-    y: 48,
+    x: 11,
+    y: 46,
     effectLabel: '+25 Sekunden bis zum Eintreffen der Polizei pro Level',
     baseCost: 3,
     factor: 1.8,
@@ -312,10 +277,11 @@ export const PERM_UPGRADES = {
     name: 'Schein-Größe',
     shortName: 'Scheine ×2',
     icon: '💶',
+    currency: 'kronkorken',
     branch: 'cash',
     parentId: null,
-    x: 69,
-    y: 22,
+    x: 66,
+    y: 18,
     effectLabel: 'Multipliziert Geldwert pro Trage-Slot & Aufhebe-Rate (×2)',
     baseCost: 5,
     factor: 2.5,
@@ -326,67 +292,75 @@ export const PERM_UPGRADES = {
     name: 'Goldkoffer',
     shortName: 'Goldkoffer 5×',
     icon: '💼',
+    currency: 'kronkorken',
     branch: 'cash',
     parentId: 'billSize',
-    x: 89,
-    y: 16,
+    x: 88,
+    y: 15,
     effectLabel: 'Spawnt alle 20–30 s einen Goldkoffer am Van → 10 s lang 5× Ausgabetempo!',
     baseCost: 6,
     factor: 1.0,
     maxLevel: 1,
   },
-  startCheckout: {
-    id: 'startCheckout',
-    name: 'Start-Kassier-Tempo',
-    shortName: 'Start-Kasse',
+  checkout: {
+    id: 'checkout',
+    name: 'Kassier-Tempo',
+    shortName: 'Kasse',
     icon: '🧾',
+    hotkey: '3',
+    currency: 'cashback',
     branch: 'cash',
     parentId: null,
-    x: 88,
-    y: 38,
-    effectLabel: '+1 Start-Level Kassier-Tempo in jedem neuen Run',
-    baseCost: 5,
-    factor: 2.0,
-    maxLevel: 15,
+    x: 76,
+    y: 36,
+    effectLabel: '+30 % dauerhaftes Ausgabetempo in allen Läden pro Level',
+    baseCost: 200,
+    factor: 1.75,
+    maxLevel: Infinity,
   },
 
   // --- Ast 3: Kraft & Turbo (unten rechts) ---
-  startCapacity: {
-    id: 'startCapacity',
-    name: 'Start-Kapazität',
-    shortName: 'Start-Kapa',
+  capacity: {
+    id: 'capacity',
+    name: 'Tragekapazität',
+    shortName: 'Kapazität',
     icon: '🎒',
+    hotkey: '1',
+    currency: 'cashback',
     branch: 'active',
     parentId: null,
     x: 73,
-    y: 52,
-    effectLabel: 'Verdoppelt deine Basis-Tragekapazität (×2 pro Level)',
-    baseCost: 4,
-    factor: 2.0,
+    y: 58,
+    effectLabel: '+60 % dauerhafte Tragekapazität pro Level (multipliziert mit Schein-Größe)',
+    baseCost: 100,
+    factor: 1.65,
     maxLevel: Infinity,
   },
-  startPickup: {
-    id: 'startPickup',
-    name: 'Start-Aufhebe-Tempo',
-    shortName: 'Start-Pickup',
+  pickup: {
+    id: 'pickup',
+    name: 'Aufhebe-Tempo',
+    shortName: 'Aufheben',
     icon: '🤲',
+    hotkey: '5',
+    currency: 'cashback',
     branch: 'active',
     parentId: null,
-    x: 88,
+    x: 89,
     y: 64,
-    effectLabel: '+1 Start-Level Aufhebe-Geschwindigkeit am Transporter',
-    baseCost: 4,
-    factor: 1.9,
-    maxLevel: 15,
+    effectLabel: '+65 % dauerhafte Aufhebe-Rate pro Sekunde am Transporter',
+    baseCost: 120,
+    factor: 1.7,
+    maxLevel: Infinity,
   },
   turboSkill: {
     id: 'turboSkill',
     name: 'Turbo-Taste [Q]',
     shortName: 'Turbo [Q]',
     icon: '⚡',
+    currency: 'kronkorken',
     branch: 'active',
-    parentId: 'startCapacity',
-    x: 84,
+    parentId: 'capacity',
+    x: 83,
     y: 85,
     effectLabel: 'Aktive [Q]-Fähigkeit: 6 s lang 3× Kassier-Tempo (25 s Cooldown)',
     baseCost: 7,
@@ -395,43 +369,33 @@ export const PERM_UPGRADES = {
   },
 
   // --- Ast 4: Automation & Crew (unten links & Mitte) ---
-  bots: {
-    id: 'bots',
-    name: 'Mitläufer (Bots)',
-    shortName: 'Helfer-Bots',
-    icon: '🤖',
-    branch: 'automation',
-    parentId: null,
-    x: 50,
-    y: 84,
-    effectLabel: '+1 NPC-Helfer (Bot #1 ist immer Thomas, ab #2 frei umbenennbar)',
-    baseCost: 10,
-    factor: 2.2,
-    maxLevel: 12,
-  },
-  startAutomation: {
-    id: 'startAutomation',
-    name: 'Start-Maschinen',
-    shortName: 'Start-Auto',
+  automation: {
+    id: 'automation',
+    name: 'Maschinen & Logistik',
+    shortName: 'Maschinen',
     icon: '⚙️',
+    hotkey: '4',
+    currency: 'cashback',
     branch: 'automation',
     parentId: null,
-    x: 13,
-    y: 66,
-    effectLabel: '+1 Start-Stufe Maschinen (Lv.1 EG-Einwurf, Lv.2 Aufzug, Lv.3 Vollautomatik)',
-    baseCost: 8,
-    factor: 2.6,
-    maxLevel: 5,
+    x: 24,
+    y: 64,
+    effectLabel:
+      'Dauerhaft: Lv. 1 EG-Fließbänder (Einwurf) • Lv. 2 + 1.-OG-Aufzug • Lv. 3 Vollautomatik ab Van (Rohrpost & Drohnen) • Lv. 4+: +65 %',
+    baseCost: 600,
+    factor: 3.5,
+    maxLevel: Infinity,
   },
   logisticsSpeed: {
     id: 'logisticsSpeed',
     name: 'Maschinen-Tempo',
     shortName: 'Logistik-Speed',
     icon: '🚀',
+    currency: 'kronkorken',
     branch: 'automation',
-    parentId: null,
-    x: 32,
-    y: 82,
+    parentId: 'automation',
+    x: 11,
+    y: 83,
     effectLabel: '+35 % Tempo für Fließbänder, Geld-Aufzug & Vollautomatik-Drohnen',
     baseCost: 6,
     factor: 2.0,
@@ -442,14 +406,30 @@ export const PERM_UPGRADES = {
     name: 'Maschinen-Kapazität',
     shortName: 'Logistik-Kapa',
     icon: '📦',
+    currency: 'kronkorken',
     branch: 'automation',
-    parentId: null,
-    x: 66,
-    y: 82,
+    parentId: 'automation',
+    x: 32,
+    y: 85,
     effectLabel: '×2 Durchsatz für Fließbänder, Aufzug & Vollautomatik-Pipeline',
     baseCost: 8,
     factor: 2.4,
     maxLevel: Infinity,
+  },
+  bots: {
+    id: 'bots',
+    name: 'Mitläufer (Bots)',
+    shortName: 'Helfer-Bots',
+    icon: '🤖',
+    currency: 'kronkorken',
+    branch: 'automation',
+    parentId: null,
+    x: 50,
+    y: 86,
+    effectLabel: '+1 NPC-Helfer (Bot #1 ist immer Thomas, ab #2 frei umbenennbar)',
+    baseCost: 10,
+    factor: 2.2,
+    maxLevel: 12,
   },
 };
 
@@ -479,15 +459,9 @@ export function getUpgradeCost(baseCost, factor, currentLevel) {
   return Math.round(baseCost * Math.pow(factor, currentLevel));
 }
 
-export function getRunUpgradeCost(upgradeId, currentLevel) {
-  const def = RUN_UPGRADES[upgradeId];
-  if (!def) throw new Error(`Unknown run upgrade: ${upgradeId}`);
-  return getUpgradeCost(def.baseCost, def.factor, currentLevel);
-}
-
 export function getPermUpgradeCost(upgradeId, currentLevel) {
   const def = PERM_UPGRADES[upgradeId];
-  if (!def) throw new Error(`Unknown perm upgrade: ${upgradeId}`);
+  if (!def) throw new Error(`Unknown upgrade: ${upgradeId}`);
   return getUpgradeCost(def.baseCost, def.factor, currentLevel);
 }
 
@@ -499,15 +473,30 @@ export function isPermUpgradeUnlocked(upgradeId, permUpgrades) {
   return (permUpgrades?.[def.parentId] ?? 0) >= 1;
 }
 
-export function calculateTotalInvestedKronkorken(permUpgrades) {
-  let total = 0;
+/**
+ * Berechnet alle investierten Kosten im Skilltree getrennt nach Währung (für 100-%-Respec).
+ */
+export function calculateTotalInvested(permUpgrades) {
+  let kronkorken = 0;
+  let cashback = 0;
   for (const id of PERM_UPGRADE_IDS) {
+    const def = PERM_UPGRADES[id];
     const level = Math.max(0, Math.floor(permUpgrades?.[id] ?? 0));
+    let sum = 0;
     for (let lv = 0; lv < level; lv++) {
-      total += getPermUpgradeCost(id, lv);
+      sum += getPermUpgradeCost(id, lv);
+    }
+    if (def.currency === 'cashback') {
+      cashback += sum;
+    } else {
+      kronkorken += sum;
     }
   }
-  return total;
+  return { kronkorken, cashback };
+}
+
+export function calculateTotalInvestedKronkorken(permUpgrades) {
+  return calculateTotalInvested(permUpgrades).kronkorken;
 }
 
 export function getRunDuration(permUpgrades) {
@@ -518,45 +507,30 @@ export function getBillValueMultiplier(permUpgrades) {
   return Math.pow(2, permUpgrades?.billSize ?? 0);
 }
 
-export function getStartCapacity(permUpgrades) {
+export function getMaxCapacity(permUpgrades) {
   return (
     BASE_CARRY_CAPACITY *
-    Math.pow(2, permUpgrades?.startCapacity ?? 0) *
+    Math.pow(1.6, permUpgrades?.capacity ?? 0) *
     getBillValueMultiplier(permUpgrades)
   );
 }
 
-export function getMaxCapacity(permUpgrades, runUpgrades) {
-  const startCap = getStartCapacity(permUpgrades);
-  const runMult = Math.pow(1.5, runUpgrades?.capacity ?? 0);
-  return startCap * runMult;
-}
-
-export function getEffectiveSpeedLevel(permUpgrades, runUpgrades) {
-  return (permUpgrades?.startSpeed ?? 0) + (runUpgrades?.speed ?? 0);
-}
-
-export function getWalkSpeed(runUpgrades, permUpgrades = null) {
-  const level = (runUpgrades?.speed ?? 0) + (permUpgrades?.startSpeed ?? 0);
+export function getWalkSpeed(permUpgrades) {
+  const level = permUpgrades?.speed ?? 0;
   const mult = Math.min(4.0, 1 + 0.15 * level);
   return BASE_WALK_SPEED * mult;
 }
 
-export function getCheckoutMultiplier(runUpgrades, permUpgrades = null) {
-  const level = (runUpgrades?.checkout ?? 0) + (permUpgrades?.startCheckout ?? 0);
-  return Math.pow(1.25, level);
-}
-
-export function getEffectivePickupLevel(permUpgrades, runUpgrades) {
-  return (permUpgrades?.startPickup ?? 0) + (runUpgrades?.pickup ?? 0);
+export function getCheckoutMultiplier(permUpgrades) {
+  return Math.pow(1.3, permUpgrades?.checkout ?? 0);
 }
 
 /**
- * Feste Aufhebe-Rate (Huebenthaler / Sek.), skaliert mit Schein-Größe & Aufhebe-Tempo-Upgrades!
+ * Feste Aufhebe-Rate (Huebenthaler / Sek.), skaliert mit Schein-Größe & dauerhaftem Aufhebe-Tempo!
  */
-export function getPickupRate(permUpgrades, runUpgrades) {
-  const level = getEffectivePickupLevel(permUpgrades, runUpgrades);
-  return BASE_PICKUP_RATE * getBillValueMultiplier(permUpgrades) * Math.pow(1.6, level);
+export function getPickupRate(permUpgrades) {
+  const level = permUpgrades?.pickup ?? 0;
+  return BASE_PICKUP_RATE * getBillValueMultiplier(permUpgrades) * Math.pow(1.65, level);
 }
 
 export function getActiveBoostMultiplier(buffs = null) {
@@ -570,10 +544,10 @@ export function getShopById(shopId) {
   return SHOPS.find((s) => s.id === shopId) ?? null;
 }
 
-export function getShopSpendRate(shop, runUpgrades, buffs = null, permUpgrades = null) {
+export function getShopSpendRate(shop, permUpgrades, buffs = null) {
   return (
     shop.baseSpendRate *
-    getCheckoutMultiplier(runUpgrades, permUpgrades) *
+    getCheckoutMultiplier(permUpgrades) *
     getActiveBoostMultiplier(buffs)
   );
 }
@@ -606,13 +580,13 @@ export function getBillStyle(billSizeLevel) {
   return BILL_TIERS[idx];
 }
 
-export function getBotStats(permUpgrades, runUpgrades, targetShop, buffs = null) {
-  const maxCapacity = getMaxCapacity(permUpgrades, runUpgrades) * 0.65;
-  const moveSpeed = Math.max(5.5, getWalkSpeed(runUpgrades, permUpgrades) * 0.85);
+export function getBotStats(permUpgrades, targetShop, buffs = null) {
+  const maxCapacity = getMaxCapacity(permUpgrades) * 0.65;
+  const moveSpeed = Math.max(5.5, getWalkSpeed(permUpgrades) * 0.85);
   const spendRate = targetShop
-    ? getShopSpendRate(targetShop, runUpgrades, buffs, permUpgrades) * 0.65
+    ? getShopSpendRate(targetShop, permUpgrades, buffs) * 0.65
     : 50;
-  const pickupRate = Math.max(getPickupRate(permUpgrades, runUpgrades) * 0.75, maxCapacity / 1.8);
+  const pickupRate = Math.max(getPickupRate(permUpgrades) * 0.75, maxCapacity / 1.8);
   return { maxCapacity, moveSpeed, spendRate, pickupRate };
 }
 
@@ -624,19 +598,19 @@ export function getLogisticsCapacityMultiplier(permUpgrades) {
   return Math.pow(2, permUpgrades?.logisticsCapacity ?? 0);
 }
 
-export function getEffectiveAutomationLevel(permUpgrades, runUpgrades) {
-  return (permUpgrades?.startAutomation ?? 0) + (runUpgrades?.automation ?? 0);
+export function getEffectiveAutomationLevel(permUpgrades) {
+  return permUpgrades?.automation ?? 0;
 }
 
 /**
- * 4-Stufen-Automatisierung (nur Geld-Transport & -Verkauf, Run-Upgrades bleiben Selbstkauf):
+ * 4-Stufen-Automatisierung (dauerhaft im Skilltree freischaltbar; Upgrades bleiben Selbstkauf):
  * - Lv. 0: Handarbeit (+ optionale Mitläufer-Bots) – alles selbst tragen & abgeben
  * - Lv. 1: Teilautomatik 1 (EG-Fließbänder mit Einwurfstation – KEIN passiver Durchsatz ab Van!)
  * - Lv. 2: Teilautomatik 2 (+ Gläserner 1.-Stock-Aufzug & OG-Bänder – weiterhin manuell füttern!)
  * - Lv. 3+: Echte Vollautomatik (Van-Zuführung, Überkopf-Rohrpost & 6 Drohnen übernehmen den GANZEN Prozess!)
  */
-export function getAutomationStats(permUpgrades, runUpgrades, runSpent, buffs = null) {
-  const autoLv = getEffectiveAutomationLevel(permUpgrades, runUpgrades);
+export function getAutomationStats(permUpgrades, runSpent, buffs = null) {
+  const autoLv = getEffectiveAutomationLevel(permUpgrades);
   const beltsActive = autoLv >= 1;
   const elevatorActive = autoLv >= 2;
   const fullAutoActive = autoLv >= 3;
@@ -650,7 +624,7 @@ export function getAutomationStats(permUpgrades, runUpgrades, runSpent, buffs = 
 
   const speedMult = getLogisticsSpeedMultiplier(permUpgrades);
   const capacityMult = getLogisticsCapacityMultiplier(permUpgrades);
-  const checkoutMult = getCheckoutMultiplier(runUpgrades, permUpgrades);
+  const checkoutMult = getCheckoutMultiplier(permUpgrades);
   const boostMult = getActiveBoostMultiplier(buffs);
 
   // Passiver End-to-End-Durchsatz direkt vom Van greift ERST ab Lv. 3 (Vollautomatik)!
@@ -697,19 +671,19 @@ export function getAutomationStats(permUpgrades, runUpgrades, runSpent, buffs = 
 }
 
 /**
- * Berechnet, wie viele Level man mit dem vorhandenen Cashback maximal kaufen kann (MAX-Buy QoL).
+ * Berechnet, wie viele Level man für einen Skilltree-Knoten mit dem vorhandenen Guthaben maximal kaufen kann (MAX-Buy QoL).
  */
-export function calculateMaxAffordableRunUpgrade(upgradeId, currentLevel, cashback) {
-  const def = RUN_UPGRADES[upgradeId];
-  if (!def || cashback <= 0) return { count: 0, totalCost: 0 };
+export function calculateMaxAffordableUpgrade(upgradeId, currentLevel, budget) {
+  const def = PERM_UPGRADES[upgradeId];
+  if (!def || budget <= 0) return { count: 0, totalCost: 0 };
 
   let level = currentLevel;
-  let remaining = cashback;
+  let remaining = budget;
   let count = 0;
   let totalCost = 0;
 
   while (level < def.maxLevel && count < 100) {
-    const cost = getRunUpgradeCost(upgradeId, level);
+    const cost = getPermUpgradeCost(upgradeId, level);
     if (remaining + 1e-6 < cost) break;
     remaining -= cost;
     totalCost += cost;

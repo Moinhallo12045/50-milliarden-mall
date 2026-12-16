@@ -435,7 +435,7 @@ export function createPlayerController(camera) {
 
   function update(
     dt,
-    { permUpgrades, runUpgrades, billSizeLevel, carriedCash, maxCapacity, activeAction },
+    { permUpgrades, billSizeLevel, carriedCash, maxCapacity, activeAction },
   ) {
     const moveZ = (keys.forward ? 1 : 0) - (keys.backward ? 1 : 0);
     const moveX = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
@@ -445,7 +445,7 @@ export function createPlayerController(camera) {
     let playerVz = 0;
 
     if (isMoving) {
-      const baseSpeed = getWalkSpeed(runUpgrades, permUpgrades);
+      const baseSpeed = getWalkSpeed(permUpgrades);
       const speed = keys.sprint ? baseSpeed * SPRINT_MULTIPLIER : baseSpeed;
 
       const forwardX = -Math.sin(yaw);

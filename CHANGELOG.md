@@ -2,6 +2,16 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.5 – 2026-12-16
+
+### Neu & Kernsystem-Umbau
+- **Vereinheitlichtes Upgrade-System (ein einziger, dauerhafter 2D-Skilltree mit Dual-Währung):** Die beiden getrennten Upgrade-Systeme wurden vollständig zusammengeführt und alle 5 doppelten `Start-*`-Knoten entfernt:
+  - **5 dauerhafte Cashback-Basis-Knoten (`[1]`–`[5]`, Messing-Gold):** *Tragekapazität*, *Lauftempo*, *Kassier-Tempo*, *Maschinen & Logistik* und *Aufhebe-Tempo* liegen jetzt direkt im 2D-Skilltree, werden mit **dauerhaftem Cashback (`meta.cashback`)** bezahlt und **bleiben über alle Runs erhalten** (inkl. **MAX-Kauf** im Skilltree-Inspektor und Schnell-Kauf per `[1]`–`[5]`).
+  - **9 Kronkorken-Perks & Crew-Knoten (Smaragd-Grün):** *Geld-Staubsauger*, *Smartphone-Banking*, *Polizei-Verzögerung*, *Schein-Größe*, *Goldkoffer (5×)*, *Turbo `[Q]`*, *Maschinen-Tempo*, *Maschinen-Kapazität* und *Mitläufer-Bots (Thomas & Crew)* hängen direkt im selben 2D-Knotennetz.
+  - **Ein gemeinsames Modal für Terminal & Prestige:** Das 3D-Terminal am Van (und später *Smartphone-Banking* `[U]`/`[Tab]`) öffnet jetzt direkt denselben vereinheitlichten 2D-Skilltree (im Terminal-Modus inkl. Laden-Fortschrittsleiste und beiden Guthaben oben rechts) – kein getrenntes Wegwerf-Upgrade-Menü mehr.
+  - **100-%-Dual-Respec & verlustfreie Migration:** *„↺ Skilltree zurücksetzen“* erstattet jetzt 100 % der investierten Kronkorken **und** 100 % des investierten Cashbacks. Bestehende v3.0–v3.4-Spielstände werden fälschungssicher migriert und übernehmen bisherige `Start-*`-Level direkt als dauerhafte Level.
+  - **Geheime Slotmachine:** Nutzt direkt dein dauerhaftes Cashback (weiterhin nie Kronkorken, mit gedeckelten Bonus-Kronkorken pro Run).
+
 ## 3.4 – 2026-12-16
 
 ### Neu & Performance-Update

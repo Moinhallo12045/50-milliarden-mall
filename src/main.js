@@ -13,13 +13,14 @@ import {
   GOLD_CASE_SPAWN_MAX_SEC,
   GOLD_CASE_SPAWN_MIN_SEC,
   GOAL_AMOUNT,
-  RUN_UPGRADES,
-  RUN_UPGRADE_IDS,
+  PERM_UPGRADES,
+  PERM_UPGRADE_IDS,
   formatAmountNumber,
   formatInteger,
   getAutomationStats,
   getMaxCapacity,
-  getRunUpgradeCost,
+  getPermUpgradeCost,
+  isPermUpgradeUnlocked,
   isShopUnlocked,
 } from './economy.js';
 import { createNPCManager } from './npcs.js';
@@ -157,14 +158,16 @@ function canAccessRunUpgrades() {
   );
 }
 
-function hasAffordableRunUpgrade() {
-  const { run } = gameState;
-  for (const key of RUN_UPGRADE_IDS) {
-    const def = RUN_UPGRADES[key];
-    const level = run.runUpgrades[key] ?? 0;
+function hasAffordableUpgrade() {
+  const { meta } = gameState;
+  for (const key of PERM_UPGRADE_IDS) {
+    const def = PERM_UPGRADES[key];
+    const level = meta.permUpgrades[key] ?? 0;
     if (level >= def.maxLevel) continue;
-    const cost = getRunUpgradeCost(key, level);
-    if (run.cashback + 1e-6 >= cost) return true;
+    if (!isPermUpgradeUnlocked(key, meta.permUpgrades)) continue;
+    const cost = getPermUpgradeCost(key, level);
+    const budget = def.currency === 'cashback' ? meta.cashback : meta.kronkorken;
+    if (budget + 1e-6 >= cost) return true;
   }
   return false;
 }
@@ -261,6 +264,7 @@ function exitPointerLockSafe() {
 function pauseFromFocusLoss() {
   if (gameState.phase !== 'playing') return;
   player.clearKeys();
+  gameState.save();
   gameState.setPhase('paused');
   exitPointerLockSafe();
   ui.syncPhase();
@@ -383,6 +387,7 @@ function resumePlaying() {
 
 function returnToMainMenu() {
   player.clearKeys();
+  gameState.save();
   exitPointerLockSafe();
   world.setTruckCrashProgress(1);
   gameState.setPhase('title');
@@ -400,6 +405,7 @@ function openUpgradesModal() {
     return;
   }
   player.clearKeys();
+  gameState.save();
   gameState.setPhase('upgrades');
   exitPointerLockSafe();
   ui.syncPhase();
@@ -442,55 +448,53 @@ function handleSpinSlotmachine(betFraction) {
   return res;
 }
 
-function buyRunUpgrade(upgradeId, { checkAccess = false } = {}) {
+function showUpgradeBoughtToast(upgradeId, newLevel, boughtCount = 1) {
+  const def = PERM_UPGRADES[upgradeId];
+  if (!def) return;
+  if (upgradeId === 'automation' && newLevel === 1) {
+    ui.showToast('Dauerhaft freigeschaltet: EG-Fließbänder (Teilautomatik-Einwurf)!', '#14422f');
+  } else if (upgradeId === 'automation' && newLevel === 2) {
+    ui.showToast('Dauerhaft freigeschaltet: Geld-Aufzug in den 1. Stock!', '#14422f');
+  } else if (upgradeId === 'automation' && newLevel === 3) {
+    ui.showToast('Dauerhaft freigeschaltet: Stufe 4 VOLLAUTOMATIK ab Van & Drohnen!', '#b8892e');
+  } else if (boughtCount > 1) {
+    ui.showToast(`${def.name} +${boughtCount} Lv. (MAX-Kauf auf Lv. ${newLevel})!`, '#14422f');
+  } else if (def.maxLevel === 1) {
+    ui.showToast(`Perk freigeschaltet: ${def.name}!`, '#14422f');
+  } else {
+    ui.showToast(`${def.name} dauerhaft auf Lv. ${newLevel} verbessert!`, '#14422f');
+  }
+}
+
+function buyPermUpgrade(upgradeId, { checkAccess = false } = {}) {
   if (checkAccess && !canAccessRunUpgrades()) {
     audio.playError();
     ui.showToast(
-      'Schnell-Kauf [1]–[5] nur am Upgrade-Terminal oder mit „Smartphone-Banking“!',
+      'Schnell-Kauf [1]–[5] nur am 3D-Terminal oder mit „Smartphone-Banking“!',
       '#b8892e',
     );
     return;
   }
-  const res = gameState.buyRunUpgrade(upgradeId);
-  if (res.ok) {
-    audio.playUpgradeBuy();
-    const def = RUN_UPGRADES[upgradeId];
-    const effAutoLv =
-      upgradeId === 'automation'
-        ? (gameState.meta.permUpgrades.startAutomation ?? 0) + res.newLevel
-        : 0;
-    if (upgradeId === 'automation' && effAutoLv === 1) {
-      ui.showToast('Stufe 3: EG-Fließbänder zu den Läden aktiviert!', '#14422f');
-    } else if (upgradeId === 'automation' && effAutoLv === 2) {
-      ui.showToast('Stufe 3+: Geld-Aufzug in den 1. Stock & Auto-Abladen aktiv!', '#14422f');
-    } else if (upgradeId === 'automation' && effAutoLv === 3) {
-      ui.showToast('Stufe 4: VOLLAUTOMATIK-Rohrpost & Geld-Drohnen aktiv!', '#b8892e');
-    } else {
-      ui.showToast(`${def.name} auf Lv. ${res.newLevel} verbessert!`, '#14422f');
-    }
-  } else {
-    audio.playError();
-  }
-}
-
-function buyMaxRunUpgrade(upgradeId) {
-  const res = gameState.buyMaxRunUpgrade(upgradeId);
-  if (res.ok) {
-    audio.playUpgradeBuy();
-    const def = RUN_UPGRADES[upgradeId];
-    ui.showToast(`${def.name} +${res.bought} Lv. (MAX-Kauf auf Lv. ${res.newLevel})!`, '#14422f');
-  } else {
-    audio.playError();
-  }
-}
-
-function buyPermUpgrade(upgradeId) {
   const res = gameState.buyPermUpgrade(upgradeId);
   if (res.ok) {
     audio.playUpgradeBuy();
     if (upgradeId === 'bots') {
       bots.syncCount(gameState.meta.permUpgrades.bots, gameState.meta.botNames);
     }
+    showUpgradeBoughtToast(upgradeId, res.newLevel, 1);
+  } else {
+    audio.playError();
+  }
+}
+
+function buyMaxPermUpgrade(upgradeId) {
+  const res = gameState.buyMaxPermUpgrade(upgradeId);
+  if (res.ok) {
+    audio.playUpgradeBuy();
+    if (upgradeId === 'bots') {
+      bots.syncCount(gameState.meta.permUpgrades.bots, gameState.meta.botNames);
+    }
+    showUpgradeBoughtToast(upgradeId, res.newLevel, res.bought);
   } else {
     audio.playError();
   }
@@ -501,8 +505,11 @@ function handleRespecKronkorken() {
   if (res.ok) {
     audio.playRespec();
     bots.syncCount(0, gameState.meta.botNames);
+    const parts = [];
+    if (res.refundedCashback > 0) parts.push(`+${formatAmountNumber(res.refundedCashback)} Cashback`);
+    if (res.refundedKronkorken > 0) parts.push(`+${formatInteger(res.refundedKronkorken)} Kronkorken`);
     ui.showToast(
-      `↺ Skilltree zurückgesetzt: +${formatInteger(res.refunded)} Kronkorken erstattet!`,
+      `↺ Skilltree zurückgesetzt: ${parts.join(' & ')} erstattet!`,
       '#14422f',
     );
   } else {
@@ -618,9 +625,8 @@ const ui = createUIController({
   onResume: resumePlaying,
   onReturnToMainMenu: returnToMainMenu,
   onCloseUpgrades: closeUpgradesModal,
-  onBuyRunUpgrade: (id) => buyRunUpgrade(id, { checkAccess: false }),
-  onBuyMaxRunUpgrade: buyMaxRunUpgrade,
-  onBuyPermUpgrade: buyPermUpgrade,
+  onBuyPermUpgrade: (id) => buyPermUpgrade(id, { checkAccess: false }),
+  onBuyMaxPermUpgrade: buyMaxPermUpgrade,
   onRespecKronkorken: handleRespecKronkorken,
   onBotNameChange: handleBotNameChange,
   onToggleMute: toggleMute,
@@ -650,7 +656,7 @@ ui.syncPhase();
     'Gerücht aus der Mall: Hinter dem großen Huebenthaler-Poster im Erdgeschoss soll noch eine alte Maschine stehen…',
     'Tipp: Bot #1 ist immer Thomas – rechne damit, dass er zwischendurch eine kleine Spezi-Pause macht!',
     'Tipp: Fließbänder (Lv. 1) & Geld-Aufzug (Lv. 2) sind Teilautomatik – erst ab Lv. 3 läuft alles vollautomatisch ab Van!',
-    'Tipp: Im Kronkorken-Skilltree kannst du Start-Level für alle 5 Run-Upgrades dauerhaft freischalten.',
+    'Tipp: Im vereinten 2D-Skilltree bleiben alle 5 Cashback-Basis-Upgrades ([1]–[5]) dauerhaft über alle Runs erhalten!',
     'Tipp: Nutze rechts die Hoch-Rolltreppe für einen Tempo-Boost ins Luxus-Obergeschoss!',
   ];
   // Zeige den geheimen Poster-Hinweis bevorzugt beim Start & rotiere alle Tipps auch auf dem Start-Screen!
@@ -866,7 +872,7 @@ window.addEventListener('keydown', (e) => {
     }
   }
 
-  if (!e.repeat && (gameState.phase === 'playing' || gameState.phase === 'upgrades')) {
+  if (!e.repeat && (gameState.phase === 'playing' || gameState.phase === 'upgrades' || gameState.phase === 'prestige')) {
     const checkAccess = gameState.phase === 'playing';
     const keyMap = {
       Digit1: 'capacity',
@@ -877,8 +883,10 @@ window.addEventListener('keydown', (e) => {
     };
     const upgId = keyMap[e.code];
     if (upgId) {
-      buyRunUpgrade(upgId, { checkAccess });
-      if (gameState.phase === 'upgrades') ui.renderRunUpgradesModal();
+      buyPermUpgrade(upgId, { checkAccess });
+      if (gameState.phase === 'upgrades' || gameState.phase === 'prestige') {
+        ui.renderPrestigeModal();
+      }
       return;
     }
   }
@@ -1144,10 +1152,9 @@ function tick(now = performance.now()) {
     }
 
     // 2. Spielerbewegung & Zonenerkennung
-    const maxCap = getMaxCapacity(gameState.meta.permUpgrades, gameState.run.runUpgrades);
+    const maxCap = getMaxCapacity(gameState.meta.permUpgrades);
     activeZone = player.update(dt, {
       permUpgrades: gameState.meta.permUpgrades,
-      runUpgrades: gameState.run.runUpgrades,
       billSizeLevel: gameState.meta.permUpgrades.billSize,
       carriedCash: gameState.run.carriedCash,
       maxCapacity: maxCap,
@@ -1275,7 +1282,6 @@ function tick(now = performance.now()) {
     if (gameState.phase === 'playing') {
       bots.update(dt, {
         permUpgrades: gameState.meta.permUpgrades,
-        runUpgrades: gameState.run.runUpgrades,
         runSpent: gameState.run.runSpent,
         buffs,
         botNames: gameState.meta.botNames,
@@ -1315,7 +1321,6 @@ function tick(now = performance.now()) {
     if (gameState.phase === 'playing') {
       const autoStats = getAutomationStats(
         gameState.meta.permUpgrades,
-        gameState.run.runUpgrades,
         gameState.run.runSpent,
         buffs,
       );
@@ -1359,7 +1364,7 @@ function tick(now = performance.now()) {
 
     // 7. World, Floating Popups, Event-Pfeil & HUD
     world.update(dt, gameState.run.timeRemaining, activeZone?.id ?? null, {
-      upgradeAffordable: hasAffordableRunUpgrade(),
+      upgradeAffordable: hasAffordableUpgrade(),
     });
     ui.updateFloatingTexts(dt, camera);
     ui.updateEventArrow(computeEventArrowInfo());

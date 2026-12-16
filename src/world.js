@@ -2307,14 +2307,14 @@ function makeTerminalScreenTexture() {
   ctx.fillStyle = '#14422f';
   ctx.fillRect(42, 38, 428, 56);
   ctx.fillStyle = '#f8f5ec';
-  ctx.font = '900 30px Georgia, serif';
+  ctx.font = '900 28px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('UPGRADE-TERMINAL', 256, 66);
+  ctx.fillText('SKILLTREE-TERMINAL', 256, 66);
 
   ctx.fillStyle = '#8a621c';
-  ctx.font = '800 24px system-ui, -apple-system, sans-serif';
-  ctx.fillText('20 % CASHBACK INVESTIEREN', 256, 134);
+  ctx.font = '800 22px system-ui, -apple-system, sans-serif';
+  ctx.fillText('DAUERHAFTE UPGRADES (CASHBACK & KK)', 256, 134);
 
   ctx.fillStyle = '#1c1917';
   ctx.font = '700 22px system-ui, -apple-system, sans-serif';

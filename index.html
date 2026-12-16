@@ -18,7 +18,7 @@
         <div class="loading-emblem">
           <div id="loading-kk-icon" class="loading-kk-spin"></div>
         </div>
-        <div class="loading-kicker">KAUFHAUS-EDITION 3.4</div>
+        <div class="loading-kicker">KAUFHAUS-EDITION 3.5</div>
         <h1 class="loading-title">50-Milliarden-Mall</h1>
         <p id="loading-status" class="loading-status">Mall-Türen werden aufgeschlossen…</p>
         <div class="loading-bar-track">
@@ -169,7 +169,7 @@
       <!-- Unten Rechts: Cashback & Kronkorken -->
       <div class="hud-card hud-bottom-right">
         <div class="card-header-row">
-          <span class="card-label">CASHBACK (20 %)</span>
+          <span class="card-label">CASHBACK (DAUERHAFT)</span>
           <span id="hud-upgrade-ready" class="tag tag-brass hidden">Ab zum Terminal!</span>
         </div>
         <div id="hud-cashback" class="currency-value brass">0</div>
@@ -189,7 +189,7 @@
       <div class="mainmenu-panel banknote-frame">
         <div class="menu-brand-header">
           <div class="menu-kicker-row">
-            <span class="edition-seal">EDITION 3.4</span>
+            <span class="edition-seal">EDITION 3.5</span>
             <span class="kicker-text">3D INCREMENTAL</span>
           </div>
           <h1 class="menu-title">50-Milliarden-Mall</h1>
@@ -231,7 +231,7 @@
             In die Mall starten
           </button>
           <button id="btn-title-prestige" class="btn btn-brass btn-menu hidden" type="button">
-            Kronkorken-Skilltree öffnen
+            2D-Skilltree öffnen (Upgrades)
           </button>
           <button id="btn-title-settings" class="btn btn-ivory btn-menu" type="button">
             Einstellungen &amp; Bot-Namen
@@ -291,11 +291,12 @@
         <div class="howto-grid-4">
           <div class="howto-card">
             <div class="howto-icon">🚚</div>
-            <h3>1. Bargeld &amp; Terminal</h3>
+            <h3>1. Bargeld &amp; 2D-Skilltree</h3>
             <p>
-              Hole Huebenthaler am gecrashten Transporter (<kbd>F</kbd>) und investiere deine
-              <strong>20 % Cashback</strong> am <strong>3D-Terminal</strong> rechts neben dem Van
-              (<kbd>1</kbd>–<kbd>5</kbd> inkl. Aufhebe-Tempo &amp; <strong>MAX-Kauf</strong>).
+              Hole Huebenthaler am gecrashten Transporter (<kbd>F</kbd>) und investiere dein
+              <strong>dauerhaftes 20 %-Cashback</strong> am <strong>3D-Terminal</strong> rechts
+              neben dem Van direkt im <strong>2D-Skilltree</strong> (inkl. Schnell-Kauf
+              <kbd>1</kbd>–<kbd>5</kbd> &amp; <strong>MAX</strong>) – alle Upgrades bleiben für immer!
             </p>
           </div>
           <div class="howto-card">
@@ -318,11 +319,11 @@
           </div>
           <div class="howto-card">
             <div class="howto-icon" id="howto-kk-slot">🏆</div>
-            <h3>4. Kronkorken-Skilltree</h3>
+            <h3>4. Kronkorken &amp; Perks</h3>
             <p>
-              Bei Timer = 0 erhältst du <strong>Kronkorken</strong> für den 2D-Skilltree:
+              Bei Timer = 0 erhältst du <strong>Kronkorken</strong> für dieselbe 2D-Skilltree-Karte:
               <em>Geld-Staubsauger</em>, <em>Smartphone-Banking</em>, <em>Goldkoffer (5×)</em>,
-              <em>Turbo [Q] (3×)</em> sowie <strong>Start-Level</strong> für alle Run-Upgrades!
+              <em>Turbo [Q] (3×)</em>, <em>Schein-Größe</em> &amp; deine <strong>Bot-Crew</strong>!
             </p>
           </div>
         </div>
@@ -414,37 +415,6 @@
             </p>
             <div id="settings-bot-names-list" class="bot-names-list"></div>
           </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- =====================================================================
-         RUN-UPGRADES TERMINAL MODAL (5 Upgrades + MAX-Kauf!)
-    ====================================================================== -->
-    <div id="overlay-upgrades" class="overlay hidden">
-      <div class="modal modal-xl banknote-frame">
-        <div class="modal-top-bar">
-          <div>
-            <span class="tag tag-brass">UPGRADE-TERMINAL (TIMER PAUSIERT)</span>
-            <h2>Run-Upgrades mit 20 % Cashback</h2>
-          </div>
-          <div class="balance-box brass-box">
-            <span>Verfügbares Cashback</span>
-            <strong id="upg-cashback-value">0</strong>
-          </div>
-        </div>
-
-        <div id="run-upgrades-list" class="upgrade-grid-5"></div>
-
-        <div class="shop-overview">
-          <h3>Laden-Fortschritt im aktuellen Run</h3>
-          <div id="upg-shops-strip" class="shops-strip"></div>
-        </div>
-
-        <div class="modal-actions">
-          <button id="btn-close-upgrades" class="btn btn-emerald" type="button">
-            Zurück in die Mall <kbd>Tab</kbd> / <kbd>Esc</kbd>
-          </button>
         </div>
       </div>
     </div>
@@ -542,25 +512,31 @@
     </div>
 
     <!-- =====================================================================
-         PRESTIGE-AUSWERTUNG & INTERAKTIVER 2D-KRONKORKEN-SKILLTREE
+         VEREINHEITLICHTER 2D-SKILLTREE (TERMINAL IM RUN & PRESTIGE-AUSWERTUNG)
     ====================================================================== -->
     <div id="overlay-prestige" class="overlay hidden">
       <div class="modal modal-xl banknote-frame">
         <div class="modal-top-bar">
           <div>
             <div class="kicker-row">
-              <span class="tag tag-crimson">POLIZEI IST EINGETROFFEN</span>
+              <span id="skilltree-mode-pill" class="tag tag-crimson">POLIZEI IST EINGETROFFEN</span>
               <span id="prestige-run-pill" class="tag tag-ivory">RUN #1 ABGESCHLOSSEN</span>
             </div>
-            <h2>Run-Abrechnung &amp; 2D-Kronkorken-Skilltree</h2>
+            <h2 id="skilltree-modal-title">Run-Abrechnung &amp; 2D-Skilltree</h2>
           </div>
-          <div class="balance-box emerald-box">
-            <span>Deine Kronkorken</span>
-            <strong id="prestige-kk-total" class="kk-inline">0</strong>
+          <div class="balance-pair">
+            <div class="balance-box brass-box">
+              <span>Dein Cashback</span>
+              <strong id="skilltree-cashback-total">0</strong>
+            </div>
+            <div class="balance-box emerald-box">
+              <span>Deine Kronkorken</span>
+              <strong id="prestige-kk-total" class="kk-inline">0</strong>
+            </div>
           </div>
         </div>
 
-        <div class="stats-grid">
+        <div id="prestige-stats-grid" class="stats-grid">
           <div class="stat-tile">
             <span>Ausgaben im Run</span>
             <strong id="prestige-run-spent">0</strong>
@@ -580,7 +556,13 @@
         </div>
 
         <div class="section-heading">
-          <h3>Interaktiver 2D-Kronkorken-Skilltree (inkl. Start-Level für alle Run-Upgrades)</h3>
+          <div class="skilltree-legend-wrap">
+            <h3>Vereinheitlichter 2D-Skilltree (alle Upgrades bleiben dauerhaft!)</h3>
+            <div class="skilltree-legend">
+              <span class="legend-chip legend-cashback">Gold = Basis-Stats (Cashback · [1]–[5])</span>
+              <span class="legend-chip legend-kk">Smaragd = Perks &amp; Crew (Kronkorken)</span>
+            </div>
+          </div>
           <button id="btn-respec-kk" class="btn btn-ivory btn-sm" type="button">
             ↺ Skilltree zurücksetzen
           </button>
@@ -601,6 +583,7 @@
             <div class="inspector-title-row">
               <strong id="insp-title">Wähle einen Skill-Knoten</strong>
               <span id="insp-branch" class="tag tag-ivory">Ast</span>
+              <span id="insp-currency" class="tag tag-brass">Cashback</span>
               <span id="insp-level" class="upg-level">Lv. 0</span>
             </div>
             <div id="insp-desc" class="upg-effect">
@@ -608,10 +591,26 @@
             </div>
             <div id="insp-preview" class="upg-values">–</div>
           </div>
-          <button id="btn-insp-buy" class="btn btn-emerald" type="button" disabled>Kaufen</button>
+          <div class="inspector-actions">
+            <button id="btn-insp-buy" class="btn btn-emerald" type="button" disabled>Kaufen</button>
+            <button id="btn-insp-buy-max" class="btn btn-brass btn-sm hidden" type="button" disabled>
+              MAX
+            </button>
+          </div>
         </div>
 
-        <div class="modal-actions space-between">
+        <div id="skilltree-shops-box" class="shop-overview hidden">
+          <h3>Laden-Fortschritt im aktuellen Run</h3>
+          <div id="upg-shops-strip" class="shops-strip"></div>
+        </div>
+
+        <div id="skilltree-footer-terminal" class="modal-actions hidden">
+          <button id="btn-close-upgrades" class="btn btn-emerald" type="button">
+            Zurück in die Mall <kbd>Tab</kbd> / <kbd>Esc</kbd>
+          </button>
+        </div>
+
+        <div id="skilltree-footer-prestige" class="modal-actions space-between">
           <div class="modal-actions-group">
             <button id="btn-prestige-mainmenu" class="btn btn-ivory" type="button">Hauptmenü</button>
             <button id="btn-prestige-reset" class="btn btn-crimson-ghost" type="button">

@@ -3,23 +3,22 @@ import {
   DEFAULT_BOT_NAMES,
   GOLD_CASE_DURATION,
   GOAL_AMOUNT,
+  LEGACY_START_UPGRADE_MAP,
   LOCKED_FIRST_BOT_NAME,
   PERM_UPGRADES,
   PERM_UPGRADE_IDS,
-  RUN_UPGRADES,
   SHOPS,
   SLOT_MIN_BET,
   TURBO_COOLDOWN,
   TURBO_DURATION,
   calculateKronkorken,
-  calculateMaxAffordableRunUpgrade,
-  calculateTotalInvestedKronkorken,
+  calculateMaxAffordableUpgrade,
+  calculateTotalInvested,
   getAutomationStats,
   getMaxCapacity,
   getPermUpgradeCost,
   getPickupRate,
   getRunDuration,
-  getRunUpgradeCost,
   getShopById,
   getShopSpendRate,
   isPermUpgradeUnlocked,
@@ -63,25 +62,26 @@ function createDefaultPermUpgrades() {
   return {
     autoInteract: 0,
     mobileBanking: 0,
-    startSpeed: 0,
+    speed: 0,
     policeDelay: 0,
     billSize: 0,
     goldCaseDrops: 0,
-    startCheckout: 0,
-    startCapacity: 0,
-    startPickup: 0,
+    checkout: 0,
+    capacity: 0,
+    pickup: 0,
     turboSkill: 0,
-    bots: 0,
-    startAutomation: 0,
+    automation: 0,
     logisticsSpeed: 0,
     logisticsCapacity: 0,
+    bots: 0,
   };
 }
 
 function createDefaultMeta() {
   return {
-    version: 3,
+    version: 4,
     kronkorken: 0,
+    cashback: 0,
     runNumber: 1,
     bestRunSpent: 0,
     totalLifetimeSpent: 0,
@@ -107,7 +107,6 @@ function createRunState(meta) {
     elapsed: 0,
     carriedCash: 0,
     runSpent: 0,
-    cashback: 0,
     botSpent: 0,
     automationSpent: 0,
     unlockedShopIds: ['kiosk'],
@@ -117,18 +116,11 @@ function createRunState(meta) {
     lastKronkorkenEarned: 0,
     slotKronkorkenEarned: 0,
     slotSpins: 0,
-    // Aktive Buffs (v3.0 — Goldkoffer + [Q]-Turbo)
+    // Aktive Buffs (Goldkoffer + [Q]-Turbo)
     goldCaseTimer: 0,
     goldCasePickups: 0,
     turboActiveTimer: 0,
     turboCooldown: 0,
-    runUpgrades: {
-      capacity: 0,
-      speed: 0,
-      checkout: 0,
-      automation: 0,
-      pickup: 0,
-    },
   };
 }
 
@@ -167,13 +159,20 @@ function sanitizeMeta(raw) {
       : {};
 
   const permUpgrades = createDefaultPermUpgrades();
+  // Inverse Map: neues ID -> altes v3 `start*`-ID (für verlustfreie v3.0–v3.4 -> v3.5 Migration)
+  const legacyKeyForNewId = {};
+  for (const [legacyKey, newId] of Object.entries(LEGACY_START_UPGRADE_MAP)) {
+    legacyKeyForNewId[newId] = legacyKey;
+  }
   for (const id of PERM_UPGRADE_IDS) {
     const maxLv = PERM_UPGRADES[id].maxLevel;
-    // Einmal-Migration von v2 `gambaDrops` -> `goldCaseDrops`
-    const rawVal =
-      id === 'goldCaseDrops' && perm.goldCaseDrops === undefined
-        ? perm.gambaDrops
-        : perm[id];
+    let rawVal = perm[id];
+    if (rawVal === undefined && id === 'goldCaseDrops') {
+      rawVal = perm.gambaDrops;
+    }
+    if (rawVal === undefined && legacyKeyForNewId[id]) {
+      rawVal = perm[legacyKeyForNewId[id]];
+    }
     permUpgrades[id] = Math.min(maxLv, int(rawVal, 0));
   }
 
@@ -188,8 +187,9 @@ function sanitizeMeta(raw) {
     : 60;
 
   return {
-    version: 3,
+    version: 4,
     kronkorken: int(rawKronkorken, 0),
+    cashback: num(raw.cashback, 0),
     runNumber: Math.max(1, int(raw.runNumber, 1)),
     bestRunSpent: num(raw.bestRunSpent, 0),
     totalLifetimeSpent: num(raw.totalLifetimeSpent, 0),
@@ -203,7 +203,7 @@ function sanitizeMeta(raw) {
     muted: Boolean(raw.muted),
     volume: clamp(raw.volume, 0, 1, 0.75),
     mouseSensitivity: clamp(raw.mouseSensitivity, 0.4, 2.5, 1.0),
-    // Hohe Grafik als Standard (bei Migration von alten Saves ohne v3-Flag ebenfalls auf true heben)
+    // Hohe Grafik als Standard (bei Migration von alten Saves ohne v3+-Flag ebenfalls auf true heben)
     highQuality: raw.version >= 3 ? Boolean(raw.highQuality) : true,
     fpsLimit: validFpsLimit,
     theme: validTheme,
@@ -258,28 +258,17 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
           if (parsed && parsed.format === 'mall50b_v3' && parsed.data && typeof parsed.sig === 'string') {
             const sanitized = sanitizeMeta(parsed.data);
             const expectedSig = computeSaveSignature(sanitized);
-            // Kompatibilität mit v3.0–v3.3-Ständen (vor Einführung von `theme` / `fpsLimit`)
-            let matchesLegacyV3 = false;
-            if (parsed.sig !== expectedSig) {
-              if (parsed.data.fpsLimit === undefined) {
-                const withoutFps = { ...sanitized };
-                delete withoutFps.fpsLimit;
-                if (parsed.sig === computeSaveSignature(withoutFps)) {
-                  matchesLegacyV3 = true;
-                } else if (parsed.data.theme === undefined) {
-                  delete withoutFps.theme;
-                  matchesLegacyV3 = parsed.sig === computeSaveSignature(withoutFps);
-                }
-              }
-            }
-            if (parsed.sig !== expectedSig && !matchesLegacyV3) {
+            // Fälschungssichere Migration von signierten v3.0–v3.4-Ständen (prüft Original-Signatur vor Migration!)
+            const rawMatchesSig =
+              parsed.sig === expectedSig || parsed.sig === computeSaveSignature(parsed.data);
+            if (!rawMatchesSig) {
               // Manipulation im localStorage erkannt -> sicher zurücksetzen!
               state.tamperDetected = true;
               state.meta = createDefaultMeta();
               save();
             } else {
               state.meta = sanitized;
-              if (matchesLegacyV3) save();
+              if (parsed.sig !== expectedSig) save();
             }
           } else if (parsed && typeof parsed === 'object' && !parsed.format) {
             // Saubere Einmal-Migration bestehender v1/v2-Spielstände auf signiertes v3-Format
@@ -332,7 +321,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     }
 
     state.run.runSpent += spent;
-    state.run.cashback += spent * CASHBACK_RATE;
+    state.meta.cashback += spent * CASHBACK_RATE;
 
     const newlyUnlocked = [];
     for (const shop of SHOPS) {
@@ -369,11 +358,11 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
 
   function pickupCash(dt) {
     if (dt <= 0) return 0;
-    const maxCap = getMaxCapacity(state.meta.permUpgrades, state.run.runUpgrades);
+    const maxCap = getMaxCapacity(state.meta.permUpgrades);
     const missing = Math.max(0, maxCap - state.run.carriedCash);
     if (missing <= 0) return 0;
 
-    const rate = getPickupRate(state.meta.permUpgrades, state.run.runUpgrades);
+    const rate = getPickupRate(state.meta.permUpgrades);
     const added = Math.min(missing, rate * dt);
     state.run.carriedCash += added;
     return added;
@@ -388,7 +377,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       return { spent: 0, newlyUnlocked: [], triggeredVictory: false };
     }
 
-    const rate = getShopSpendRate(shop, state.run.runUpgrades, getBuffs(), state.meta.permUpgrades);
+    const rate = getShopSpendRate(shop, state.meta.permUpgrades, getBuffs());
     const spent = Math.min(state.run.carriedCash, rate * dt);
     state.run.carriedCash = Math.max(0, state.run.carriedCash - spent);
     return applySpentAmount(spent);
@@ -412,7 +401,6 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     }
     const stats = getAutomationStats(
       state.meta.permUpgrades,
-      state.run.runUpgrades,
       state.run.runSpent,
       getBuffs(),
     );
@@ -432,7 +420,6 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     }
     const stats = getAutomationStats(
       state.meta.permUpgrades,
-      state.run.runUpgrades,
       state.run.runSpent,
       getBuffs(),
     );
@@ -451,7 +438,6 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     }
     const stats = getAutomationStats(
       state.meta.permUpgrades,
-      state.run.runUpgrades,
       state.run.runSpent,
       getBuffs(),
     );
@@ -484,26 +470,26 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
 
   /**
    * Geheime Slotmachine hinter dem Huebenthaler-Poster:
-   * - Einsatz NUR aus Cashback (nie Kronkorken!)
+   * - Einsatz NUR aus dauerhaftem Cashback (nie Kronkorken!)
    * - Kann Short-Term-Loss verursachen (Niete = 0×), hat aber langfristig positive Quote (~131,6 % EV)
    * - Gewinnt mehr Cashback + Bonus-Kronkorken (gedeckelt je Run gegen Infinite-Glitch)
    */
   function spinSecretSlotmachine(betFraction = 0.25, rand = Math.random()) {
     const frac = Math.min(0.5, Math.max(0.1, Number(betFraction) || 0.25));
-    if (state.run.cashback < SLOT_MIN_BET) {
+    if (state.meta.cashback < SLOT_MIN_BET) {
       return { ok: false, reason: 'insufficient_cashback', minBet: SLOT_MIN_BET };
     }
-    const bet = Math.max(SLOT_MIN_BET, Math.floor(state.run.cashback * frac));
-    if (bet > state.run.cashback + 1e-6) {
+    const bet = Math.max(SLOT_MIN_BET, Math.floor(state.meta.cashback * frac));
+    if (bet > state.meta.cashback + 1e-6) {
       return { ok: false, reason: 'insufficient_cashback', minBet: SLOT_MIN_BET };
     }
 
-    state.run.cashback = Math.max(0, state.run.cashback - bet);
+    state.meta.cashback = Math.max(0, state.meta.cashback - bet);
     state.run.slotSpins += 1;
 
     const outcome = rollSlotOutcome(rand);
     const cashbackWon = Math.round(bet * outcome.cashbackMult);
-    state.run.cashback += cashbackWon;
+    state.meta.cashback += cashbackWon;
 
     // Bonus-Kronkorken sind an das Run-Niveau gekoppelt & gedeckelt (verhindert Infinite-Kronkorken-Glitch!)
     const runKronkorkenCap = Math.max(6, Math.floor(calculateKronkorken(state.run.runSpent) * 0.35) + 6);
@@ -515,9 +501,9 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       if (kronkorkenWon > 0) {
         state.run.slotKronkorkenEarned += kronkorkenWon;
         state.meta.kronkorken += kronkorkenWon;
-        save();
       }
     }
+    save();
 
     return {
       ok: true,
@@ -530,42 +516,9 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     };
   }
 
-  function buyRunUpgrade(upgradeId) {
-    const def = RUN_UPGRADES[upgradeId];
-    if (!def) return { ok: false, reason: 'unknown' };
-
-    const level = state.run.runUpgrades[upgradeId] ?? 0;
-    if (level >= def.maxLevel) return { ok: false, reason: 'max_level' };
-
-    const cost = getRunUpgradeCost(upgradeId, level);
-    if (state.run.cashback + 1e-6 < cost) return { ok: false, reason: 'insufficient_funds', cost };
-
-    state.run.cashback = Math.max(0, state.run.cashback - cost);
-    state.run.runUpgrades[upgradeId] = level + 1;
-    return { ok: true, newLevel: level + 1, bought: 1, cost };
-  }
-
-  function buyMaxRunUpgrade(upgradeId) {
-    const def = RUN_UPGRADES[upgradeId];
-    if (!def) return { ok: false, reason: 'unknown' };
-
-    const level = state.run.runUpgrades[upgradeId] ?? 0;
-    if (level >= def.maxLevel) return { ok: false, reason: 'max_level' };
-
-    const { count, totalCost } = calculateMaxAffordableRunUpgrade(
-      upgradeId,
-      level,
-      state.run.cashback,
-    );
-    if (count <= 0) {
-      return { ok: false, reason: 'insufficient_funds', cost: getRunUpgradeCost(upgradeId, level) };
-    }
-
-    state.run.cashback = Math.max(0, state.run.cashback - totalCost);
-    state.run.runUpgrades[upgradeId] = level + count;
-    return { ok: true, newLevel: level + count, bought: count, cost: totalCost };
-  }
-
+  /**
+   * Einheitlicher Kauf für alle 14 Skilltree-Knoten (bezahlt je nach Knoten mit Cashback ODER Kronkorken).
+   */
   function buyPermUpgrade(upgradeId) {
     const def = PERM_UPGRADES[upgradeId];
     if (!def) return { ok: false, reason: 'unknown' };
@@ -578,21 +531,73 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     if (level >= def.maxLevel) return { ok: false, reason: 'max_level' };
 
     const cost = getPermUpgradeCost(upgradeId, level);
-    if (state.meta.kronkorken < cost) return { ok: false, reason: 'insufficient_kronkorken', cost };
+    if (def.currency === 'cashback') {
+      if (state.meta.cashback + 1e-6 < cost) {
+        return { ok: false, reason: 'insufficient_cashback', cost, currency: 'cashback' };
+      }
+      state.meta.cashback = Math.max(0, state.meta.cashback - cost);
+    } else {
+      if (state.meta.kronkorken < cost) {
+        return { ok: false, reason: 'insufficient_kronkorken', cost, currency: 'kronkorken' };
+      }
+      state.meta.kronkorken -= cost;
+    }
 
-    state.meta.kronkorken -= cost;
     state.meta.permUpgrades[upgradeId] = level + 1;
     save();
-    return { ok: true, newLevel: level + 1, cost };
+    return { ok: true, newLevel: level + 1, bought: 1, cost, currency: def.currency };
+  }
+
+  /**
+   * MAX-Kauf für jeden skalierbaren Skilltree-Knoten (Cashback oder Kronkorken).
+   */
+  function buyMaxPermUpgrade(upgradeId) {
+    const def = PERM_UPGRADES[upgradeId];
+    if (!def) return { ok: false, reason: 'unknown' };
+
+    if (!isPermUpgradeUnlocked(upgradeId, state.meta.permUpgrades)) {
+      return { ok: false, reason: 'prerequisite_locked', parentId: def.parentId };
+    }
+
+    const level = state.meta.permUpgrades[upgradeId] ?? 0;
+    if (level >= def.maxLevel) return { ok: false, reason: 'max_level' };
+
+    const budget = def.currency === 'cashback' ? state.meta.cashback : state.meta.kronkorken;
+    const { count, totalCost } = calculateMaxAffordableUpgrade(upgradeId, level, budget);
+    if (count <= 0) {
+      return {
+        ok: false,
+        reason: def.currency === 'cashback' ? 'insufficient_cashback' : 'insufficient_kronkorken',
+        cost: getPermUpgradeCost(upgradeId, level),
+        currency: def.currency,
+      };
+    }
+
+    if (def.currency === 'cashback') {
+      state.meta.cashback = Math.max(0, state.meta.cashback - totalCost);
+    } else {
+      state.meta.kronkorken -= totalCost;
+    }
+    state.meta.permUpgrades[upgradeId] = level + count;
+    save();
+    return { ok: true, newLevel: level + count, bought: count, cost: totalCost, currency: def.currency };
   }
 
   function respecPermUpgrades() {
-    const refunded = calculateTotalInvestedKronkorken(state.meta.permUpgrades);
-    if (refunded <= 0) return { ok: false, refunded: 0 };
-    state.meta.kronkorken += refunded;
+    const { kronkorken, cashback } = calculateTotalInvested(state.meta.permUpgrades);
+    if (kronkorken <= 0 && cashback <= 0) {
+      return { ok: false, refunded: 0, refundedKronkorken: 0, refundedCashback: 0 };
+    }
+    state.meta.kronkorken += kronkorken;
+    state.meta.cashback += cashback;
     state.meta.permUpgrades = createDefaultPermUpgrades();
     save();
-    return { ok: true, refunded };
+    return {
+      ok: true,
+      refunded: kronkorken,
+      refundedKronkorken: kronkorken,
+      refundedCashback: cashback,
+    };
   }
 
   function setBotName(index, nextName) {
@@ -735,9 +740,8 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     triggerGoldCaseDrop,
     activateTurboSkill,
     spinSecretSlotmachine,
-    buyRunUpgrade,
-    buyMaxRunUpgrade,
     buyPermUpgrade,
+    buyMaxPermUpgrade,
     respecPermUpgrades,
     setBotName,
     setVolume,

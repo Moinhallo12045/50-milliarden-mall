@@ -310,7 +310,7 @@ export function createBotManager(scene) {
     return bot.wpIndex >= bot.waypoints.length;
   }
 
-  function update(dt, { permUpgrades, runUpgrades, runSpent, buffs, botNames, onBotSpend, onBotBubble }) {
+  function update(dt, { permUpgrades, runSpent, buffs, botNames, onBotSpend, onBotBubble }) {
     syncCount(permUpgrades.bots ?? 0, botNames);
     if (bots.length === 0) return;
 
@@ -319,7 +319,7 @@ export function createBotManager(scene) {
 
     for (const bot of bots) {
       const activeShop = bot.targetShop ?? bestShop;
-      const stats = getBotStats(permUpgrades, runUpgrades, activeShop, buffs);
+      const stats = getBotStats(permUpgrades, activeShop, buffs);
       bot.mesh.userData.cashMat.color.set(billStyle.color);
 
       // „Thomas“-Gag: Bot „Thomas“ macht regelmäßig kurze Pausen mit lustiger Sprechblase!
