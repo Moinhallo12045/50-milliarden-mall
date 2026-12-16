@@ -22,24 +22,24 @@ describe('game state v3.5: Vereinter Skilltree, persistentes Cashback, Slotmachi
     expect(gs.pickupCash(1.0)).toBeCloseTo(240, 5);
     expect(gs.run.carriedCash).toBeCloseTo(500, 5);
 
-    // Kiosk gibt 50 HT/s aus -> 10 s = 500 HT, 100 dauerhaftes Cashback
-    const spendRes = gs.spendCashAtShop('kiosk', 10.0);
+    // Kiosk gibt 40 HT/s aus -> 12,5 s = 500 HT, 50 dauerhaftes Cashback (10 %)
+    const spendRes = gs.spendCashAtShop('kiosk', 12.5);
     expect(spendRes.spent).toBeCloseTo(500, 5);
-    expect(gs.meta.cashback).toBeCloseTo(100, 5);
+    expect(gs.meta.cashback).toBeCloseTo(50, 5);
 
     // Mehr Cashback über Bot-Umsatz -> MAX-Kauf kauft dauerhafte Kapazitäts-Level!
-    gs.spendBotCashAtShop('kiosk', 3_000); // +600 Cashback = 700 Cashback
+    gs.spendBotCashAtShop('kiosk', 9_500); // +950 Cashback = 1.000 Cashback
     const maxBuy = gs.buyMaxPermUpgrade('capacity');
     expect(maxBuy.ok).toBe(true);
-    expect(maxBuy.bought).toBe(3); // 100 + 165 + 272 = 537
+    expect(maxBuy.bought).toBe(3); // 120 + 258 + 555 = 933
     expect(gs.meta.permUpgrades.capacity).toBe(3);
-    expect(gs.meta.cashback).toBeCloseTo(163, 5);
+    expect(gs.meta.cashback).toBeCloseTo(67, 5);
 
     // Neuer Run behält sowohl Cashback als auch gekaufte Basis-Upgrades dauerhaft!
     gs.finishRunToPrestige();
     gs.startNewRun();
     expect(gs.meta.permUpgrades.capacity).toBe(3);
-    expect(gs.meta.cashback).toBeCloseTo(163, 5);
+    expect(gs.meta.cashback).toBeCloseTo(67, 5);
   });
 
   it('locks Bot #1 permanently to Thomas, sanitizes Bot #2+ against XSS and persists audio/mouse/theme settings', () => {
@@ -156,10 +156,10 @@ describe('game state v3.5: Vereinter Skilltree, persistentes Cashback, Slotmachi
     const storage = createMemoryStorage();
     const gs = createGameState(storage);
     gs.startNewRun();
-    gs.spendBotCashAtShop('kiosk', 2_000_000); // 400.000 Cashback, 44 Kronkorken bei Prestige
+    gs.spendBotCashAtShop('kiosk', 2_000_000); // 200.000 Cashback (10 %), 44 Kronkorken bei Prestige
     gs.finishRunToPrestige();
     expect(gs.meta.kronkorken).toBe(44);
-    expect(gs.meta.cashback).toBe(400_000);
+    expect(gs.meta.cashback).toBe(200_000);
 
     expect(gs.buyPermUpgrade('mobileBanking').reason).toBe('prerequisite_locked');
     expect(gs.buyPermUpgrade('goldCaseDrops').reason).toBe('prerequisite_locked');
@@ -167,38 +167,38 @@ describe('game state v3.5: Vereinter Skilltree, persistentes Cashback, Slotmachi
     expect(gs.buyPermUpgrade('logisticsSpeed').reason).toBe('prerequisite_locked');
 
     // Cashback-Knoten schalten abhängige Perks frei!
-    expect(gs.buyPermUpgrade('capacity').ok).toBe(true); // 100 Cashback
-    expect(gs.buyPermUpgrade('automation').ok).toBe(true); // 600 Cashback
+    expect(gs.buyPermUpgrade('capacity').ok).toBe(true); // 120 Cashback
+    expect(gs.buyPermUpgrade('automation').ok).toBe(true); // 1.200 Cashback
     expect(gs.buyPermUpgrade('turboSkill').ok).toBe(true); // 7 KK
-    expect(gs.buyPermUpgrade('logisticsSpeed').ok).toBe(true); // 6 KK
+    expect(gs.buyPermUpgrade('logisticsSpeed').ok).toBe(true); // 8 KK
     expect(gs.buyPermUpgrade('autoInteract').ok).toBe(true); // 2 KK
     expect(gs.buyPermUpgrade('mobileBanking').ok).toBe(true); // 4 KK
     expect(gs.buyPermUpgrade('billSize').ok).toBe(true); // 5 KK
     expect(gs.buyPermUpgrade('goldCaseDrops').ok).toBe(true); // 6 KK
 
-    // Investiert: 700 Cashback + 30 Kronkorken
-    expect(gs.meta.cashback).toBe(399_300);
-    expect(gs.meta.kronkorken).toBe(14);
+    // Investiert: 1.320 Cashback + 32 Kronkorken
+    expect(gs.meta.cashback).toBe(198_680);
+    expect(gs.meta.kronkorken).toBe(12);
 
     const respec = gs.respecPermUpgrades();
     expect(respec).toEqual({
       ok: true,
-      refunded: 30,
-      refundedKronkorken: 30,
-      refundedCashback: 700,
+      refunded: 32,
+      refundedKronkorken: 32,
+      refundedCashback: 1_320,
     });
     expect(gs.meta.kronkorken).toBe(44);
-    expect(gs.meta.cashback).toBe(400_000);
+    expect(gs.meta.cashback).toBe(200_000);
   });
 
-  it('runs secret Slotmachine with persistent Cashback only (supports short-term loss + capped Kronkorken)', () => {
+  it('runs secret Slotmachine with persistent Cashback only, enforces 10-spin run cap & capped Kronkorken', () => {
     const storage = createMemoryStorage();
     const gs = createGameState(storage);
     gs.startNewRun();
 
     expect(gs.spinSecretSlotmachine(0.25, 0.99).ok).toBe(false);
 
-    gs.spendBotCashAtShop('kiosk', 5_000);
+    gs.spendBotCashAtShop('kiosk', 10_000); // 1.000 Cashback (10 %)
     expect(gs.meta.cashback).toBeCloseTo(1_000, 5);
 
     const loss = gs.spinSecretSlotmachine(0.25, 0.1);
@@ -214,9 +214,13 @@ describe('game state v3.5: Vereinter Skilltree, persistentes Cashback, Slotmachi
     expect(win.kronkorkenWon).toBeGreaterThan(0);
     expect(gs.meta.kronkorken).toBe(win.kronkorkenWon);
 
-    for (let i = 0; i < 10; i++) {
-      gs.spinSecretSlotmachine(0.5, 0.99);
+    for (let i = 0; i < 8; i++) {
+      expect(gs.spinSecretSlotmachine(0.5, 0.99).ok).toBe(true);
     }
+    // 11. Spin im selben Run wird vom Spin-Limit (10/Run) blockiert!
+    const blocked = gs.spinSecretSlotmachine(0.5, 0.99);
+    expect(blocked.ok).toBe(false);
+    expect(blocked.reason).toBe('spin_limit_reached');
     expect(gs.run.slotKronkorkenEarned).toBeLessThanOrEqual(8);
   });
 
@@ -225,8 +229,8 @@ describe('game state v3.5: Vereinter Skilltree, persistentes Cashback, Slotmachi
     const gs = createGameState(storage);
     gs.startNewRun();
 
-    // Cashback besorgen (600 + 2.100 + 7.350 = 10.050 Cashback)
-    gs.spendBotCashAtShop('kiosk', 100_000); // 20.000 Cashback
+    // Cashback besorgen (1.200 + 5.760 + 27.648 = 34.608 Cashback -> 400.000 Umsatz = 40.000 CB)
+    gs.spendBotCashAtShop('kiosk', 400_000);
     expect(gs.buyPermUpgrade('automation').ok).toBe(true); // Lv. 1 (EG-Fließbänder Teilautomatik)
     expect(gs.spendAutomationCash(1.0).spent).toBe(0);
 
@@ -240,6 +244,92 @@ describe('game state v3.5: Vereinter Skilltree, persistentes Cashback, Slotmachi
 
     expect(gs.buyPermUpgrade('automation').ok).toBe(true); // Lv. 3 (Vollautomatik ab Van)
     expect(gs.spendAutomationCash(1.0).spent).toBeGreaterThan(0);
+  });
+
+  it('prevents 0.01s instant-wins even at 100% maxed skilltree (realistic endgame Sub-30s requires active play & buffs)', () => {
+    const storage = createMemoryStorage();
+    const maxedMeta = {
+      version: 4,
+      kronkorken: 0,
+      cashback: 0,
+      runNumber: 80,
+      bestRunSpent: GOAL_AMOUNT,
+      totalLifetimeSpent: GOAL_AMOUNT * 80,
+      victories: 60,
+      bestVictorySeconds: 35,
+      muted: false,
+      volume: 0.75,
+      mouseSensitivity: 1.0,
+      highQuality: true,
+      fpsLimit: 60,
+      theme: 'dark',
+      introSeen: true,
+      botNames: ['Thomas', 'Alina'],
+      permUpgrades: {
+        autoInteract: 1,
+        mobileBanking: 1,
+        speed: 20,
+        policeDelay: 12,
+        billSize: 16,
+        goldCaseDrops: 1,
+        checkout: 25,
+        capacity: 30,
+        pickup: 30,
+        turboSkill: 1,
+        automation: 12,
+        logisticsSpeed: 15,
+        logisticsCapacity: 15,
+        bots: 12,
+      },
+    };
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        format: 'mall50b_v3',
+        data: maxedMeta,
+        sig: computeSaveSignature(maxedMeta),
+      }),
+    );
+
+    // 1) Reiner AFK-Vollautomatik-Durchlauf bei 100 % Max-Skilltree: NIEMALS 0,01s, sogar > 30 s!
+    const gsIdle = createGameState(storage);
+    gsIdle.startNewRun();
+    let idleWon = false;
+    while (gsIdle.run.elapsed < 180 && !idleWon) {
+      gsIdle.tickTimer(0.05);
+      const res = gsIdle.spendAutomationCash(0.05);
+      if (res.triggeredVictory) idleWon = true;
+    }
+    expect(idleWon).toBe(true);
+    expect(gsIdle.run.elapsed).toBeGreaterThan(30);
+    expect(gsIdle.run.elapsed).toBeLessThan(90);
+
+    // 2) 100 % Max-Skilltree + perfektes aktives Buff-Timing (Goldkoffer + Turbo): echtes Sub-30s-Endgame, aber > 12 s!
+    const gsActive = createGameState(storage);
+    gsActive.startNewRun();
+    let activeWon = false;
+    while (gsActive.run.elapsed < 120 && !activeWon) {
+      if (gsActive.run.elapsed >= 8 && gsActive.run.turboCooldown === 0) {
+        gsActive.activateTurboSkill();
+      }
+      if (gsActive.run.elapsed >= 12 && gsActive.run.goldCasePickups === 0) {
+        gsActive.triggerGoldCaseDrop();
+      }
+      gsActive.tickTimer(0.05);
+      const autoRes = gsActive.spendAutomationCash(0.05);
+      if (autoRes.triggeredVictory) {
+        activeWon = true;
+        break;
+      }
+      // Simuliere zusätzlich aktives Mitkaufen am aktuellen Top-Laden
+      gsActive.pickupCash(0.05);
+      const topShopId = gsActive.run.unlockedShopIds[gsActive.run.unlockedShopIds.length - 1];
+      const shopRes = gsActive.spendCashAtShop(topShopId, 0.05);
+      if (shopRes.triggeredVictory) activeWon = true;
+    }
+    expect(activeWon).toBe(true);
+    expect(gsActive.run.elapsed).toBeGreaterThan(12);
+    expect(gsActive.run.elapsed).toBeLessThan(30);
   });
 
   it('triggers victory directly at 50 Mrd. Huebenthaler and records PB', () => {

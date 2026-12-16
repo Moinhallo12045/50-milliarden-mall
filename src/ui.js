@@ -20,7 +20,9 @@ import {
   POLICE_DELAY_PER_LEVEL,
   SHOPS,
   SKILL_BRANCHES,
+  SLOT_MAX_SPINS_PER_RUN,
   SLOT_MIN_BET,
+  SPEEDRUN_LEGEND_SECONDS,
   SPEEDRUN_TARGET_SECONDS,
   TURBO_COOLDOWN,
   calculateKronkorken,
@@ -902,13 +904,18 @@ export function createUIController({
   });
 
   function renderSlotmachineModal() {
-    const { meta } = gameState;
+    const { meta, run } = gameState;
     setMoney(el.slotCashbackValue, meta.cashback);
+    const spinsLeft = Math.max(0, SLOT_MAX_SPINS_PER_RUN - (run.slotSpins ?? 0));
     const bet = Math.max(SLOT_MIN_BET, Math.floor(meta.cashback * slotBetFraction));
-    const canAfford = meta.cashback >= SLOT_MIN_BET && !slotSpinning;
-    setMoney(el.slotBetPreview, bet, { prefix: 'Einsatz: ' });
+    const canAfford = spinsLeft > 0 && meta.cashback >= SLOT_MIN_BET && !slotSpinning;
+    setMoney(el.slotBetPreview, bet, {
+      prefix: `Spins: ${spinsLeft}/${SLOT_MAX_SPINS_PER_RUN} • Einsatz: `,
+    });
     el.btnSpinSlot.disabled = !canAfford;
-    if (meta.cashback < SLOT_MIN_BET) {
+    if (spinsLeft <= 0) {
+      el.btnSpinSlot.textContent = 'Run-Limit erreicht (nächster Run!)';
+    } else if (meta.cashback < SLOT_MIN_BET) {
       el.btnSpinSlot.textContent = `Mind. ${formatAmountNumber(SLOT_MIN_BET)} Cashback nötig`;
     } else {
       el.btnSpinSlot.textContent = 'Hebel ziehen!';
@@ -1070,11 +1077,12 @@ export function createUIController({
     if (key === 'logisticsSpeed') {
       const cur = getLogisticsSpeedMultiplier(perm);
       const nxt = getLogisticsSpeedMultiplier({ ...perm, logisticsSpeed: level + 1 });
-      return `×${cur.toFixed(2)} Tempo → ×${nxt.toFixed(2)} Tempo`;
+      return isMax ? `×${cur.toFixed(2)} Tempo (MAX)` : `×${cur.toFixed(2)} Tempo → ×${nxt.toFixed(2)} Tempo`;
     }
     if (key === 'logisticsCapacity') {
       const cur = getLogisticsCapacityMultiplier(perm);
-      return `×${formatInteger(cur)} Kapa → ×${formatInteger(cur * 2)} Kapa`;
+      const nxt = getLogisticsCapacityMultiplier({ ...perm, logisticsCapacity: level + 1 });
+      return isMax ? `×${cur.toFixed(2)} Kapa (MAX)` : `×${cur.toFixed(2)} Kapa → ×${nxt.toFixed(2)} Kapa`;
     }
     return '';
   }
@@ -1356,17 +1364,23 @@ export function createUIController({
         : formatTimer(run.elapsed);
     setKronkorken(el.victoryKk, calculateKronkorken(run.runSpent), { prefix: '+' });
 
+    const isSub30 = run.elapsed < SPEEDRUN_LEGEND_SECONDS;
     const isSub60 = run.elapsed < SPEEDRUN_TARGET_SECONDS;
     el.victoryPbBadge.classList.toggle('sub60', isSub60);
-    if (isSub60) {
+    if (isSub30) {
       el.victoryPbBadge.textContent = run.victoryIsNewPB
-        ? `🏆 NEUER PERSONAL BEST & SUB-60-LEGENDE! (${formatTimer(run.elapsed)})`
-        : `🏆 SUB-60 SPEEDRUN GESCHAFFT! (${formatTimer(run.elapsed)})`;
+        ? `👑 NEUER PERSONAL BEST & SUB-30-LEGENDE! (${formatTimer(run.elapsed)})`
+        : `👑 SUB-30-ENDGAME-LEGENDE GESCHAFFT! (${formatTimer(run.elapsed)})`;
+    } else if (isSub60) {
+      const delta30 = (run.elapsed - SPEEDRUN_LEGEND_SECONDS).toFixed(1);
+      el.victoryPbBadge.textContent = run.victoryIsNewPB
+        ? `🔥 NEUER PB & SUB-60 (${formatTimer(run.elapsed)}) – noch ${delta30} s bis Sub-30!`
+        : `🔥 SUB-60 GESCHAFFT (${formatTimer(run.elapsed)}) – Endgame-Ziel: unter 00:30.0!`;
     } else {
       const delta = (run.elapsed - SPEEDRUN_TARGET_SECONDS).toFixed(1);
       el.victoryPbBadge.textContent = run.victoryIsNewPB
         ? `⭐ NEUER PERSONAL BEST (${formatTimer(run.elapsed)}) – noch ${delta} s bis Sub-60!`
-        : `Speedrun-Anreiz: Noch ${delta} s schneller für unter 01:00.0!`;
+        : `Speedrun-Ziel: Noch ${delta} s schneller für Sub-60 (Endgame: Sub-30)!`;
     }
   }
 
@@ -1379,15 +1393,18 @@ export function createUIController({
 
     el.titlePbBanner.textContent = '';
     if (meta.bestVictorySeconds !== null) {
+      const isSub30 = meta.bestVictorySeconds < SPEEDRUN_LEGEND_SECONDS;
       const isSub60 = meta.bestVictorySeconds < SPEEDRUN_TARGET_SECONDS;
       el.titlePbBanner.classList.toggle('sub60', isSub60);
-      el.titlePbBanner.textContent = isSub60
-        ? `🏆 Personal Best (50 Mrd.): ${formatTimer(meta.bestVictorySeconds)} • SUB-60-LEGENDE!`
-        : `⏱️ Personal Best (50 Mrd.): ${formatTimer(meta.bestVictorySeconds)} – knackst du 01:00.0?`;
+      el.titlePbBanner.textContent = isSub30
+        ? `👑 Personal Best (50 Mrd.): ${formatTimer(meta.bestVictorySeconds)} • SUB-30-LEGENDE!`
+        : isSub60
+          ? `🔥 Personal Best: ${formatTimer(meta.bestVictorySeconds)} (Sub-60) – nächstes Ziel: 00:30.0!`
+          : `⏱️ Personal Best (50 Mrd.): ${formatTimer(meta.bestVictorySeconds)} – knackst du 01:00.0?`;
     } else {
       el.titlePbBanner.classList.remove('sub60');
       el.titlePbBanner.textContent =
-        '⏱️ Speedrun-Ziel: 50 Mrd. Huebenthaler in einem Run unter 01:00.0!';
+        '⏱️ Ziel: 50 Mrd. Huebenthaler in einem Run • Endgame-Krone: Sub-30 (00:30.0)!';
     }
 
     if (hasProgress) {
@@ -1712,7 +1729,7 @@ export function createUIController({
         el.promptBarWrap.classList.add('hidden');
       } else {
         setTextCached(el.promptText, `⚡ Band-Einwurf lädt ab → ${autoStats.targetShop.name}`);
-        setMoney(el.promptSub, autoStats.beltUnloadRate, { prefix: 'Tempo: ', suffix: '/Sek. • +20 % Cashback' });
+        setMoney(el.promptSub, autoStats.beltUnloadRate, { prefix: 'Tempo: ', suffix: '/Sek. • +10 % Cashback' });
         el.promptBarWrap.classList.remove('hidden');
         setWidthPctCached(el.promptBar, fillRatio * 100);
       }
@@ -1738,7 +1755,7 @@ export function createUIController({
       } else {
         el.prompt.classList.remove('locked');
         setTextCached(el.promptText, `⚡ Automatisches Abladen → ${autoStats.targetShop.name}`);
-        setMoney(el.promptSub, autoStats.autoUnloadRate, { prefix: 'Tempo: ', suffix: '/Sek. • +20 % Cashback' });
+        setMoney(el.promptSub, autoStats.autoUnloadRate, { prefix: 'Tempo: ', suffix: '/Sek. • +10 % Cashback' });
         el.promptBarWrap.classList.remove('hidden');
         setWidthPctCached(el.promptBar, fillRatio * 100);
       }
@@ -1767,7 +1784,7 @@ export function createUIController({
               ? `Gibst Huebenthaler aus bei ${shop.name}…`
               : `[F] gedrückt halten – Ausgeben bei ${shop.name}`,
         );
-        setMoney(el.promptSub, rate, { prefix: 'Tempo: ', suffix: '/Sek. • +20 % Cashback' });
+        setMoney(el.promptSub, rate, { prefix: 'Tempo: ', suffix: '/Sek. • +10 % Cashback' });
         el.promptBarWrap.classList.remove('hidden');
         setWidthPctCached(el.promptBar, fillRatio * 100);
       }

@@ -52,17 +52,17 @@ describe('economy formulas & v3.5 unified dual-currency skilltree', () => {
     expect(Object.keys(PERM_UPGRADES)).toHaveLength(14);
     expect(CASHBACK_UPGRADE_IDS).toEqual(['capacity', 'speed', 'checkout', 'automation', 'pickup']);
 
-    expect(getUpgradeCost(100, 1.65, 0)).toBe(100);
-    expect(getUpgradeCost(100, 1.65, 1)).toBe(165);
-    expect(getUpgradeCost(100, 1.65, 2)).toBe(272);
+    expect(getUpgradeCost(120, 2.15, 0)).toBe(120);
+    expect(getUpgradeCost(120, 2.15, 1)).toBe(258);
+    expect(getUpgradeCost(120, 2.15, 2)).toBe(555);
 
-    // 5 permanente Cashback-Basis-Knoten
+    // 5 permanente Cashback-Basis-Knoten (ausbalanciert für Langzeit-Progression)
     expect(PERM_UPGRADES.capacity.currency).toBe('cashback');
-    expect(getPermUpgradeCost('capacity', 0)).toBe(100);
-    expect(getPermUpgradeCost('speed', 0)).toBe(150);
-    expect(getPermUpgradeCost('checkout', 0)).toBe(200);
-    expect(getPermUpgradeCost('automation', 0)).toBe(600);
-    expect(getPermUpgradeCost('pickup', 0)).toBe(120);
+    expect(getPermUpgradeCost('capacity', 0)).toBe(120);
+    expect(getPermUpgradeCost('speed', 0)).toBe(180);
+    expect(getPermUpgradeCost('checkout', 0)).toBe(250);
+    expect(getPermUpgradeCost('automation', 0)).toBe(1_200);
+    expect(getPermUpgradeCost('pickup', 0)).toBe(140);
 
     // 9 Kronkorken-Perks & Crew
     expect(PERM_UPGRADES.billSize.currency).toBe('kronkorken');
@@ -79,7 +79,7 @@ describe('economy formulas & v3.5 unified dual-currency skilltree', () => {
 
     expect(getMaxCapacity(basePerm)).toBe(BASE_CARRY_CAPACITY);
     expect(getMaxCapacity({ ...basePerm, capacity: 2, billSize: 1 })).toBeCloseTo(
-      BASE_CARRY_CAPACITY * Math.pow(1.6, 2) * 2,
+      BASE_CARRY_CAPACITY * Math.pow(1.38, 2) * 2,
       4,
     );
 
@@ -87,14 +87,14 @@ describe('economy formulas & v3.5 unified dual-currency skilltree', () => {
     expect(getPickupRate(basePerm)).toBe(BASE_PICKUP_RATE);
     expect(getPickupRate({ ...basePerm, capacity: 5 })).toBe(BASE_PICKUP_RATE);
     expect(getPickupRate({ ...basePerm, billSize: 1, pickup: 2 })).toBeCloseTo(
-      BASE_PICKUP_RATE * 2 * Math.pow(1.65, 2),
+      BASE_PICKUP_RATE * 2 * Math.pow(1.42, 2),
       4,
     );
 
     expect(getWalkSpeed(basePerm)).toBe(BASE_WALK_SPEED);
-    expect(getWalkSpeed({ ...basePerm, speed: 2 })).toBeCloseTo(7.8, 5);
+    expect(getWalkSpeed({ ...basePerm, speed: 2 })).toBeCloseTo(7.44, 5);
     expect(getShopSpendRate(SHOPS[0], { ...basePerm, checkout: 2 })).toBeCloseTo(
-      50 * Math.pow(1.3, 2),
+      40 * 1.4,
       5,
     );
   });
@@ -192,22 +192,22 @@ describe('economy formulas & v3.5 unified dual-currency skilltree', () => {
 
     const invested = calculateTotalInvested({
       ...empty,
-      capacity: 2, // 100 + 165 = 265 Cashback
+      capacity: 2, // 120 + 258 = 378 Cashback
       autoInteract: 1, // 2 KK
       mobileBanking: 1, // 4 KK
-      policeDelay: 2, // 3 + 5 = 8 KK
+      policeDelay: 2, // 3 + 6 = 9 KK
     });
-    expect(invested).toEqual({ kronkorken: 14, cashback: 265 });
+    expect(invested).toEqual({ kronkorken: 15, cashback: 378 });
 
     // Goldkoffer 5x + Turbo 3x = 15x
     expect(getActiveBoostMultiplier({ goldCaseTimer: 5, turboActiveTimer: 3 })).toBe(
       GOLD_CASE_MULTIPLIER * TURBO_MULTIPLIER,
     );
 
-    // MAX-Kauf berechnet exakte Anzahl & Gesamtkosten (100 + 165 + 272 = 537)
-    expect(calculateMaxAffordableUpgrade('capacity', 0, 550)).toEqual({
+    // MAX-Kauf berechnet exakte Anzahl & Gesamtkosten (120 + 258 + 555 = 933)
+    expect(calculateMaxAffordableUpgrade('capacity', 0, 950)).toEqual({
       count: 3,
-      totalCost: 537,
+      totalCost: 933,
     });
 
     // Geheime Slotmachine hat echte Short-Term-Loss-Nieten (0x), aber > 100 % positive Auszahlungsquote!

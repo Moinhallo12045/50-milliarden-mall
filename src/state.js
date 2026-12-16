@@ -1,4 +1,6 @@
 import {
+  AUTOMATION_STARTUP_RAMP_SEC,
+  AUTOMATION_TIER_RAMP_SEC,
   CASHBACK_RATE,
   DEFAULT_BOT_NAMES,
   GOLD_CASE_DURATION,
@@ -8,6 +10,7 @@ import {
   PERM_UPGRADES,
   PERM_UPGRADE_IDS,
   SHOPS,
+  SLOT_MAX_SPINS_PER_RUN,
   SLOT_MIN_BET,
   TURBO_COOLDOWN,
   TURBO_DURATION,
@@ -16,6 +19,7 @@ import {
   calculateTotalInvested,
   getAutomationStats,
   getMaxCapacity,
+  getNextLockedShop,
   getPermUpgradeCost,
   getPickupRate,
   getRunDuration,
@@ -116,11 +120,12 @@ function createRunState(meta) {
     lastKronkorkenEarned: 0,
     slotKronkorkenEarned: 0,
     slotSpins: 0,
-    // Aktive Buffs (Goldkoffer + [Q]-Turbo)
+    // Aktive Buffs (Goldkoffer + [Q]-Turbo) & Rohrpost-Anlauf-Tracker
     goldCaseTimer: 0,
     goldCasePickups: 0,
     turboActiveTimer: 0,
     turboCooldown: 0,
+    tierRampTimer: 0,
   };
 }
 
@@ -333,6 +338,10 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
         newlyUnlocked.push(shop);
       }
     }
+    if (newlyUnlocked.length > 0) {
+      // Rohrpost-Weiche schwenkt auf den neuen Laden um (verhindert 1-Frame-Kettenreaktion!)
+      state.run.tierRampTimer = 0;
+    }
 
     let triggeredVictory = false;
     if (!state.run.victoryTriggered && state.run.runSpent >= GOAL_AMOUNT) {
@@ -408,7 +417,17 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     if (!stats.fullAutoActive || stats.throughputPerSec <= 0) {
       return { spent: 0, targetShop: stats.targetShop, newlyUnlocked: [], triggeredVictory: false };
     }
-    const amount = stats.throughputPerSec * dt;
+    // Physikalischer Anlauf- & Tier-Weichen-Ramp-up (0,15 -> 1,0) + max. 1 Laden-Tier-Schwelle pro Tick
+    const startRamp = Math.min(1, 0.15 + 0.85 * (state.run.elapsed / AUTOMATION_STARTUP_RAMP_SEC));
+    const tierRamp = Math.min(1, 0.15 + 0.85 * (state.run.tierRampTimer / AUTOMATION_TIER_RAMP_SEC));
+    const rampFactor = Math.min(startRamp, tierRamp);
+    let amount = stats.throughputPerSec * rampFactor * dt;
+
+    const nextShop = getNextLockedShop(state.run.runSpent);
+    if (nextShop && state.run.runSpent + amount > nextShop.unlockThreshold) {
+      amount = Math.max(0, nextShop.unlockThreshold - state.run.runSpent + 1);
+    }
+
     state.run.automationSpent += amount;
     const res = applySpentAmount(amount);
     return { ...res, targetShop: stats.targetShop };
@@ -475,6 +494,9 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
    * - Gewinnt mehr Cashback + Bonus-Kronkorken (gedeckelt je Run gegen Infinite-Glitch)
    */
   function spinSecretSlotmachine(betFraction = 0.25, rand = Math.random()) {
+    if (state.run.slotSpins >= SLOT_MAX_SPINS_PER_RUN) {
+      return { ok: false, reason: 'spin_limit_reached', maxSpins: SLOT_MAX_SPINS_PER_RUN };
+    }
     const frac = Math.min(0.5, Math.max(0.1, Number(betFraction) || 0.25));
     if (state.meta.cashback < SLOT_MIN_BET) {
       return { ok: false, reason: 'insufficient_cashback', minBet: SLOT_MIN_BET };
@@ -641,6 +663,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       return { expired: false };
     }
     state.run.elapsed += dt;
+    state.run.tierRampTimer += dt;
     state.run.timeRemaining = Math.max(0, state.run.timeRemaining - dt);
     if (state.run.goldCaseTimer > 0) {
       state.run.goldCaseTimer = Math.max(0, state.run.goldCaseTimer - dt);

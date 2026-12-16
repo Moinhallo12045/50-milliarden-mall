@@ -433,7 +433,12 @@ function handleSpinSlotmachine(betFraction) {
   const res = gameState.spinSecretSlotmachine(betFraction);
   if (!res.ok) {
     audio.playError();
-    ui.showToast('Mindestens 50 Cashback zum Spielen nötig!', '#b91c1c');
+    ui.showToast(
+      res.reason === 'spin_limit_reached'
+        ? `Automat-Limit für diesen Run erreicht (${res.maxSpins} Spins) – im nächsten Run wieder bereit!`
+        : 'Mindestens 50 Cashback zum Spielen nötig!',
+      '#b91c1c',
+    );
     return res;
   }
   world.triggerSlotReelSpin();

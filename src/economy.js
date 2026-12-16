@@ -1,12 +1,16 @@
 export const GOAL_AMOUNT = 50_000_000_000; // 50 Mrd. Huebenthaler
 export const BASE_RUN_DURATION = 150; // Sekunden (2:30 Min.)
 export const POLICE_DELAY_PER_LEVEL = 25; // Sekunden pro Level
-export const CASHBACK_RATE = 0.2; // 20 % Cashback
+export const CASHBACK_RATE = 0.1; // 10 % dauerhaftes Cashback (ausbalanciert für Langzeit-Progression)
 export const BASE_CARRY_CAPACITY = 500; // 500 Huebenthaler Start-Kapazität
 export const BASE_PICKUP_RATE = 260; // Feste Aufhebe-Rate (Huebenthaler / Sek.), upgradable!
 export const BASE_WALK_SPEED = 6; // 6 m/s
 export const SPRINT_MULTIPLIER = 1.48;
 export const ESCALATOR_SPEED = 4.5; // Förderband-Tempo (m/s): Rechts hoch (-Z), Links runter (+Z)
+
+// Physikalischer Rohrpost-/Drohnen-Anlauf (verhindert 0,01-s-Instant-Win & 1-Frame-Überspringen)
+export const AUTOMATION_STARTUP_RAMP_SEC = 2.0;
+export const AUTOMATION_TIER_RAMP_SEC = 1.0;
 
 // Action & Escalation constants (v3.0 — ohne Glücksspiel-Begriffe!)
 export const GOLD_CASE_DURATION = 10; // Sekunden
@@ -19,12 +23,14 @@ export const TURBO_DURATION = 6; // Sekunden
 export const TURBO_MULTIPLIER = 3; // 3× Kassier-Tempo
 export const TURBO_COOLDOWN = 25; // Sekunden Gesamt-Cooldown
 
-export const SPEEDRUN_TARGET_SECONDS = 60; // Sub-60-Sekunden-Anreiz
+export const SPEEDRUN_TARGET_SECONDS = 60; // Late-Game-Ziel: Sub-60s
+export const SPEEDRUN_LEGEND_SECONDS = 30; // Endgame-Krone: Sub-30s (mehrstündiger Ausbau!)
 
 // Slotmachine (Geheimes Easter-Egg hinter dem Huebenthaler-Poster):
 // Einsatz NUR in Cashback (niemals Kronkorken!), echte Short-Term-Loss-Nieten,
-// aber langfristig positive Auszahlungsquote (~131,6 % Cashback-EV + Bonus-Kronkorken).
+// langfristig positive Auszahlungsquote (~131,6 % EV), gedeckelt je Run gegen Balancing-Exploits.
 export const SLOT_MIN_BET = 50;
+export const SLOT_MAX_SPINS_PER_RUN = 10;
 export const SLOT_OUTCOMES = [
   {
     id: 'miss',
@@ -99,7 +105,7 @@ export const SHOPS = [
     floorLabel: 'EG',
     name: 'Kiosk & Süßigkeiten',
     shortName: 'Kiosk',
-    baseSpendRate: 50,
+    baseSpendRate: 40,
     unlockThreshold: 0,
     color: '#0284c7',
     accentColor: '#bae6fd',
@@ -112,7 +118,7 @@ export const SHOPS = [
     floorLabel: 'EG',
     name: 'Sneaker-Store',
     shortName: 'Sneaker',
-    baseSpendRate: 500,
+    baseSpendRate: 280,
     unlockThreshold: 2_000,
     color: '#ea580c',
     accentColor: '#fed7aa',
@@ -125,7 +131,7 @@ export const SHOPS = [
     floorLabel: 'EG',
     name: 'Elektronik-Markt',
     shortName: 'Elektronik',
-    baseSpendRate: 5_000,
+    baseSpendRate: 2_200,
     unlockThreshold: 25_000,
     color: '#2563eb',
     accentColor: '#bfdbfe',
@@ -138,7 +144,7 @@ export const SHOPS = [
     floorLabel: 'EG',
     name: 'Gucci-Boutique',
     shortName: 'Boutique',
-    baseSpendRate: 50_000,
+    baseSpendRate: 20_000,
     unlockThreshold: 300_000,
     color: '#d97706',
     accentColor: '#fef3c7',
@@ -151,7 +157,7 @@ export const SHOPS = [
     floorLabel: 'OG',
     name: 'Supersportwagen-Showroom',
     shortName: 'Sportwagen',
-    baseSpendRate: 1_000_000,
+    baseSpendRate: 360_000,
     unlockThreshold: 5_000_000,
     color: '#dc2626',
     accentColor: '#fecaca',
@@ -164,7 +170,7 @@ export const SHOPS = [
     floorLabel: 'OG',
     name: 'Privatinsel-Makler',
     shortName: 'Privatinsel',
-    baseSpendRate: 50_000_000,
+    baseSpendRate: 14_000_000,
     unlockThreshold: 250_000_000,
     color: '#0d9488',
     accentColor: '#99f6e4',
@@ -177,7 +183,7 @@ export const SHOPS = [
     floorLabel: 'OG',
     name: 'Raumfahrt-Kiosk',
     shortName: 'Raumfahrt',
-    baseSpendRate: 1_000_000_000,
+    baseSpendRate: 185_000_000,
     unlockThreshold: 5_000_000_000,
     color: '#7c3aed',
     accentColor: '#e9d5ff',
@@ -250,9 +256,9 @@ export const PERM_UPGRADES = {
     parentId: null,
     x: 24,
     y: 34,
-    effectLabel: '+15 % dauerhaftes Lauftempo pro Level (bleibt über alle Runs erhalten)',
-    baseCost: 150,
-    factor: 1.85,
+    effectLabel: '+12 % dauerhaftes Lauftempo pro Level (max. Lv. 20)',
+    baseCost: 180,
+    factor: 2.25,
     maxLevel: 20,
   },
   policeDelay: {
@@ -265,10 +271,10 @@ export const PERM_UPGRADES = {
     parentId: null,
     x: 11,
     y: 46,
-    effectLabel: '+25 Sekunden bis zum Eintreffen der Polizei pro Level',
+    effectLabel: '+25 Sekunden bis zum Eintreffen der Polizei pro Level (max. Lv. 12)',
     baseCost: 3,
-    factor: 1.8,
-    maxLevel: Infinity,
+    factor: 1.85,
+    maxLevel: 12,
   },
 
   // --- Ast 2: Kasse & Bonus (oben rechts) ---
@@ -282,10 +288,10 @@ export const PERM_UPGRADES = {
     parentId: null,
     x: 66,
     y: 18,
-    effectLabel: 'Multipliziert Geldwert pro Trage-Slot & Aufhebe-Rate (×2)',
+    effectLabel: 'Multipliziert Geldwert pro Trage-Slot & Aufhebe-Rate (×2, max. Lv. 16)',
     baseCost: 5,
     factor: 2.5,
-    maxLevel: Infinity,
+    maxLevel: 16,
   },
   goldCaseDrops: {
     id: 'goldCaseDrops',
@@ -313,10 +319,10 @@ export const PERM_UPGRADES = {
     parentId: null,
     x: 76,
     y: 36,
-    effectLabel: '+30 % dauerhaftes Ausgabetempo in allen Läden pro Level',
-    baseCost: 200,
-    factor: 1.75,
-    maxLevel: Infinity,
+    effectLabel: '+20 % dauerhaftes Ausgabetempo in allen Läden pro Level (bis ×6,0 auf Lv. 25)',
+    baseCost: 250,
+    factor: 2.35,
+    maxLevel: 25,
   },
 
   // --- Ast 3: Kraft & Turbo (unten rechts) ---
@@ -331,10 +337,10 @@ export const PERM_UPGRADES = {
     parentId: null,
     x: 73,
     y: 58,
-    effectLabel: '+60 % dauerhafte Tragekapazität pro Level (multipliziert mit Schein-Größe)',
-    baseCost: 100,
-    factor: 1.65,
-    maxLevel: Infinity,
+    effectLabel: '+38 % dauerhafte Tragekapazität pro Level (max. Lv. 30, stapelt mit Schein-Größe)',
+    baseCost: 120,
+    factor: 2.15,
+    maxLevel: 30,
   },
   pickup: {
     id: 'pickup',
@@ -347,10 +353,10 @@ export const PERM_UPGRADES = {
     parentId: null,
     x: 89,
     y: 64,
-    effectLabel: '+65 % dauerhafte Aufhebe-Rate pro Sekunde am Transporter',
-    baseCost: 120,
-    factor: 1.7,
-    maxLevel: Infinity,
+    effectLabel: '+42 % dauerhafte Aufhebe-Rate pro Sekunde am Transporter (max. Lv. 30)',
+    baseCost: 140,
+    factor: 2.2,
+    maxLevel: 30,
   },
   turboSkill: {
     id: 'turboSkill',
@@ -381,10 +387,10 @@ export const PERM_UPGRADES = {
     x: 24,
     y: 64,
     effectLabel:
-      'Dauerhaft: Lv. 1 EG-Fließbänder (Einwurf) • Lv. 2 + 1.-OG-Aufzug • Lv. 3 Vollautomatik ab Van (Rohrpost & Drohnen) • Lv. 4+: +65 %',
-    baseCost: 600,
-    factor: 3.5,
-    maxLevel: Infinity,
+      'Dauerhaft (max. Lv. 12): Lv. 1 EG-Einwurf • Lv. 2 + 1.-OG-Aufzug • Lv. 3 Vollautomatik ab Van (14 % Basis) • Lv. 4–12: +8 % Basis/Lv.',
+    baseCost: 1_200,
+    factor: 4.8,
+    maxLevel: 12,
   },
   logisticsSpeed: {
     id: 'logisticsSpeed',
@@ -396,10 +402,10 @@ export const PERM_UPGRADES = {
     parentId: 'automation',
     x: 11,
     y: 83,
-    effectLabel: '+35 % Tempo für Fließbänder, Geld-Aufzug & Vollautomatik-Drohnen',
-    baseCost: 6,
-    factor: 2.0,
-    maxLevel: Infinity,
+    effectLabel: '+15 % Tempo für Fließbänder, Geld-Aufzug & Vollautomatik-Drohnen (max. Lv. 15)',
+    baseCost: 8,
+    factor: 2.05,
+    maxLevel: 15,
   },
   logisticsCapacity: {
     id: 'logisticsCapacity',
@@ -411,10 +417,10 @@ export const PERM_UPGRADES = {
     parentId: 'automation',
     x: 32,
     y: 85,
-    effectLabel: '×2 Durchsatz für Fließbänder, Aufzug & Vollautomatik-Pipeline',
-    baseCost: 8,
-    factor: 2.4,
-    maxLevel: Infinity,
+    effectLabel: '+22 % Förder-Kapazität für Fließbänder, Aufzug & Rohrpost (max. Lv. 15)',
+    baseCost: 12,
+    factor: 2.2,
+    maxLevel: 15,
   },
   bots: {
     id: 'bots',
@@ -426,9 +432,9 @@ export const PERM_UPGRADES = {
     parentId: null,
     x: 50,
     y: 86,
-    effectLabel: '+1 NPC-Helfer (Bot #1 ist immer Thomas, ab #2 frei umbenennbar)',
+    effectLabel: '+1 NPC-Helfer (Bot #1 ist immer Thomas, ab #2 frei umbenennbar, max. 12)',
     baseCost: 10,
-    factor: 2.2,
+    factor: 2.45,
     maxLevel: 12,
   },
 };
@@ -510,19 +516,20 @@ export function getBillValueMultiplier(permUpgrades) {
 export function getMaxCapacity(permUpgrades) {
   return (
     BASE_CARRY_CAPACITY *
-    Math.pow(1.6, permUpgrades?.capacity ?? 0) *
+    Math.pow(1.38, permUpgrades?.capacity ?? 0) *
     getBillValueMultiplier(permUpgrades)
   );
 }
 
 export function getWalkSpeed(permUpgrades) {
   const level = permUpgrades?.speed ?? 0;
-  const mult = Math.min(4.0, 1 + 0.15 * level);
+  const mult = Math.min(3.4, 1 + 0.12 * level);
   return BASE_WALK_SPEED * mult;
 }
 
 export function getCheckoutMultiplier(permUpgrades) {
-  return Math.pow(1.3, permUpgrades?.checkout ?? 0);
+  // Kontrollierte lineare Skalierung (+20 % pro Level bis ×6,0 auf Lv. 25 – verhindert 4-fach-Exponent!)
+  return 1 + 0.2 * (permUpgrades?.checkout ?? 0);
 }
 
 /**
@@ -530,7 +537,7 @@ export function getCheckoutMultiplier(permUpgrades) {
  */
 export function getPickupRate(permUpgrades) {
   const level = permUpgrades?.pickup ?? 0;
-  return BASE_PICKUP_RATE * getBillValueMultiplier(permUpgrades) * Math.pow(1.65, level);
+  return BASE_PICKUP_RATE * getBillValueMultiplier(permUpgrades) * Math.pow(1.42, level);
 }
 
 export function getActiveBoostMultiplier(buffs = null) {
@@ -591,11 +598,11 @@ export function getBotStats(permUpgrades, targetShop, buffs = null) {
 }
 
 export function getLogisticsSpeedMultiplier(permUpgrades) {
-  return 1 + 0.35 * (permUpgrades?.logisticsSpeed ?? 0);
+  return 1 + 0.15 * (permUpgrades?.logisticsSpeed ?? 0);
 }
 
 export function getLogisticsCapacityMultiplier(permUpgrades) {
-  return Math.pow(2, permUpgrades?.logisticsCapacity ?? 0);
+  return 1 + 0.22 * (permUpgrades?.logisticsCapacity ?? 0);
 }
 
 export function getEffectiveAutomationLevel(permUpgrades) {
@@ -603,11 +610,11 @@ export function getEffectiveAutomationLevel(permUpgrades) {
 }
 
 /**
- * 4-Stufen-Automatisierung (dauerhaft im Skilltree freischaltbar; Upgrades bleiben Selbstkauf):
+ * 4-Stufen-Automatisierung (ausbalanciert für mehrstündige Sub-30s-Progression ohne 0,01s-Exploit!):
  * - Lv. 0: Handarbeit (+ optionale Mitläufer-Bots) – alles selbst tragen & abgeben
  * - Lv. 1: Teilautomatik 1 (EG-Fließbänder mit Einwurfstation – KEIN passiver Durchsatz ab Van!)
  * - Lv. 2: Teilautomatik 2 (+ Gläserner 1.-Stock-Aufzug & OG-Bänder – weiterhin manuell füttern!)
- * - Lv. 3+: Echte Vollautomatik (Van-Zuführung, Überkopf-Rohrpost & 6 Drohnen übernehmen den GANZEN Prozess!)
+ * - Lv. 3..12: Echte Vollautomatik (kontrollierte lineare Basis 14 % + 8 %/Lv., kein 4-fach-Exponent!)
  */
 export function getAutomationStats(permUpgrades, runSpent, buffs = null) {
   const autoLv = getEffectiveAutomationLevel(permUpgrades);
@@ -627,19 +634,21 @@ export function getAutomationStats(permUpgrades, runSpent, buffs = null) {
   const checkoutMult = getCheckoutMultiplier(permUpgrades);
   const boostMult = getActiveBoostMultiplier(buffs);
 
-  // Passiver End-to-End-Durchsatz direkt vom Van greift ERST ab Lv. 3 (Vollautomatik)!
-  const fullAutoMult = fullAutoActive ? 2.4 * Math.pow(1.65, autoLv - 3) : 0;
+  // Kontrollierte, stufenlos spürbare Vollautomatik (Lv. 3 = 14 % Basis -> Lv. 12 MAX = 86 % Basis)
+  const fullAutoBase = fullAutoActive ? 0.14 + (autoLv - 3) * 0.08 : 0;
+  const checkoutShare = 1 + (checkoutMult - 1) * 0.45;
+  const boostShare = 1 + (boostMult - 1) * 0.4;
   const throughputPerSec = fullAutoActive
-    ? targetShop.baseSpendRate * fullAutoMult * speedMult * capacityMult * checkoutMult * boostMult
+    ? targetShop.baseSpendRate * fullAutoBase * speedMult * capacityMult * checkoutShare * boostShare
     : 0;
 
   // Teilautomatik-Ablade-Tempo an der Band-Einwurfstation (Lv. 1+ EG, ab Lv. 2+ auch 1. OG)
   const beltUnloadRate = beltsActive
     ? targetShop.baseSpendRate *
-      (fullAutoActive ? 2.4 : elevatorActive ? 1.85 : 1.45) *
+      (fullAutoActive ? 1.55 : elevatorActive ? 1.35 : 1.15) *
       speedMult *
-      checkoutMult *
-      boostMult
+      checkoutShare *
+      boostShare
     : 0;
 
   // Aufzug-Ablade-Tempo direkt am 1.-Stock-Geld-Aufzug (ab Lv. 2+)

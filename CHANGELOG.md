@@ -2,6 +2,15 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.6 – 2026-12-16
+
+### Balancing & Endgame-Progression
+- **Langzeit-Balancing komplett neu kalibriert (Anti-0,01s-Instant-Win & echtes mehrstündiges Sub-30s-Endgame):**
+  - **4-fach-Exponent bei Vollautomatik beseitigt:** *Kassier-Tempo* (`+20 %/Lv.`, max. Lv. 25), *Maschinen-Tempo* (`+15 %/Lv.`, max. Lv. 15), *Maschinen-Kapazität* (`+22 %/Lv.`, max. Lv. 15) und *Maschinen & Logistik* (Lv. 3 = `14 %` Basis-Anteil, `+8 %/Lv.` bis Lv. 12 MAX) skalieren jetzt sauber kontrolliert statt sich exponentiell in Billionen hochzuschaukeln.
+  - **Physikalischer Rohrpost-Anlauf & Tier-Weichen-Ramp-up:** Die Vollautomatik fährt zu Run-Beginn über `2,0 s` und bei jeder neu freigeschalteten Laden-Stufe über `1,0 s` hoch und überspringt maximal 1 Laden-Schwelle pro Tick – ein `0,01`-s-Instant-Win ist mathematisch ausgeschlossen.
+  - **Dauerhaftes Cashback & Kostenkurven auf Langzeit-Grind abgestimmt:** Cashback-Quote auf **10 %** (dauerhaft!) kalibriert, 7 Laden-Basisraten harmonisiert (`40/s` bis `185 Mio./s`), klare Level-Caps für alle skalierenden Knoten gesetzt (bestehende Spielstände werden beim Laden sauber auf die neuen Caps geklemmt) und ein faires **10-Spins-pro-Run-Limit** für die geheime Slotmachine ergänzt.
+  - **Neue Endgame-Krone Sub-30s (`00:30.0`):** Titel- und Sieg-Screen zeigen jetzt gestaffelt den Weg über **Sub-60s** (`01:00.0`) bis zur **👑 Sub-30-Legende** (`00:30.0`), die erst nach intensivem mehrstündigem Ausbau + aktivem Goldkoffer-/Turbo-Timing knackbar ist.
+
 ## 3.5 – 2026-12-16
 
 ### Neu & Kernsystem-Umbau
