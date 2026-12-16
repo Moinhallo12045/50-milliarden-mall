@@ -165,6 +165,31 @@ describe('game state v3.0: Huebenthaler, Kronkorken, Slotmachine, Bot-Lock & Tam
     expect(gs.run.slotKronkorkenEarned).toBeLessThanOrEqual(8);
   });
 
+  it('enforces partial automation on Lv. 1-2 (no passive spend) and full automation only from Lv. 3+', () => {
+    const storage = createMemoryStorage();
+    const gs = createGameState(storage);
+    gs.startNewRun();
+
+    // Cashback für Run-Upgrades besorgen
+    gs.spendBotCashAtShop('kiosk', 50_000); // 10.000 Cashback
+    expect(gs.buyRunUpgrade('automation').ok).toBe(true); // Lv. 1 (EG-Fließbänder Teilautomatik)
+    expect(gs.spendAutomationCash(1.0).spent).toBe(0);
+
+    // Manuelles Einwerfen am Band leert getragenes Bargeld in den höchsten EG-Laden
+    gs.pickupCash(2.0);
+    expect(gs.run.carriedCash).toBeGreaterThan(0);
+    const beltRes = gs.autoUnloadAtBelt(0.5);
+    expect(beltRes.spent).toBeGreaterThan(0);
+
+    // Lv. 2 (Aufzug & OG-Bänder): weiterhin KEIN passiver Vollautomatik-Durchsatz!
+    expect(gs.buyRunUpgrade('automation').ok).toBe(true);
+    expect(gs.spendAutomationCash(1.0).spent).toBe(0);
+
+    // Lv. 3 (Vollautomatik ab Van): jetzt läuft spendAutomationCash selbstständig!
+    expect(gs.buyRunUpgrade('automation').ok).toBe(true);
+    expect(gs.spendAutomationCash(1.0).spent).toBeGreaterThan(0);
+  });
+
   it('triggers victory directly at 50 Mrd. Huebenthaler and records PB', () => {
     const storage = createMemoryStorage();
     const gs = createGameState(storage);

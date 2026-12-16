@@ -393,6 +393,15 @@ export function createPlayerController(camera) {
       }
     }
 
+    // 2b. EG-Fließband-Einwurfstation (Teilautomatik Lv. 1+)
+    const bz = WORLD_CONFIG.beltUnloadZone;
+    if (Math.abs(pos.y - bz.y) < 1.6) {
+      const dist = Math.hypot(pos.x - bz.x, pos.z - bz.z);
+      if (dist <= bz.radius) {
+        return { type: 'belt', id: 'belt' };
+      }
+    }
+
     // 3. Cash Elevator Auto-Unload Zone right between the escalators (EG)
     const ez = WORLD_CONFIG.elevatorUnloadZone;
     if (Math.abs(pos.y - ez.y) < 1.6) {

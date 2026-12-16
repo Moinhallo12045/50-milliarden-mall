@@ -26,7 +26,7 @@ import { createNPCManager } from './npcs.js';
 import { createPlayerController } from './player.js';
 import { createGameState } from './state.js';
 import { createUIController } from './ui.js';
-import { SHOP_LAYOUTS, WORLD_CONFIG, buildMallWorld } from './world.js';
+import { SHOP_LAYOUTS, TRUCK_CRASH_IMPACT_T, WORLD_CONFIG, buildMallWorld } from './world.js';
 
 const INTRO_DURATION = 4.9;
 
@@ -901,18 +901,18 @@ function updateIntroCutscene(dt) {
   cutsceneTimer += dt;
   const t = cutsceneTimer;
 
-  // Phase 1 (0..2.35s): Transporter rast über die Straße & kracht mit Glassplitter-Explosion + Camera-Shake durch die Glasfront!
+  // Phase 1 (0..2.35s): Transporter rast über die Straße & zerschlägt EXAKT beim Front-Aufprall (TRUCK_CRASH_IMPACT_T = 0.50) die Glasfront!
   const crashT = THREE.MathUtils.clamp(t / 2.35, 0, 1);
-  world.setTruckCrashProgress(crashT);
+  const truckPose = world.setTruckCrashProgress(crashT);
 
-  if (!crashCueTriggered && crashT >= 0.62) {
+  if (!crashCueTriggered && crashT >= TRUCK_CRASH_IMPACT_T) {
     crashCueTriggered = true;
     crashShakeTimer = 0.45;
     audio.playGlassCrash();
-    world.spawnGlassBurst(new THREE.Vector3(-5.8, 2.2, 10.9));
+    world.spawnGlassBurst(new THREE.Vector3(-5.6, 2.0, 11.0));
     world.cashParticles.spawn(
-      new THREE.Vector3(-5.2, 2.0, 8.6),
-      new THREE.Vector3(-1.2, 2.5, 1.2),
+      new THREE.Vector3(-5.4, 2.0, 9.2),
+      new THREE.Vector3(-1.4, 2.4, 1.4),
       0,
       32,
     );
@@ -920,14 +920,13 @@ function updateIntroCutscene(dt) {
   }
 
   if (t < 2.45) {
-    // Niedrige Action-Kamerafahrt von außen schräg auf den heranrasenden Van & das zerspringende Glas
+    // Action-Kamerafahrt schräg von außen auf den heranrasenden Van & exakt die intakte Glasfront bei z = 11,2
     const p = smoothstep(t / 2.45);
-    camPosA.set(5.4, 1.9, 20.5);
-    camPosB.set(2.8, 2.2, 12.6);
+    camPosA.set(6.4, 2.4, 22.0);
+    camPosB.set(3.2, 2.3, 12.6);
     camera.position.lerpVectors(camPosA, camPosB, p);
-    const truckLookZ = THREE.MathUtils.lerp(24.5, 6.4, crashT);
-    const truckLookX = THREE.MathUtils.lerp(-1.6, -6.0, crashT);
-    camera.lookAt(truckLookX, 1.85, truckLookZ);
+    const lookZ = Math.max(6.2, truckPose.z - 2.4);
+    camera.lookAt(truckPose.x, 1.85, lookZ);
   } else if (t < 3.85) {
     // Fließender Schwenk durch die zersprungene Fassade am offenen Geld-Laderaum vorbei in die Mall!
     ui.setCutsceneCaption('Schnapp dir das Geld und gib alles aus, bevor die Polizei eintrifft!');
@@ -1053,10 +1052,14 @@ function tick() {
     const hasAutoE = (gameState.meta.permUpgrades.autoInteract ?? 0) >= 1;
     activeAction = null;
 
-    if (activeZone?.type === 'elevator' && gameState.run.carriedCash > 0) {
-      const unloadRes = gameState.autoUnloadAtElevator(dt);
+    if ((activeZone?.type === 'belt' || activeZone?.type === 'elevator') && gameState.run.carriedCash > 0) {
+      const unloadRes =
+        activeZone.type === 'belt'
+          ? gameState.autoUnloadAtBelt(dt)
+          : gameState.autoUnloadAtElevator(dt);
       if (unloadRes.spent > 0) {
         activeAction = 'spend';
+        automation.notifyManualFeed();
         recordSpend(unloadRes.spent);
         if (unloadRes.targetShop) {
           npcs.triggerShopCheer(unloadRes.targetShop.id);
@@ -1072,7 +1075,9 @@ function tick() {
           player.getHandWorldPosition(handWorldPos);
           world.cashParticles.spawn(
             handWorldPos,
-            automation.getElevatorTargetPos(),
+            activeZone.type === 'belt'
+              ? automation.getBeltTargetPos()
+              : automation.getElevatorTargetPos(),
             gameState.meta.permUpgrades.billSize,
             2,
           );

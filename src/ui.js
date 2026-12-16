@@ -731,7 +731,7 @@ export function createUIController({
         : `Start-Aufheben: ${formatAmountNumber(cur)}/s → ${formatAmountNumber(nxt)}/s`;
     }
     if (key === 'startAutomation') {
-      const stageNames = ['Handarbeit', 'EG-Bänder', '1.-OG-Aufzug', 'Vollautomatik', 'Vollautomatik+', 'Vollautomatik++'];
+      const stageNames = ['Handarbeit', 'EG-Einwurf (Teil)', '1.-OG-Aufzug (Teil)', 'Vollautomatik', 'Vollautomatik+', 'Vollautomatik++'];
       return isMax
         ? `Start auf Lv. ${level} (MAX)`
         : `Start: Lv. ${level} (${stageNames[level] ?? 'Auto'}) → Lv. ${level + 1} (${stageNames[level + 1] ?? 'Auto+'})`;
@@ -945,11 +945,11 @@ export function createUIController({
           run.runSpent,
         );
         if (effLv === 0) {
-          valuePreview = `Aus → EG-Bänder (${formatAmountNumber(nxtStats.throughputPerSec)}/s)`;
+          valuePreview = `Handarbeit → EG-Bänder-Einwurf (${formatAmountNumber(nxtStats.beltUnloadRate)}/s)`;
         } else if (effLv === 1) {
-          valuePreview = `EG-Bänder → + 1.-OG-Aufzug (${formatAmountNumber(nxtStats.throughputPerSec)}/s)`;
+          valuePreview = `EG-Bänder → + 1.-OG-Aufzug (${formatAmountNumber(nxtStats.autoUnloadRate)}/s)`;
         } else if (effLv === 2) {
-          valuePreview = `Aufzug → Vollautomatik & Drohnen (${formatAmountNumber(nxtStats.throughputPerSec)}/s)`;
+          valuePreview = `Teilautomatik → Vollautomatik ab Van (${formatAmountNumber(nxtStats.throughputPerSec)}/s)`;
         } else {
           valuePreview = `${formatAmountNumber(curStats.throughputPerSec)}/s → ${formatAmountNumber(nxtStats.throughputPerSec)}/s`;
         }
@@ -1211,6 +1211,8 @@ export function createUIController({
     el.autoBadge.classList.toggle('active', autoStats.beltsActive);
     if (!autoStats.beltsActive) {
       el.autoBadge.textContent = `${autoStats.stageLabel} ([4] Maschinen)`;
+    } else if (!autoStats.fullAutoActive) {
+      el.autoBadge.textContent = `${autoStats.stageLabel} • Einwurf`;
     } else {
       setMoney(el.autoBadge, autoStats.throughputPerSec, {
         prefix: `${autoStats.stageLabel} • `,
@@ -1366,6 +1368,22 @@ export function createUIController({
       el.promptText.textContent = '🪙 [E] – Geheimer Huebenthaler-Automat';
       el.promptSub.textContent = 'Nur Cashback-Einsatz • > 130 % Ø-Auszahlung + Kronkorken!';
       el.promptBarWrap.classList.add('hidden');
+    } else if (activeZone.type === 'belt') {
+      if (!autoStats.beltsActive) {
+        el.prompt.classList.add('hidden');
+        return;
+      }
+      el.prompt.classList.remove('locked');
+      if (run.carriedCash <= 0.01) {
+        el.promptText.textContent = '📦 Band-Einwurf bereit (Teilautomatik)';
+        el.promptSub.textContent = `Hol Geld am Van → liefert an ${autoStats.targetShop.name} (${autoStats.targetShop.floorLabel})`;
+        el.promptBarWrap.classList.add('hidden');
+      } else {
+        el.promptText.textContent = `⚡ Band-Einwurf lädt ab → ${autoStats.targetShop.name}`;
+        setMoney(el.promptSub, autoStats.beltUnloadRate, { prefix: 'Tempo: ', suffix: '/Sek. • +20 % Cashback' });
+        el.promptBarWrap.classList.remove('hidden');
+        el.promptBar.style.width = `${fillRatio * 100}%`;
+      }
     } else if (activeZone.type === 'elevator') {
       if (!autoStats.elevatorActive) {
         el.prompt.classList.add('locked');

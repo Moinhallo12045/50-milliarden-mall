@@ -152,14 +152,52 @@ function buildTrackGeometry(points, y, beltMat, railMat) {
   return { group, segments, totalLength, samplePoint };
 }
 
+function makeBeltHubSignTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 144;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#11221b';
+  ctx.fillRect(0, 0, 512, 144);
+  ctx.strokeStyle = '#d4a843';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(8, 8, 496, 128);
+
+  ctx.fillStyle = '#f4efe2';
+  ctx.font = '900 38px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('BAND-EINWURF', 256, 54);
+
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = '800 24px system-ui, -apple-system, sans-serif';
+  ctx.fillText('BARGELD HIER ABLADEN', 256, 104);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 const EG_BELT_ROUTES = [
   {
-    id: 'feeder',
+    id: 'vanFeeder',
     shopId: null,
+    fullAutoOnly: true,
     y: 0,
     points: [
       [-2.5, 2.2],
-      [0.0, -1.0],
+      [0.0, -1.2],
+      [0.0, -4.2],
+    ],
+  },
+  {
+    id: 'hubToElevator',
+    shopId: null,
+    requiresElevator: true,
+    y: 0,
+    points: [
+      [0.0, -4.2],
       [0.0, -18.5],
     ],
   },
@@ -168,8 +206,10 @@ const EG_BELT_ROUTES = [
     shopId: 'kiosk',
     y: 0,
     points: [
-      [0.0, -1.0],
-      [7.4, -1.0],
+      [0.0, -4.2],
+      [1.4, -4.2],
+      [1.4, -1.2],
+      [7.4, -1.2],
       [7.4, -8.0],
       [12.2, -8.0],
     ],
@@ -179,8 +219,10 @@ const EG_BELT_ROUTES = [
     shopId: 'sneaker',
     y: 0,
     points: [
-      [0.0, -1.0],
-      [-7.4, -1.0],
+      [0.0, -4.2],
+      [-1.4, -4.2],
+      [-1.4, -1.2],
+      [-7.4, -1.2],
       [-7.4, -18.0],
       [-12.2, -18.0],
     ],
@@ -450,6 +492,80 @@ export function createAutomationSystem(scene) {
   root.add(unloadRingGroup);
 
   // =========================================================================
+  // 1b. EG-FLIESSBAND-EINWURFSTATION (Teilautomatik Lv. 1+ bei X = 0, Z = -4.2)
+  // =========================================================================
+  const beltHubGroup = new THREE.Group();
+  beltHubGroup.position.set(
+    WORLD_CONFIG.beltUnloadZone.x,
+    0,
+    WORLD_CONFIG.beltUnloadZone.z,
+  );
+  beltHubGroup.visible = false;
+
+  const beltOuter = new THREE.Mesh(
+    new THREE.RingGeometry(
+      WORLD_CONFIG.beltUnloadZone.radius - 0.2,
+      WORLD_CONFIG.beltUnloadZone.radius,
+      40,
+    ),
+    new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+    }),
+  );
+  beltOuter.rotation.x = -Math.PI / 2;
+  beltOuter.position.y = 0.04;
+
+  const beltFill = new THREE.Mesh(
+    new THREE.CircleGeometry(WORLD_CONFIG.beltUnloadZone.radius - 0.22, 36),
+    new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.14,
+    }),
+  );
+  beltFill.rotation.x = -Math.PI / 2;
+  beltFill.position.y = 0.03;
+
+  const beltInner = new THREE.Mesh(
+    new THREE.RingGeometry(1.02, 1.18, 24),
+    new THREE.MeshBasicMaterial({
+      color: '#facc15',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.55,
+    }),
+  );
+  beltInner.rotation.x = -Math.PI / 2;
+  beltInner.position.y = 0.05;
+
+  // Kompakter Einwurf-Trichter-Rahmen & gut lesbares Schild über dem Band-Start (ohne Durchgang zu blockieren!)
+  const hopperFrameMat = new THREE.MeshStandardMaterial({
+    color: '#143326',
+    metalness: 0.45,
+    roughness: 0.35,
+  });
+  const hopperBase = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.28, 1.0), hopperFrameMat);
+  hopperBase.position.set(0, 0.14, 0);
+  const hopperRim = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.08, 1.12), goldMat);
+  hopperRim.position.set(0, 0.3, 0);
+
+  const beltSignTex = makeBeltHubSignTexture();
+  const beltSignMat = new THREE.MeshBasicMaterial({ map: beltSignTex, side: THREE.DoubleSide });
+  const beltSign = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 0.5), beltSignMat);
+  beltSign.position.set(0, 2.55, 0);
+  const beltPostL = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.4, 10), chromeMat);
+  beltPostL.position.set(-0.92, 1.2, 0);
+  const beltPostR = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.4, 10), chromeMat);
+  beltPostR.position.set(0.92, 1.2, 0);
+
+  beltHubGroup.add(beltOuter, beltFill, beltInner, hopperBase, hopperRim, beltSign, beltPostL, beltPostR);
+  root.add(beltHubGroup);
+
+  // =========================================================================
   // 2. DYNAMIC 3D CONVEYOR BELT NETWORKS (EG & OG) WITH MOVING CASH CRATES
   // =========================================================================
   const egBeltTex = makeConveyorBeltTexture('#38bdf8');
@@ -578,18 +694,30 @@ export function createAutomationSystem(scene) {
   let elevTimer = 0;
   let elevY = 0.08;
   let animTime = 0;
+  let feedActivityTimer = 0;
   let deliveryPopupAccum = 0;
   let deliveryPopupTimer = 0;
 
   const elevatorWorldCenter = new THREE.Vector3(0, 1.2, -19.65);
+  const beltHubWorldCenter = new THREE.Vector3(
+    WORLD_CONFIG.beltUnloadZone.x,
+    0.5,
+    WORLD_CONFIG.beltUnloadZone.z,
+  );
+
+  function notifyManualFeed() {
+    feedActivityTimer = 3.2;
+  }
 
   function reset() {
     elevState = 'loading';
     elevTimer = 0;
     elevY = 0.08;
+    feedActivityTimer = 0;
     car.position.y = elevY;
     palletGroup.visible = false;
     fullAutoGroup.visible = false;
+    beltHubGroup.visible = false;
     deliveryPopupAccum = 0;
     deliveryPopupTimer = 0;
     for (const b of allBelts) {
@@ -602,6 +730,9 @@ export function createAutomationSystem(scene) {
 
   function update(dt, { stats, unlockedShopIds, billSizeLevel, activeZoneId, onDeliverFX }) {
     animTime += dt;
+    if (feedActivityTimer > 0) {
+      feedActivityTimer = Math.max(0, feedActivityTimer - dt);
+    }
     const billStyle = getBillStyle(billSizeLevel);
     palletSideMat.color.set(billStyle.color);
 
@@ -609,6 +740,20 @@ export function createAutomationSystem(scene) {
     const elevatorActive = Boolean(stats?.elevatorActive);
     const fullAutoActive = Boolean(stats?.fullAutoActive);
     const speedMult = stats?.speedMult ?? 1;
+    // Geldkisten & Aufzug transportieren NUR Geld, wenn entweder Vollautomatik (Lv. 3+) aktiv ist
+    // ODER der Spieler in der Teilautomatik (Lv. 1–2) gerade Bargeld eingeworfen hat!
+    const hasCashFlow = fullAutoActive || feedActivityTimer > 0;
+
+    // Band-Einwurfstation (sichtbar ab Lv. 1 Teilautomatik!)
+    beltHubGroup.visible = beltsActive;
+    if (beltsActive) {
+      const inBeltZone = activeZoneId === 'belt';
+      beltInner.rotation.z += dt * (inBeltZone ? 4.4 : hasCashFlow ? 2.2 : 0.7);
+      const hubColor = fullAutoActive ? '#facc15' : inBeltZone || hasCashFlow ? '#4ade80' : '#38bdf8';
+      beltOuter.material.color.set(hubColor);
+      beltFill.material.color.set(hubColor);
+      beltFill.material.opacity = inBeltZone ? 0.36 : 0.14 + Math.sin(animTime * 4) * 0.04;
+    }
 
     // Stufe 4 Vollautomatik-Rohrpost & fliegende Geld-Drohnen animieren!
     fullAutoGroup.visible = fullAutoActive;
@@ -647,15 +792,18 @@ export function createAutomationSystem(scene) {
         : 0.16 + Math.sin(animTime * 4) * 0.05
       : 0.06;
 
-    // Update Glass Elevator Car animation
-    shaftLedMat.emissive.set(elevatorActive ? '#4ade80' : '#38bdf8');
-    shaftLedMat.emissiveIntensity = elevatorActive ? 1.55 : 0.3;
-    carLightMat.emissiveIntensity = elevatorActive ? 1.8 : 0.45;
+    // Update Glass Elevator Car animation (fährt aktiv bei Vollautomatik ODER manuellem Einwurf!)
+    const elevatorRunning = elevatorActive && hasCashFlow;
+    shaftLedMat.emissive.set(elevatorRunning ? '#4ade80' : elevatorActive ? '#facc15' : '#38bdf8');
+    shaftLedMat.emissiveIntensity = elevatorRunning ? 1.65 : elevatorActive ? 0.85 : 0.3;
+    carLightMat.emissiveIntensity = elevatorRunning ? 1.85 : elevatorActive ? 0.9 : 0.45;
 
-    if (!elevatorActive) {
+    if (!elevatorRunning) {
       elevY = THREE.MathUtils.lerp(elevY, 0.08, Math.min(1, dt * 4));
       car.position.y = elevY;
       palletGroup.visible = false;
+      elevState = 'loading';
+      elevTimer = 0;
     } else {
       const topY = WORLD_CONFIG.floor2Y + 0.08;
       const travelSpeed = 3.2 * speedMult;
@@ -707,10 +855,17 @@ export function createAutomationSystem(scene) {
     }
 
     // Update Conveyor Belts & Gliding Cash Crates
-    const beltMoveSpeed = 3.6 * speedMult;
+    const beltMoveSpeed = (hasCashFlow ? 3.6 : 0.75) * speedMult;
     for (const belt of allBelts) {
       const shopOk = belt.shopId === null || unlockedShopIds.includes(belt.shopId);
-      const visible = belt.isUpper ? elevatorActive && shopOk : beltsActive && shopOk;
+      let visible = false;
+      if (belt.fullAutoOnly) {
+        visible = fullAutoActive;
+      } else if (belt.requiresElevator || belt.isUpper) {
+        visible = elevatorActive && shopOk;
+      } else {
+        visible = beltsActive && shopOk;
+      }
       belt.built.group.visible = visible;
 
       if (visible) {
@@ -720,9 +875,10 @@ export function createAutomationSystem(scene) {
         }
       }
 
+      const showCrates = visible && hasCashFlow;
       for (const crate of belt.crates) {
-        crate.mesh.visible = visible;
-        if (!visible) continue;
+        crate.mesh.visible = showCrates;
+        if (!showCrates) continue;
 
         crate.dist += beltMoveSpeed * dt;
         if (crate.dist >= belt.built.totalLength) {
@@ -734,8 +890,8 @@ export function createAutomationSystem(scene) {
       }
     }
 
-    // Periodic delivery popup accumulation handled smoothly by caller
-    if (beltsActive && stats.throughputPerSec > 0) {
+    // Periodic delivery popup accumulation NUR für echte Vollautomatik (Lv. 3+)
+    if (fullAutoActive && stats.throughputPerSec > 0) {
       deliveryPopupTimer += dt;
       deliveryPopupAccum += stats.throughputPerSec * dt;
     }
@@ -752,7 +908,11 @@ export function createAutomationSystem(scene) {
   return {
     reset,
     update,
+    notifyManualFeed,
     consumeDeliveryPopup,
+    getBeltTargetPos() {
+      return beltHubWorldCenter.clone();
+    },
     getElevatorTargetPos() {
       return elevatorWorldCenter.clone().setY(Math.max(1.1, elevY + 0.9));
     },

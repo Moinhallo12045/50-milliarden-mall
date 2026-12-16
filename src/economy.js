@@ -220,7 +220,7 @@ export const RUN_UPGRADES = {
     name: 'Maschinen & Logistik',
     hotkey: '4',
     effectLabel:
-      'Lv. 1: EG-Fließbänder • Lv. 2: 1.-Stock-Aufzug • Lv. 3: Vollautomatik-Pipeline & Drohnen • Lv. 4+: +65 %',
+      'Lv. 1: EG-Fließbänder (Teilautomatik – Einwurf) • Lv. 2: + 1.-OG-Aufzug (Teilautomatik) • Lv. 3: Vollautomatik ab Van (Rohrpost & Drohnen) • Lv. 4+: +65 %',
     baseCost: 500,
     factor: 2.35,
     maxLevel: Infinity,
@@ -418,7 +418,7 @@ export const PERM_UPGRADES = {
     parentId: null,
     x: 13,
     y: 66,
-    effectLabel: '+1 Start-Stufe Maschinen (Lv.1 Bänder, Lv.2 Aufzug, Lv.3 Vollautomatik)',
+    effectLabel: '+1 Start-Stufe Maschinen (Lv.1 EG-Einwurf, Lv.2 Aufzug, Lv.3 Vollautomatik)',
     baseCost: 8,
     factor: 2.6,
     maxLevel: 5,
@@ -630,10 +630,10 @@ export function getEffectiveAutomationLevel(permUpgrades, runUpgrades) {
 
 /**
  * 4-Stufen-Automatisierung (nur Geld-Transport & -Verkauf, Run-Upgrades bleiben Selbstkauf):
- * - Lv. 0: Handarbeit (+ optionale Mitläufer-Bots)
- * - Lv. 1: EG-Fließbänder (Teil-Maschine 1)
- * - Lv. 2: Gläserner 1.-Stock-Geld-Aufzug + OG-Bänder + Auto-Abladezone im EG (Teil-Maschine 2)
- * - Lv. 3+: Vollautomatik-Pipeline (Hochgeschwindigkeits-Rohrpost & Drohnen vom Van in ALLE Läden!)
+ * - Lv. 0: Handarbeit (+ optionale Mitläufer-Bots) – alles selbst tragen & abgeben
+ * - Lv. 1: Teilautomatik 1 (EG-Fließbänder mit Einwurfstation – KEIN passiver Durchsatz ab Van!)
+ * - Lv. 2: Teilautomatik 2 (+ Gläserner 1.-Stock-Aufzug & OG-Bänder – weiterhin manuell füttern!)
+ * - Lv. 3+: Echte Vollautomatik (Van-Zuführung, Überkopf-Rohrpost & 6 Drohnen übernehmen den GANZEN Prozess!)
  */
 export function getAutomationStats(permUpgrades, runUpgrades, runSpent, buffs = null) {
   const autoLv = getEffectiveAutomationLevel(permUpgrades, runUpgrades);
@@ -653,29 +653,30 @@ export function getAutomationStats(permUpgrades, runUpgrades, runSpent, buffs = 
   const checkoutMult = getCheckoutMultiplier(runUpgrades, permUpgrades);
   const boostMult = getActiveBoostMultiplier(buffs);
 
-  let levelMult = 0;
-  if (autoLv === 1) levelMult = 0.5;
-  else if (autoLv === 2) levelMult = 1.05;
-  else if (autoLv >= 3) levelMult = 2.4 * Math.pow(1.65, autoLv - 3);
-
-  const throughputPerSec = beltsActive
-    ? targetShop.baseSpendRate * levelMult * speedMult * capacityMult * checkoutMult * boostMult
+  // Passiver End-to-End-Durchsatz direkt vom Van greift ERST ab Lv. 3 (Vollautomatik)!
+  const fullAutoMult = fullAutoActive ? 2.4 * Math.pow(1.65, autoLv - 3) : 0;
+  const throughputPerSec = fullAutoActive
+    ? targetShop.baseSpendRate * fullAutoMult * speedMult * capacityMult * checkoutMult * boostMult
     : 0;
 
-  const autoUnloadRate = elevatorActive
+  // Teilautomatik-Ablade-Tempo an der Band-Einwurfstation (Lv. 1+ EG, ab Lv. 2+ auch 1. OG)
+  const beltUnloadRate = beltsActive
     ? targetShop.baseSpendRate *
-      (fullAutoActive ? 2.4 : 1.55) *
+      (fullAutoActive ? 2.4 : elevatorActive ? 1.85 : 1.45) *
       speedMult *
       checkoutMult *
       boostMult
     : 0;
 
+  // Aufzug-Ablade-Tempo direkt am 1.-Stock-Geld-Aufzug (ab Lv. 2+)
+  const autoUnloadRate = elevatorActive ? beltUnloadRate : 0;
+
   const stageLabel = fullAutoActive
-    ? 'Stufe 4: Vollautomatik (Rohrpost & Drohnen)'
+    ? 'Stufe 4: Vollautomatik (ab Van)'
     : elevatorActive
-      ? 'Stufe 3: Geld-Aufzug & OG-Bänder'
+      ? 'Stufe 3: Teilautomatik (Aufzug & Bänder)'
       : beltsActive
-        ? 'Stufe 3: EG-Fließbänder'
+        ? 'Stufe 3: Teilautomatik (EG-Fließbänder)'
         : (permUpgrades?.bots ?? 0) > 0
           ? 'Stufe 2: Helfer-Bots'
           : 'Stufe 1: Handarbeit';
@@ -690,6 +691,7 @@ export function getAutomationStats(permUpgrades, runUpgrades, runSpent, buffs = 
     speedMult,
     capacityMult,
     throughputPerSec,
+    beltUnloadRate,
     autoUnloadRate,
   };
 }

@@ -143,7 +143,7 @@ describe('economy formulas & v3.0 balancing', () => {
     expect(getEscalatorState('leftRamp', 6)).toMatchObject({ direction: 'down', mode: 'boost' });
   });
 
-  it('supports 4-stage automation progression (Belts -> Elevator -> Full-Auto Drones)', () => {
+  it('supports 4-stage automation progression (Lv.0 Manual -> Lv.1-2 Partial Unload Only -> Lv.3+ Full-Auto)', () => {
     const basePerm = {
       billSize: 0,
       policeDelay: 0,
@@ -155,25 +155,38 @@ describe('economy formulas & v3.0 balancing', () => {
     };
     const baseRun = { capacity: 0, speed: 0, checkout: 0, automation: 0, pickup: 0 };
 
+    // Lv. 0: Alles selbst machen
     const st0 = getAutomationStats(basePerm, baseRun, 10_000_000);
     expect(st0.beltsActive).toBe(false);
     expect(st0.elevatorActive).toBe(false);
     expect(st0.fullAutoActive).toBe(false);
+    expect(st0.throughputPerSec).toBe(0);
+    expect(st0.beltUnloadRate).toBe(0);
+    expect(st0.autoUnloadRate).toBe(0);
 
+    // Lv. 1: Teilautomatik (EG-Fließbänder mit Einwurf -> KEIN passiver Van-Durchsatz!)
     const st1 = getAutomationStats(basePerm, { ...baseRun, automation: 1 }, 10_000_000);
     expect(st1.beltsActive).toBe(true);
     expect(st1.elevatorActive).toBe(false);
+    expect(st1.fullAutoActive).toBe(false);
+    expect(st1.throughputPerSec).toBe(0);
+    expect(st1.beltUnloadRate).toBeGreaterThan(0);
+    expect(st1.autoUnloadRate).toBe(0);
     expect(st1.targetShop.id).toBe('gucci');
 
+    // Lv. 2: Teilautomatik (+ 1.-OG-Aufzug & OG-Bänder -> weiterhin KEIN passiver Van-Durchsatz!)
     const st2 = getAutomationStats(basePerm, { ...baseRun, automation: 2 }, 10_000_000);
     expect(st2.elevatorActive).toBe(true);
     expect(st2.fullAutoActive).toBe(false);
+    expect(st2.throughputPerSec).toBe(0);
+    expect(st2.beltUnloadRate).toBeGreaterThan(st1.beltUnloadRate);
+    expect(st2.autoUnloadRate).toBe(st2.beltUnloadRate);
     expect(st2.targetShop.id).toBe('supercar');
 
-    // Stufe 4 Vollautomatik (Lv. 3 via Run-Upgrade oder Start-Automation im Skilltree!)
+    // Lv. 3+: Echte Vollautomatik direkt ab Van (Rohrpost & Drohnen!)
     const st3 = getAutomationStats({ ...basePerm, startAutomation: 3 }, baseRun, 10_000_000);
     expect(st3.fullAutoActive).toBe(true);
-    expect(st3.throughputPerSec).toBeGreaterThan(st2.throughputPerSec * 2);
+    expect(st3.throughputPerSec).toBeGreaterThan(0);
   });
 
   it('validates 14-node Kronkorken skilltree, MAX-buy calculator, Goldkoffer/Turbo & positive Slotmachine EV', () => {

@@ -404,12 +404,32 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       state.run.runSpent,
       getBuffs(),
     );
-    if (!stats.beltsActive || stats.throughputPerSec <= 0) {
+    // Passiver Durchsatz direkt vom Van läuft ERST ab Lv. 3+ (Vollautomatik)!
+    if (!stats.fullAutoActive || stats.throughputPerSec <= 0) {
       return { spent: 0, targetShop: stats.targetShop, newlyUnlocked: [], triggeredVictory: false };
     }
     const amount = stats.throughputPerSec * dt;
     state.run.automationSpent += amount;
     const res = applySpentAmount(amount);
+    return { ...res, targetShop: stats.targetShop };
+  }
+
+  function autoUnloadAtBelt(dt) {
+    if (dt <= 0 || state.run.carriedCash <= 0) {
+      return { spent: 0, targetShop: null, newlyUnlocked: [], triggeredVictory: false };
+    }
+    const stats = getAutomationStats(
+      state.meta.permUpgrades,
+      state.run.runUpgrades,
+      state.run.runSpent,
+      getBuffs(),
+    );
+    if (!stats.beltsActive || stats.beltUnloadRate <= 0) {
+      return { spent: 0, targetShop: stats.targetShop, newlyUnlocked: [], triggeredVictory: false };
+    }
+    const spent = Math.min(state.run.carriedCash, stats.beltUnloadRate * dt);
+    state.run.carriedCash = Math.max(0, state.run.carriedCash - spent);
+    const res = applySpentAmount(spent);
     return { ...res, targetShop: stats.targetShop };
   }
 
@@ -689,6 +709,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     spendCashAtShop,
     spendBotCashAtShop,
     spendAutomationCash,
+    autoUnloadAtBelt,
     autoUnloadAtElevator,
     triggerGoldCaseDrop,
     activateTurboSkill,

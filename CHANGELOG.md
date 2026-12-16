@@ -2,6 +2,16 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.1.2 – 2026-12-16
+
+### Behoben & Verbessert
+- **Crash-Intro-Timing & Glasbruch exakt synchronisiert:** Der Geldtransporter fährt im Intro nicht mehr durch eine noch intakte Scheibe in die Mall – die Front-Stoßstange trifft jetzt exakt bei `t = 0,50` (`z = 11,2`) auf die vollständig intakte Glasfassade, lässt sie genau im Aufprallmoment in 42 Glassplitter (inkl. Nachbar-Rissen & verbogenem Stahlpfosten) zerspringen und schleudert erst danach in die Mall (inkl. sauber nach hinten-außen öffnender Hecktüren).
+- **Echte Stufen-Automatisierung (Lv. 0 Handarbeit → Lv. 1–2 Teilautomatik → Lv. 3+ Vollautomatik):**
+  - **Lv. 0:** Alles selbst tragen und ausgeben (ggf. mit Helfer-Bots).
+  - **Lv. 1 (EG-Fließbänder – Teilautomatik):** Kein passives Geld-Abzapfen mehr direkt ab dem Van! Stattdessen erscheint im Erdgeschoss eine neue 3D-**Band-Einwurfstation** (`BAND-EINWURF`), an der du dein getragenes Bargeld ablädst – die EG-Fließbänder transportieren genau dein eingeworfenes Geld per Kisten in den höchsten EG-Laden.
+  - **Lv. 2 (1.-OG-Aufzug & OG-Bänder – Teilautomatik):** Weiterhin manuelles Füttern am Band-Einwurf oder Aufzug, liefert jetzt automatisch bis in die 1.-OG-Läden.
+  - **Lv. 3+ (Vollautomatik ab Van):** Erst ab Lv. 3 verbindet sich das Zuführband direkt mit dem Geldtransporter und aktiviert zusammen mit der Überkopf-Rohrpost & 6 Drohnen den vollautomatischen End-to-End-Prozess.
+
 ## 3.1.1 – 2026-12-16
 
 ### Neu

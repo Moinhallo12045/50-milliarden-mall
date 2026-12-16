@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { SHOPS, formatAmountNumber, getBillStyle } from './economy.js';
 import { drawTintedUELogo, onUELogoReady } from './ueLogo.js';
 
+export const TRUCK_CRASH_IMPACT_T = 0.5;
+
 export const WORLD_CONFIG = {
   floor2Y: 5.5,
   ceilingY: 13.8,
@@ -18,6 +20,7 @@ export const WORLD_CONFIG = {
   truckObstacle: { minX: -9.8, maxX: -3.8, minZ: 2.8, maxZ: 9.8 },
   fountainObstacle: { minX: -2.3, maxX: 2.3, minZ: -36.8, maxZ: -32.2 },
   elevatorObstacle: { minX: -1.08, maxX: 1.08, minZ: -20.85, maxZ: -18.45 },
+  beltUnloadZone: { x: 0, y: 0, z: -4.2, radius: 2.15 },
   elevatorUnloadZone: { x: 0, y: 0, z: -16.4, radius: 2.35 },
   // Sauber getrennte Zonen (über 2,9 m freier Abstand zwischen Transporter- und Terminal-Ring!)
   terminalObstacle: { minX: 6.55, maxX: 7.85, minZ: 4.5, maxZ: 5.7 },
@@ -2973,8 +2976,12 @@ function buildShatteredEntranceFacade(glassMat, trimMat) {
   group.add(brokenGroup);
 
   function setShattered(isBroken) {
-    brokenGroup.visible = Boolean(isBroken);
-    intactImpactPane.visible = !isBroken;
+    const broken = Boolean(isBroken);
+    brokenGroup.visible = broken;
+    intactImpactPane.visible = !broken;
+    // Auch die Nachbarscheiben zeigen erst NACH dem Aufprall Spinnennetz-Risse!
+    farLeftPane.material = broken ? crackedGlassMat : glassMat;
+    centerUpperPane.material = broken ? crackedGlassMat : glassMat;
   }
 
   setShattered(true);
@@ -3833,32 +3840,50 @@ export function buildMallWorld(scene) {
   }
 
   /**
-   * Animiert den Geldtransporter im Crash-Intro (0 = rast draußen über die Straße, 1 = gecrasht in der Mall!).
+   * Animiert den Geldtransporter im Crash-Intro:
+   * - 0..TRUCK_CRASH_IMPACT_T (0.50): Rast draußen auf der Straße Richtung Glasfront (z = 11,2).
+   *   Da die Front-Stoßstange bei lokal +5,88 liegt (rotY = PI -> Welt z = tz - 5,88),
+   *   berührt die Stoßstange EXAKT bei t = 0.50 (tz = 17,08) die intakte Scheibe bei z = 11,2!
+   * - TRUCK_CRASH_IMPACT_T..1.0: Scheibe zerspringt exakt im Aufprallmoment, Transporter
+   *   bricht in die Mall ein, schleudert seitlich ins Finale (-6.5, 0, 6.2) und reißt die Hecktüren auf!
    */
   function setTruckCrashProgress(progress) {
     const t = THREE.MathUtils.clamp(progress, 0, 1);
-    const eased = 1 - Math.pow(1 - t, 3);
-    // Startet draußen auf der Straße (-1.2, 0, 29) -> kracht bei ~0.68 durch die Glasfront -> Endposition (-6.5, 0, 6.2)
-    const tx = THREE.MathUtils.lerp(-1.2, -6.5, eased);
-    const tz = THREE.MathUtils.lerp(28.5, 6.2, eased);
-    // Startet mit Front (-Z) direkt auf die Mall gerichtet und schleudert beim Durchbruch spektakulär ins Finale (-0.75)!
-    const spinT = THREE.MathUtils.clamp((t - 0.48) / 0.52, 0, 1);
-    const rotY = THREE.MathUtils.lerp(
-      Math.PI,
-      Math.PI * 2 - 0.75,
-      spinT * spinT * (3 - 2 * spinT),
-    );
+    const IMPACT_Z = 11.2 + 5.88; // 17.08 -> Front-Stoßstange exakt auf Glasfassade z = 11.2!
+
+    let tx;
+    let tz;
+    let rotY;
+    let doorT = 0;
+
+    if (t <= TRUCK_CRASH_IMPACT_T) {
+      const u = t / TRUCK_CRASH_IMPACT_T;
+      const uAccel = Math.pow(u, 1.15);
+      tx = THREE.MathUtils.lerp(-2.4, -5.6, uAccel);
+      tz = THREE.MathUtils.lerp(34.5, IMPACT_Z, uAccel);
+      rotY = Math.PI;
+    } else {
+      const v = (t - TRUCK_CRASH_IMPACT_T) / (1 - TRUCK_CRASH_IMPACT_T);
+      const skid = 1 - Math.pow(1 - v, 3);
+      const smoothV = v * v * (3 - 2 * v);
+      tx = THREE.MathUtils.lerp(-5.6, -6.5, skid);
+      tz = THREE.MathUtils.lerp(IMPACT_Z, 6.2, skid);
+      rotY = THREE.MathUtils.lerp(Math.PI, Math.PI * 2 - 0.75, smoothV);
+      doorT = THREE.MathUtils.clamp((v - 0.12) / 0.52, 0, 1);
+    }
+
     truck.position.set(tx, 0, tz);
     truck.rotation.y = rotY;
 
-    // Hecktüren fliegen erst beim Aufprall dramatisch auf + Glasscheibe zerspringt exakt bei t = 0.62!
-    const doorT = THREE.MathUtils.clamp((t - 0.65) / 0.35, 0, 1);
-    truck.userData.leftDoorPivot.rotation.y = -2.28 * doorT;
-    truck.userData.rightDoorPivot.rotation.y = 2.28 * doorT;
-    truck.userData.cashPileGroup.visible = t >= 0.68;
-    truck.userData.sign.visible = t >= 0.92;
-    crashShards.visible = t >= 0.62;
-    entranceFacade.setShattered(t >= 0.62);
+    // Hecktüren fliegen erst NACH dem Durchbruch nach hinten-außen auf (Schriftzug bleibt 100 % lesbar!)
+    truck.userData.leftDoorPivot.rotation.y = 1.68 * doorT;
+    truck.userData.rightDoorPivot.rotation.y = -1.68 * doorT;
+    const shattered = t >= TRUCK_CRASH_IMPACT_T;
+    truck.userData.cashPileGroup.visible = t >= TRUCK_CRASH_IMPACT_T + 0.08;
+    truck.userData.sign.visible = t >= 0.9;
+    crashShards.visible = shattered;
+    entranceFacade.setShattered(shattered);
+    return { x: tx, z: tz, shattered };
   }
 
   // Dynamisches 3D-Glassplitter-Partikelsystem für den Crash-Durchbruch im Intro!
