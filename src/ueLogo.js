@@ -21,9 +21,8 @@ if (typeof Image !== 'undefined') {
 }
 
 export function onUELogoReady(callback) {
-  if (loaded && logoImage) {
-    callback(logoImage);
-  } else if (logoImage) {
+  // Ruft Callback NUR asynchron nach dem Bild-Load auf (verhindert Doppel-Render, wenn schon geladen!)
+  if (!loaded && logoImage) {
     listeners.push(callback);
   }
 }

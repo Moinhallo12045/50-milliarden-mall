@@ -1,13 +1,46 @@
 const { app, BrowserWindow, Menu, ipcMain, session, shell } = require('electron');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 
 const isMac = process.platform === 'darwin';
-const DEV_URL = process.env.VITE_DEV_SERVER_URL || '';
+const DIST_INDEX_PATH = path.join(__dirname, '..', 'dist', 'index.html');
+const DIST_INDEX_URL = pathToFileURL(DIST_INDEX_PATH).href;
+const ALLOWED_FEEDBACK_HOST = 'mall50b-feedback-webhook.22144.workers.dev';
 
-function isAllowedNavigation(url) {
-  if (url.startsWith('file://')) return true;
-  if (DEV_URL && url.startsWith(DEV_URL)) return true;
-  return false;
+function getDevUrl() {
+  if (app.isPackaged) return '';
+  const raw = process.env.VITE_DEV_SERVER_URL || '';
+  if (!raw) return '';
+  try {
+    const parsed = new URL(raw);
+    if (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost')
+    ) {
+      return parsed.toString();
+    }
+  } catch {
+    // ungültige Dev-URL ignorieren
+  }
+  return '';
+}
+
+function isAllowedNavigation(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === 'file:') {
+      const distParsed = new URL(DIST_INDEX_URL);
+      return parsed.pathname === distParsed.pathname;
+    }
+    const devUrl = getDevUrl();
+    if (devUrl) {
+      return parsed.origin === new URL(devUrl).origin;
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 function isAllowedExternalUrl(rawUrl) {
@@ -22,6 +55,38 @@ function isAllowedExternalUrl(rawUrl) {
   } catch {
     return false;
   }
+}
+
+function isAllowedWebhookUrl(rawUrl) {
+  if (typeof rawUrl !== 'string') return false;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === 'https:' && parsed.hostname === ALLOWED_FEEDBACK_HOST) {
+      return true;
+    }
+    if (
+      !app.isPackaged &&
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost')
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function isTrustedIpcSender(event) {
+  const senderWin = BrowserWindow.fromWebContents(event.sender);
+  if (!senderWin || senderWin.isDestroyed()) return null;
+  if (!event.senderFrame || event.senderFrame !== senderWin.webContents.mainFrame) {
+    return null;
+  }
+  if (!isAllowedNavigation(event.senderFrame.url || '')) {
+    return null;
+  }
+  return senderWin;
 }
 
 function createMainWindow() {
@@ -52,16 +117,26 @@ function createMainWindow() {
     }
   });
 
-  if (DEV_URL) {
-    win.loadURL(DEV_URL);
+  const devUrl = getDevUrl();
+  if (devUrl) {
+    win.loadURL(devUrl);
   } else {
-    win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+    win.loadFile(DIST_INDEX_PATH);
   }
 
   return win;
 }
 
 function setupMenu() {
+  const viewSubmenu = [{ role: 'togglefullscreen', label: 'Vollbild umschalten' }];
+  if (!app.isPackaged) {
+    viewSubmenu.push(
+      { role: 'reload', label: 'Neu laden' },
+      { type: 'separator' },
+      { role: 'toggleDevTools', label: 'Entwicklertools' },
+    );
+  }
+
   const template = [
     ...(isMac
       ? [
@@ -81,12 +156,7 @@ function setupMenu() {
       : []),
     {
       label: 'Ansicht',
-      submenu: [
-        { role: 'togglefullscreen', label: 'Vollbild umschalten' },
-        { role: 'reload', label: 'Neu laden' },
-        { type: 'separator' },
-        { role: 'toggleDevTools', label: 'Entwicklertools' },
-      ],
+      submenu: viewSubmenu,
     },
     {
       label: 'Fenster',
@@ -99,24 +169,30 @@ function setupMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+let lastPointerLockAt = 0;
+
 app.whenReady().then(() => {
-  // Nur PointerLock-Berechtigung erlauben, alle anderen (Kamera/Mikro/Geo/Push) blocken
-  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
-    callback(permission === 'pointerLock');
+  // Nur PointerLock-Berechtigung für vertrauenswürdige Origins erlauben
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
+    callback(permission === 'pointerLock' && isAllowedNavigation(webContents.getURL()));
   });
-  session.defaultSession.setPermissionCheckHandler((_webContents, permission) => {
-    return permission === 'pointerLock';
+  session.defaultSession.setPermissionCheckHandler((webContents, permission) => {
+    return permission === 'pointerLock' && isAllowedNavigation(webContents?.getURL?.() || '');
   });
 
   // Minimaler whitelisted IPC-Handler für den „Spiel beenden“-Button im Hauptmenü
-  ipcMain.on('desktop:quit', () => {
+  ipcMain.on('desktop:quit', (event) => {
+    if (!isTrustedIpcSender(event)) return;
     app.quit();
   });
 
-  // Automatisches PointerLock-Capturing in der Desktop-App (statisch, kein Renderer-Code, nur bei fokussiertem Fenster)
+  // Automatisches PointerLock-Capturing in der Desktop-App (statisch, gedrosselt, nur Haupt-Frame & Fokus)
   ipcMain.on('desktop:lockPointer', (event) => {
-    const senderWin = BrowserWindow.fromWebContents(event.sender);
-    if (!senderWin || senderWin.isDestroyed() || !senderWin.isFocused()) return;
+    const senderWin = isTrustedIpcSender(event);
+    if (!senderWin || !senderWin.isFocused()) return;
+    const now = Date.now();
+    if (now - lastPointerLockAt < 200) return;
+    lastPointerLockAt = now;
     event.sender
       .executeJavaScript(
         '(() => { const c = document.getElementById("game-canvas"); if (c && document.pointerLockElement !== c && c.requestPointerLock) { const p = c.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } })()',
@@ -125,10 +201,61 @@ app.whenReady().then(() => {
       .catch(() => {});
   });
 
-  // Streng gewhitelisteter Handler für externe GitHub-Issue-Links aus dem Feedback-Modal
-  ipcMain.on('desktop:openExternal', (_event, rawUrl) => {
+  // Streng gewhitelisteter Handler für externe GitHub-Links (Feedback & Update-Check)
+  ipcMain.on('desktop:openExternal', (event, rawUrl) => {
+    if (!isTrustedIpcSender(event)) return;
     if (isAllowedExternalUrl(rawUrl)) {
-      shell.openExternal(rawUrl);
+      shell.openExternal(rawUrl).catch(() => {});
+    }
+  });
+
+  // Sicherer Main-Process-Feedback-Versand (eliminiert `Origin: null` aus file://-Kontext!)
+  ipcMain.handle('desktop:submitFeedback', async (event, webhookUrl, payload) => {
+    if (!isTrustedIpcSender(event)) {
+      return { ok: false, error: 'Nicht autorisierte Anfrage.' };
+    }
+    if (!isAllowedWebhookUrl(webhookUrl)) {
+      return { ok: false, error: 'Webhook-Ziel ist nicht zugelassen.' };
+    }
+    let bodyStr;
+    try {
+      bodyStr = JSON.stringify(payload);
+    } catch {
+      return { ok: false, error: 'Ungültige Feedback-Daten.' };
+    }
+    if (Buffer.byteLength(bodyStr, 'utf8') > 16_384) {
+      return { ok: false, error: 'Feedback-Anfrage ist zu groß.' };
+    }
+    try {
+      const res = await fetch(new URL(webhookUrl).toString(), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: bodyStr,
+        signal: AbortSignal.timeout(10_000),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        return {
+          ok: false,
+          error: data?.error || `Webhook-Antwort fehlgeschlagen (HTTP ${res.status}).`,
+        };
+      }
+      return {
+        ok: true,
+        issueNumber: data.issueNumber ?? null,
+        issueUrl: data.issueUrl ?? null,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error:
+          err?.name === 'TimeoutError' || err?.name === 'AbortError'
+            ? 'Zeitüberschreitung beim Webhook.'
+            : 'Webhook aktuell nicht erreichbar.',
+      };
     }
   });
 

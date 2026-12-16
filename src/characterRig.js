@@ -99,9 +99,25 @@ export const UE_MERCH_DROPS = [
   },
 ];
 
-// Cache für prozedurale Merch- & Cap-Texturen (vermeidet doppelte Canvas-Erzeugung!)
+// =========================================================================
+// GETEILTE GEOMETRIEN & MATERIAL-CACHES (spart > 1.000 GPU-Buffer & ~350 Materialien!)
+// =========================================================================
 const merchTextureCache = new Map();
+const merchTorsoMatCache = new Map();
+const standardMatCache = new Map();
 let cachedCapFrontTexture = null;
+let sharedGeos = null;
+let sharedMats = null;
+
+function getSharedStandardMat(color, roughness = 0.55) {
+  const key = `${color}|${roughness}`;
+  let mat = standardMatCache.get(key);
+  if (!mat) {
+    mat = new THREE.MeshStandardMaterial({ color, roughness });
+    standardMatCache.set(key, mat);
+  }
+  return mat;
+}
 
 function getBlackUECapFrontTexture() {
   if (cachedCapFrontTexture) return cachedCapFrontTexture;
@@ -114,7 +130,6 @@ function getBlackUECapFrontTexture() {
 
   function render() {
     ctx.clearRect(0, 0, 256, 128);
-    // Saubere weiße ue-Stickerei auf transparentem Hintergrund für das schwarze Cap
     drawTintedUELogo(ctx, 128, 66, 178, 96, '#ffffff', 0.98);
     tex.needsUpdate = true;
   }
@@ -140,7 +155,6 @@ function getMerchTorsoTexture(drop) {
     ctx.fillStyle = drop.base;
     ctx.fillRect(0, 0, 512, 256);
 
-    // Optionaler Racing- oder Sunset-Querstreifen
     if (drop.stripe) {
       ctx.fillStyle = drop.stripe;
       ctx.fillRect(0, 96, 512, 28);
@@ -154,10 +168,6 @@ function getMerchTorsoTexture(drop) {
       });
     }
 
-    // Bei Three.js CylinderGeometry: U = 0.0 / 1.0 ist +Z (Vorderseite!), U = 0.5 ist -Z (Rücken!)
-    // Da die Naht bei +Z liegt, zeichnen wir die Brust mittig bei X=0/512 und verschieben offset.x = 0.5,
-    // sodass U=0.5 (Canvas X=256) exakt die VORDERSEITE (+Z) ist und X=0/512 der RÜCKEN (-Z)!
-    // -> Brust-Print bei X = 256 (Vorderseite):
     drawTintedUELogo(ctx, 256, 102, 118, 66, drop.ink, 0.98);
     ctx.fillStyle = drop.accent;
     ctx.font = '800 16px system-ui, sans-serif';
@@ -165,18 +175,15 @@ function getMerchTorsoTexture(drop) {
     ctx.textBaseline = 'middle';
     ctx.fillText(drop.subText || 'UE CLOTHING', 256, 152);
 
-    // Känguru-Taschennaht bei Hoodies vorn unten
     if (drop.isHoodie) {
       ctx.strokeStyle = 'rgba(255,255,255,0.18)';
       ctx.lineWidth = 3;
       ctx.strokeRect(198, 178, 116, 54);
-      // Kapuzenkordeln oben auf der Brust
       ctx.fillStyle = drop.ink;
       ctx.fillRect(242, 14, 4, 42);
       ctx.fillRect(266, 14, 4, 42);
     }
 
-    // -> Backprint auf dem Rücken (wrapped an X=0 und X=512):
     for (const bx of [0, 512]) {
       drawTintedUELogo(ctx, bx, 86, 126, 70, drop.ink, 0.92);
       ctx.fillStyle = drop.ink;
@@ -189,18 +196,117 @@ function getMerchTorsoTexture(drop) {
   }
 
   tex.wrapS = THREE.RepeatWrapping;
-  tex.offset.x = 0.5; // macht Canvas-Mitte (X=256) exakt zur Vorderseite (+Z)!
+  tex.offset.x = 0.5;
   render();
   onUELogoReady(render);
   merchTextureCache.set(key, tex);
   return tex;
 }
 
+function getMerchTorsoMaterial(drop) {
+  let mat = merchTorsoMatCache.get(drop.id);
+  if (!mat) {
+    mat = new THREE.MeshStandardMaterial({
+      map: getMerchTorsoTexture(drop),
+      roughness: 0.52,
+    });
+    merchTorsoMatCache.set(drop.id, mat);
+  }
+  return mat;
+}
+
+function getSharedGeos() {
+  if (sharedGeos) return sharedGeos;
+  sharedGeos = {
+    pelvis: new THREE.CylinderGeometry(0.185, 0.175, 0.19, 14),
+    torso: new THREE.CylinderGeometry(0.225, 0.195, 0.56, 18),
+    shoulderCap: new THREE.SphereGeometry(0.098, 10, 8),
+    collar: new THREE.TorusGeometry(0.092, 0.028, 6, 14),
+    hood: new THREE.SphereGeometry(0.145, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62),
+    patch: new THREE.PlaneGeometry(0.22, 0.13),
+    patchBg: new THREE.BoxGeometry(0.25, 0.16, 0.02),
+    hiVis: new THREE.CylinderGeometry(0.23, 0.21, 0.13, 14),
+    neck: new THREE.CylinderGeometry(0.064, 0.074, 0.11, 10),
+    helmet: new THREE.SphereGeometry(0.23, 14, 12),
+    visor: new THREE.SphereGeometry(
+      0.2,
+      14,
+      10,
+      -Math.PI * 0.35,
+      Math.PI * 0.7,
+      Math.PI * 0.28,
+      Math.PI * 0.42,
+    ),
+    head: new THREE.SphereGeometry(0.18, 14, 12),
+    eyeWhite: new THREE.SphereGeometry(0.026, 8, 6),
+    pupil: new THREE.SphereGeometry(0.015, 6, 6),
+    nose: new THREE.SphereGeometry(0.022, 6, 6),
+    capDome: new THREE.SphereGeometry(0.186, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.44),
+    policeBrim: new THREE.CylinderGeometry(0.185, 0.185, 0.02, 14, 1, false, -Math.PI * 0.42, Math.PI * 0.84),
+    ueVisor: new THREE.CylinderGeometry(0.18, 0.182, 0.018, 14, 1, false, -Math.PI * 0.4, Math.PI * 0.8),
+    topBtn: new THREE.SphereGeometry(0.02, 6, 6),
+    capLogo: new THREE.PlaneGeometry(0.135, 0.075),
+    backHair: new THREE.SphereGeometry(0.183, 12, 8, Math.PI * 1.05, Math.PI * 0.9, Math.PI * 0.35, Math.PI * 0.38),
+    hair: new THREE.SphereGeometry(0.188, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
+    hipJoint: new THREE.SphereGeometry(0.08, 10, 8),
+    thigh: new THREE.CapsuleGeometry(0.078, 0.25, 6, 10),
+    kneeJoint: new THREE.SphereGeometry(0.074, 10, 8),
+    shin: new THREE.CapsuleGeometry(0.068, 0.24, 6, 10),
+    shoe: new THREE.CapsuleGeometry(0.066, 0.125, 6, 10),
+    upperArm: new THREE.CapsuleGeometry(0.06, 0.18, 5, 10),
+    elbowJoint: new THREE.SphereGeometry(0.055, 8, 6),
+    forearm: new THREE.CapsuleGeometry(0.052, 0.17, 5, 10),
+    hand: new THREE.SphereGeometry(0.054, 8, 6),
+    bagBody: new THREE.BoxGeometry(0.3, 0.36, 0.15),
+    bagCuff: new THREE.BoxGeometry(0.315, 0.055, 0.162),
+    bagHandle: new THREE.TorusGeometry(0.074, 0.015, 5, 12, Math.PI),
+    cashStack: new THREE.BoxGeometry(0.46, 0.34, 0.28),
+  };
+  return sharedGeos;
+}
+
+function getSharedMats() {
+  if (sharedMats) return sharedMats;
+  sharedMats = {
+    eyeWhite: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.2 }),
+    pupil: new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.15 }),
+    blackCap: new THREE.MeshStandardMaterial({ color: '#111214', roughness: 0.55 }),
+    policeCap: new THREE.MeshStandardMaterial({ color: '#172554', roughness: 0.4 }),
+    policeBrim: new THREE.MeshStandardMaterial({ color: '#09090b', roughness: 0.3 }),
+    hiVis: new THREE.MeshStandardMaterial({
+      color: '#facc15',
+      emissive: '#eab308',
+      emissiveIntensity: 0.75,
+      roughness: 0.35,
+    }),
+    helmet: new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.14, metalness: 0.25 }),
+    visor: new THREE.MeshStandardMaterial({
+      color: '#facc15',
+      metalness: 0.92,
+      roughness: 0.08,
+      emissive: '#a16207',
+      emissiveIntensity: 0.35,
+    }),
+    patchBg: new THREE.MeshStandardMaterial({ color: '#14422f', roughness: 0.4 }),
+    capLogo: new THREE.MeshBasicMaterial({
+      map: getBlackUECapFrontTexture(),
+      transparent: true,
+      depthWrite: false,
+    }),
+    astronautPatch: new THREE.MeshBasicMaterial({
+      map: getBlackUECapFrontTexture(),
+      transparent: true,
+    }),
+    bagWhite: new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.45 }),
+  };
+  return sharedMats;
+}
+
 /**
- * Baut einen höher detaillierten 3D-Charakter mit:
- * - nahtlosen Gelenkkugeln an Hüften, Knien & Ellbogen (KEINE Knie-Lücken mehr!)
- * - hoch sitzendem schwarzem ue-Cap mit weißem ue-Logo (Augen 100 % frei & sichtbar!)
- * - authentischem ue-clothing-Streetwear-Merch (Hoodies & Tees mit Front-/Backprint)
+ * Baut einen detaillierten 3D-Charakter mit geteilten Geometrien & Materialien:
+ * - nahtlose Gelenkkugeln an Hüften, Knien & Ellbogen (KEINE Knie-Lücken!)
+ * - hoch sitzendes schwarzes ue-Cap mit weißem ue-Logo (Augen 100 % frei!)
+ * - authentisches ue-clothing-Streetwear-Merch (Einzelmaterial-Torso = 3× weniger Draw Calls!)
  */
 export function buildStylizedCharacter({
   merchDrop = null,
@@ -217,6 +323,9 @@ export function buildStylizedCharacter({
   bagColor = '#d4a843',
   carryCash = false,
 }) {
+  const geos = getSharedGeos();
+  const mats = getSharedMats();
+
   const root = new THREE.Group();
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
@@ -226,55 +335,40 @@ export function buildStylizedCharacter({
   const finalPantsColor = pantsColor || activeDrop?.pants || '#1c1917';
 
   const torsoMat = activeDrop
-    ? new THREE.MeshStandardMaterial({
-        map: getMerchTorsoTexture(activeDrop),
-        roughness: 0.52,
-      })
-    : new THREE.MeshStandardMaterial({ color: sleeveColor, roughness: 0.48 });
+    ? getMerchTorsoMaterial(activeDrop)
+    : getSharedStandardMat(sleeveColor, 0.48);
 
-  const sleeveMat = new THREE.MeshStandardMaterial({ color: sleeveColor, roughness: 0.52 });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: finalPantsColor, roughness: 0.65 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.55 });
-  const shoeMat = new THREE.MeshStandardMaterial({ color: shoeColor, roughness: 0.38 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.6 });
-  const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.2 });
-  const pupilMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.15 });
+  const sleeveMat = getSharedStandardMat(sleeveColor, 0.52);
+  const pantsMat = getSharedStandardMat(finalPantsColor, 0.65);
+  const skinMat = getSharedStandardMat(skinColor, 0.55);
+  const shoeMat = getSharedStandardMat(shoeColor, 0.38);
+  const hairMat = getSharedStandardMat(hairColor, 0.6);
 
-  // Becken / Hüfte (überlappt sauber mit Oberkörper & Oberschenkeln!)
-  const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.175, 0.19, 18), pantsMat);
+  // Becken / Hüfte
+  const pelvis = new THREE.Mesh(geos.pelvis, pantsMat);
   pelvis.position.y = 0.8;
   bodyGroup.add(pelvis);
 
-  // Oberkörper (leicht oversized Streetwear-Silhouette mit Merch-Textur)
-  const torso = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.225, 0.195, 0.56, 22),
-    [torsoMat, sleeveMat, sleeveMat],
-  );
+  // Oberkörper: Einzelmaterial statt 3er-Array -> spart 2 Draw Calls pro Charakter (~74 DCs gesamt)!
+  const torso = new THREE.Mesh(geos.torso, torsoMat);
   torso.position.y = 1.13;
   bodyGroup.add(torso);
 
   // Abgerundete Schultern
-  const shoulderCapGeo = new THREE.SphereGeometry(0.098, 14, 10);
   for (const sx of [-0.215, 0.215]) {
-    const cap = new THREE.Mesh(shoulderCapGeo, sleeveMat);
+    const cap = new THREE.Mesh(geos.shoulderCap, sleeveMat);
     cap.position.set(sx, 1.34, 0);
     bodyGroup.add(cap);
   }
 
-  // Kragen & 3D-Hoodie-Kapuze im Nacken bei Hoodie-Drops!
-  const collar = new THREE.Mesh(
-    new THREE.TorusGeometry(0.092, 0.028, 8, 18),
-    sleeveMat,
-  );
+  // Kragen & 3D-Hoodie-Kapuze
+  const collar = new THREE.Mesh(geos.collar, sleeveMat);
   collar.rotation.x = Math.PI / 2;
   collar.position.y = 1.405;
   bodyGroup.add(collar);
 
   if (activeDrop?.isHoodie) {
-    const hood = new THREE.Mesh(
-      new THREE.SphereGeometry(0.145, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62),
-      sleeveMat,
-    );
+    const hood = new THREE.Mesh(geos.hood, sleeveMat);
     hood.position.set(0, 1.37, -0.145);
     hood.rotation.x = -0.85;
     hood.scale.set(1.12, 0.85, 1.0);
@@ -282,37 +376,21 @@ export function buildStylizedCharacter({
   }
 
   if (isAstronaut) {
-    // Weißes ue-Logo-Missions-Patch auf dem Raumanzug!
-    const patch = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.22, 0.13),
-      new THREE.MeshBasicMaterial({ map: getBlackUECapFrontTexture(), transparent: true }),
-    );
+    const patch = new THREE.Mesh(geos.patch, mats.astronautPatch);
     patch.position.set(0, 1.22, 0.215);
-    // Dunkler Patch-Hintergrund, damit das weiße ue-Logo kontrastreich knallt
-    const patchBg = new THREE.Mesh(
-      new THREE.BoxGeometry(0.25, 0.16, 0.02),
-      new THREE.MeshStandardMaterial({ color: '#14422f', roughness: 0.4 }),
-    );
+    const patchBg = new THREE.Mesh(geos.patchBg, mats.patchBg);
     patchBg.position.set(0, 1.22, 0.202);
     bodyGroup.add(patchBg, patch);
   }
 
   if (isPolice) {
-    const hiVis = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.23, 0.21, 0.13, 18),
-      new THREE.MeshStandardMaterial({
-        color: '#facc15',
-        emissive: '#eab308',
-        emissiveIntensity: 0.75,
-        roughness: 0.35,
-      }),
-    );
+    const hiVis = new THREE.Mesh(geos.hiVis, mats.hiVis);
     hiVis.position.y = 1.14;
     bodyGroup.add(hiVis);
   }
 
   // Hals & Kopf
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.074, 0.11, 12), skinMat);
+  const neck = new THREE.Mesh(geos.neck, skinMat);
   neck.position.y = 1.455;
   bodyGroup.add(neck);
 
@@ -321,129 +399,67 @@ export function buildStylizedCharacter({
   bodyGroup.add(headPivot);
 
   if (isAstronaut) {
-    const helmet = new THREE.Mesh(
-      new THREE.SphereGeometry(0.23, 18, 14),
-      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.14, metalness: 0.25 }),
-    );
-    const visor = new THREE.Mesh(
-      new THREE.SphereGeometry(
-        0.2,
-        16,
-        12,
-        -Math.PI * 0.35,
-        Math.PI * 0.7,
-        Math.PI * 0.28,
-        Math.PI * 0.42,
-      ),
-      new THREE.MeshStandardMaterial({
-        color: '#facc15',
-        metalness: 0.92,
-        roughness: 0.08,
-        emissive: '#a16207',
-        emissiveIntensity: 0.35,
-      }),
-    );
+    const helmet = new THREE.Mesh(geos.helmet, mats.helmet);
+    const visor = new THREE.Mesh(geos.visor, mats.visor);
     visor.rotation.y = Math.PI / 2;
     visor.position.z = 0.04;
     headPivot.add(helmet, visor);
   } else {
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 18, 14), skinMat);
+    const head = new THREE.Mesh(geos.head, skinMat);
     headPivot.add(head);
 
-    // Deutlich sichtbare Augen (mit Weiß & Pupille!) + Nase — sauber UNTERHALB der Cap-Krempe!
-    const eyeWhiteGeo = new THREE.SphereGeometry(0.026, 10, 8);
-    const pupilGeo = new THREE.SphereGeometry(0.015, 8, 8);
     for (const ex of [-0.064, 0.064]) {
-      const white = new THREE.Mesh(eyeWhiteGeo, eyeWhiteMat);
+      const white = new THREE.Mesh(geos.eyeWhite, mats.eyeWhite);
       white.position.set(ex, 0.008, 0.16);
-      const pupil = new THREE.Mesh(pupilGeo, pupilMat);
+      const pupil = new THREE.Mesh(geos.pupil, mats.pupil);
       pupil.position.set(ex, 0.008, 0.178);
       headPivot.add(white, pupil);
     }
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), skinMat);
+    const nose = new THREE.Mesh(geos.nose, skinMat);
     nose.position.set(0, -0.028, 0.182);
     headPivot.add(nose);
 
     if (isPolice) {
-      // Polizei-Schirmmütze hoch über den Augen
-      const capMat = new THREE.MeshStandardMaterial({ color: '#172554', roughness: 0.4 });
-      const dome = new THREE.Mesh(
-        new THREE.SphereGeometry(0.186, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.44),
-        capMat,
-      );
+      const dome = new THREE.Mesh(geos.capDome, mats.policeCap);
       dome.position.y = 0.068;
-      const brim = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.185, 0.185, 0.02, 16, 1, false, -Math.PI * 0.42, Math.PI * 0.84),
-        new THREE.MeshStandardMaterial({ color: '#09090b', roughness: 0.3 }),
-      );
+      const brim = new THREE.Mesh(geos.policeBrim, mats.policeBrim);
       brim.scale.set(0.95, 1, 1.3);
       brim.position.set(0, 0.088, 0.075);
       brim.rotation.x = -0.14;
       headPivot.add(dome, brim);
     } else if (wearUECap) {
-      // Schwarzes ue-Cap: sitzt sauber HOCH über der Stirn (Augen 100 % frei!) mit weißem ue-Logo!
-      const blackCapMat = new THREE.MeshStandardMaterial({ color: '#111214', roughness: 0.55 });
-      const dome = new THREE.Mesh(
-        new THREE.SphereGeometry(0.186, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.44),
-        blackCapMat,
-      );
+      const dome = new THREE.Mesh(geos.capDome, mats.blackCap);
       dome.position.y = 0.066;
 
-      // Vorwärts gerichteter, leicht nach oben gewölbter Baseball-Schirm (nur vorne, deckt Augen NIE ab!)
-      const visor = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.18, 0.182, 0.018, 18, 1, false, -Math.PI * 0.4, Math.PI * 0.8),
-        blackCapMat,
-      );
+      const visor = new THREE.Mesh(geos.ueVisor, mats.blackCap);
       visor.scale.set(0.96, 1, 1.38);
       visor.position.set(0, 0.082, 0.085);
       visor.rotation.x = -0.16;
 
-      // Kleiner Cap-Knopf ganz oben
-      const topBtn = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), blackCapMat);
+      const topBtn = new THREE.Mesh(geos.topBtn, mats.blackCap);
       topBtn.position.y = 0.252;
 
-      // Gesticktes weißes ue-Logo mittig auf der Cap-Front!
-      const capLogo = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.135, 0.075),
-        new THREE.MeshBasicMaterial({
-          map: getBlackUECapFrontTexture(),
-          transparent: true,
-          depthWrite: false,
-        }),
-      );
+      const capLogo = new THREE.Mesh(geos.capLogo, mats.capLogo);
       capLogo.position.set(0, 0.145, 0.175);
       capLogo.rotation.x = -0.22;
 
-      // Haare unter dem Cap sauber am Hinterkopf (-Z: phi = 1.05π..1.95π, niemals im Gesicht!)
-      const backHair = new THREE.Mesh(
-        new THREE.SphereGeometry(0.183, 14, 10, Math.PI * 1.05, Math.PI * 0.9, Math.PI * 0.35, Math.PI * 0.38),
-        hairMat,
-      );
+      const backHair = new THREE.Mesh(geos.backHair, hairMat);
       headPivot.add(backHair, dome, visor, topBtn, capLogo);
     } else {
-      const hair = new THREE.Mesh(
-        new THREE.SphereGeometry(0.188, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52),
-        hairMat,
-      );
+      const hair = new THREE.Mesh(geos.hair, hairMat);
       hair.position.set(0, 0.035, -0.015);
       headPivot.add(hair);
     }
   }
 
-  // =========================================================================
-  // NAHTLOSE HIERARCHISCHE BEINE: HÜFTE -> OBERSCHENKEL -> KNIEKUGEL -> UNTERSCHENKEL -> SCHUH
-  // (Kein sichtbarer Luftspalt bei den Knien — auch nicht beim starken Beugen!)
-  // =========================================================================
   function buildLeg(sideX) {
     const hipPivot = new THREE.Group();
     hipPivot.position.set(sideX, 0.76, 0);
 
-    // Hüft-Gelenkkugel
-    const hipJoint = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 10), pantsMat);
+    const hipJoint = new THREE.Mesh(geos.hipJoint, pantsMat);
     hipPivot.add(hipJoint);
 
-    // Längerer, sauber überlappender Oberschenkel
-    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.078, 0.25, 8, 14), pantsMat);
+    const thigh = new THREE.Mesh(geos.thigh, pantsMat);
     thigh.position.y = -0.185;
     hipPivot.add(thigh);
 
@@ -451,16 +467,14 @@ export function buildStylizedCharacter({
     kneePivot.position.y = -0.365;
     hipPivot.add(kneePivot);
 
-    // Runde Knie-Gelenkkugel schließt das Kniegelenk 100 % nahtlos!
-    const kneeJoint = new THREE.Mesh(new THREE.SphereGeometry(0.074, 12, 10), pantsMat);
+    const kneeJoint = new THREE.Mesh(geos.kneeJoint, pantsMat);
     kneePivot.add(kneeJoint);
 
-    // Nahtlos im Knie sitzender Unterschenkel
-    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.24, 8, 14), pantsMat);
+    const shin = new THREE.Mesh(geos.shin, pantsMat);
     shin.position.y = -0.175;
     kneePivot.add(shin);
 
-    const shoe = new THREE.Mesh(new THREE.CapsuleGeometry(0.066, 0.125, 8, 12), shoeMat);
+    const shoe = new THREE.Mesh(geos.shoe, shoeMat);
     shoe.rotation.x = Math.PI / 2;
     shoe.position.set(0, -0.34, 0.055);
     kneePivot.add(shoe);
@@ -472,9 +486,6 @@ export function buildStylizedCharacter({
   const leftLeg = buildLeg(-0.11);
   const rightLeg = buildLeg(0.11);
 
-  // =========================================================================
-  // NAHTLOSE ARME: SCHULTER -> OBERARM -> ELLBOGENKUGEL -> UNTERARM -> HAND
-  // =========================================================================
   const isLongSleeve = Boolean(activeDrop?.isHoodie || isAstronaut || isPolice);
   const forearmMat = isLongSleeve ? sleeveMat : skinMat;
 
@@ -485,7 +496,7 @@ export function buildStylizedCharacter({
     const shoulderPivot = new THREE.Group();
     shoulderPivot.position.set(sideX, 1.34, 0);
 
-    const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.18, 6, 12), sleeveMat);
+    const upperArm = new THREE.Mesh(geos.upperArm, sleeveMat);
     upperArm.position.y = -0.14;
     shoulderPivot.add(upperArm);
 
@@ -493,14 +504,14 @@ export function buildStylizedCharacter({
     elbowPivot.position.y = -0.275;
     shoulderPivot.add(elbowPivot);
 
-    const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), forearmMat);
+    const elbowJoint = new THREE.Mesh(geos.elbowJoint, forearmMat);
     elbowPivot.add(elbowJoint);
 
-    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.17, 6, 12), forearmMat);
+    const forearm = new THREE.Mesh(geos.forearm, forearmMat);
     forearm.position.y = -0.125;
     elbowPivot.add(forearm);
 
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.054, 10, 8), skinMat);
+    const hand = new THREE.Mesh(geos.hand, skinMat);
     hand.position.y = -0.25;
     elbowPivot.add(hand);
 
@@ -508,18 +519,11 @@ export function buildStylizedCharacter({
       bagGroup = new THREE.Group();
       bagGroup.position.set(0.04, -0.31, 0.03);
       bagBodyMat = new THREE.MeshStandardMaterial({ color: bagColor, roughness: 0.4 });
-      const bagBody = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.36, 0.15), bagBodyMat);
+      const bagBody = new THREE.Mesh(geos.bagBody, bagBodyMat);
       bagBody.position.y = -0.22;
-      // Eleganter oberer Tüten-Umschlag + Henkel
-      const bagCuff = new THREE.Mesh(
-        new THREE.BoxGeometry(0.315, 0.055, 0.162),
-        new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.45 }),
-      );
+      const bagCuff = new THREE.Mesh(geos.bagCuff, mats.bagWhite);
       bagCuff.position.y = -0.055;
-      const handle = new THREE.Mesh(
-        new THREE.TorusGeometry(0.074, 0.015, 6, 14, Math.PI),
-        new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.4 }),
-      );
+      const handle = new THREE.Mesh(geos.bagHandle, mats.bagWhite);
       handle.position.y = -0.03;
       bagGroup.add(bagBody, bagCuff, handle);
       bagGroup.visible = Boolean(hasBag);
@@ -542,7 +546,7 @@ export function buildStylizedCharacter({
       emissiveIntensity: 0.3,
       roughness: 0.35,
     });
-    cashStack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.28), cashMat);
+    cashStack = new THREE.Mesh(geos.cashStack, cashMat);
     cashStack.position.set(0, 1.08, 0.38);
     cashStack.visible = false;
     bodyGroup.add(cashStack);
@@ -553,7 +557,7 @@ export function buildStylizedCharacter({
     rightArm.elbowPivot.rotation.x = -0.75;
   }
 
-  // Performance-Optimierung: Nur der Torso wirft den Schatten (statt ~30 Detail-Meshes pro Figur = ~700 Draw Calls gespart!)
+  // Nur Torso wirft Schatten (schlanke Shadow-Map!)
   torso.castShadow = true;
   torso.receiveShadow = true;
 
@@ -580,10 +584,33 @@ export function buildStylizedCharacter({
 }
 
 /**
- * Natürliche Lauf-Animation: Beine schwingen aus der Hüfte, Knie beugen sich
- * nahtlos nach hinten (+X), Arme schwingen gegenläufig.
+ * Gibt pro-Instanz-Materialien (Tüte / Bot-Cash) sauber frei ohne geteilte Ressourcen zu zerstören.
  */
-export function animateCharacterWalk(root, phase, { holdingCash = false, intensity = 1 } = {}) {
+export function disposeCharacterInstance(root) {
+  if (!root?.userData) return;
+  if (root.userData.cashMat) {
+    root.userData.cashMat.dispose();
+    root.userData.cashMat = null;
+  }
+  if (root.userData.bagBodyMat) {
+    root.userData.bagBodyMat.dispose();
+    root.userData.bagBodyMat = null;
+  }
+}
+
+/**
+ * Natürliche Lauf-Animation ohne Per-Frame-Objekt-Allokation.
+ */
+export function animateCharacterWalk(root, phase, holdingCashOrOpts = false, intensityArg = 1) {
+  let holdingCash = false;
+  let intensity = intensityArg;
+  if (typeof holdingCashOrOpts === 'object' && holdingCashOrOpts !== null) {
+    holdingCash = Boolean(holdingCashOrOpts.holdingCash);
+    intensity = holdingCashOrOpts.intensity ?? 1;
+  } else {
+    holdingCash = Boolean(holdingCashOrOpts);
+  }
+
   const { bodyGroup, leftLeg, rightLeg, leftArm, rightArm } = root.userData;
   const s = Math.sin(phase);
   const c = Math.cos(phase);
@@ -609,7 +636,12 @@ export function animateCharacterWalk(root, phase, { holdingCash = false, intensi
   }
 }
 
-export function relaxCharacterLimbs(root, { holdingCash = false } = {}) {
+export function relaxCharacterLimbs(root, holdingCashOrOpts = false) {
+  const holdingCash =
+    typeof holdingCashOrOpts === 'object' && holdingCashOrOpts !== null
+      ? Boolean(holdingCashOrOpts.holdingCash)
+      : Boolean(holdingCashOrOpts);
+
   const { bodyGroup, leftLeg, rightLeg, leftArm, rightArm } = root.userData;
   const damp = 0.82;
 

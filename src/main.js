@@ -14,13 +14,10 @@ import {
   GOLD_CASE_SPAWN_MIN_SEC,
   GOAL_AMOUNT,
   PERM_UPGRADES,
-  PERM_UPGRADE_IDS,
   formatAmountNumber,
   formatInteger,
   getAutomationStats,
   getMaxCapacity,
-  getPermUpgradeCost,
-  isPermUpgradeUnlocked,
   isShopUnlocked,
 } from './economy.js';
 import { createNPCManager } from './npcs.js';
@@ -51,29 +48,55 @@ renderer.shadowMap.needsUpdate = true;
 const scene = new THREE.Scene();
 
 const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+const roomEnv = new RoomEnvironment();
+scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
 scene.environmentIntensity = 0.52;
+roomEnv.dispose();
 pmrem.dispose();
 
 const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 185);
 scene.add(camera);
 
-const composer = new EffectComposer(renderer);
-const renderPass = new RenderPass(scene, camera);
-// Bloom auf halber Auflösung: optisch identischer sanfter Glow bei ~75 % weniger Fragment-Shader-Last!
-const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(
+// Lazy Post-Processing: EffectComposer & Bloom-RenderTargets werden NUR bei Grafik „Hoch“ allokiert!
+let composer = null;
+let bloomPass = null;
+
+function ensureComposer(dprCap) {
+  if (!composer) {
+    composer = new EffectComposer(renderer);
+    const renderPass = new RenderPass(scene, camera);
+    bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(
+        Math.max(1, Math.floor(window.innerWidth * 0.5)),
+        Math.max(1, Math.floor(window.innerHeight * 0.5)),
+      ),
+      0.2,
+      0.42,
+      0.92,
+    );
+    const outputPass = new OutputPass();
+    composer.addPass(renderPass);
+    composer.addPass(bloomPass);
+    composer.addPass(outputPass);
+  }
+  composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
+  composer.setSize(window.innerWidth, window.innerHeight);
+  bloomPass.setSize(
     Math.max(1, Math.floor(window.innerWidth * 0.5)),
     Math.max(1, Math.floor(window.innerHeight * 0.5)),
-  ),
-  0.2,
-  0.42,
-  0.92,
-);
-const outputPass = new OutputPass();
-composer.addPass(renderPass);
-composer.addPass(bloomPass);
-composer.addPass(outputPass);
+  );
+}
+
+function disposeComposer() {
+  if (bloomPass) {
+    bloomPass.dispose();
+    bloomPass = null;
+  }
+  if (composer) {
+    composer.dispose();
+    composer = null;
+  }
+}
 
 const gameState = createGameState();
 const audio = createAudioEngine(gameState.meta.muted, gameState.meta.volume);
@@ -98,6 +121,8 @@ let wasPointerLocked = false;
 let lastEscapeUnlockAt = 0;
 let lastFallbackMouse = null;
 let relockTimerId = null;
+let slotSoundTimerId = null;
+let lastCapturingState = null;
 
 let titleOrbitTime = 0;
 let nextGoldCaseSpawnIn = 12;
@@ -158,20 +183,6 @@ function canAccessRunUpgrades() {
   );
 }
 
-function hasAffordableUpgrade() {
-  const { meta } = gameState;
-  for (const key of PERM_UPGRADE_IDS) {
-    const def = PERM_UPGRADES[key];
-    const level = meta.permUpgrades[key] ?? 0;
-    if (level >= def.maxLevel) continue;
-    if (!isPermUpgradeUnlocked(key, meta.permUpgrades)) continue;
-    const cost = getPermUpgradeCost(key, level);
-    const budget = def.currency === 'cashback' ? meta.cashback : meta.kronkorken;
-    if (budget + 1e-6 >= cost) return true;
-  }
-  return false;
-}
-
 function applyGraphicsQuality() {
   const high = gameState.meta.highQuality;
   const dprCap = high ? 1.5 : 1.0;
@@ -179,12 +190,11 @@ function applyGraphicsQuality() {
   world.setShadowsEnabled(high);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
   renderer.setSize(window.innerWidth, window.innerHeight);
-  composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
-  composer.setSize(window.innerWidth, window.innerHeight);
-  bloomPass.setSize(
-    Math.max(1, Math.floor(window.innerWidth * 0.5)),
-    Math.max(1, Math.floor(window.innerHeight * 0.5)),
-  );
+  if (high) {
+    ensureComposer(dprCap);
+  } else {
+    disposeComposer();
+  }
   markStaticSceneDirty();
 }
 
@@ -192,8 +202,10 @@ function syncCaptureMode() {
   const modalOpen =
     ui.isSettingsOpen() || ui.isHowtoOpen() || ui.isCreditsOpen() || ui.isFeedbackOpen();
   const capturing = gameState.phase === 'playing' && !modalOpen;
-  document.body.classList.toggle('playing-capture', capturing);
-  ui.setLockHintVisible(false);
+  if (capturing !== lastCapturingState) {
+    lastCapturingState = capturing;
+    document.body.classList.toggle('playing-capture', capturing);
+  }
   if (!capturing) {
     lastFallbackMouse = null;
   }
@@ -270,15 +282,19 @@ function pauseFromFocusLoss() {
   ui.syncPhase();
 }
 
+const scratchPopupPos = new THREE.Vector3();
+
 function flushSpendPopup(force = false) {
   if (spendPopupAccum <= 0 || !spendPopupShopId) return;
   if (!force && spendPopupTimer < 0.28) return;
   const layout = SHOP_LAYOUTS[spendPopupShopId];
   if (layout) {
-    const pos = layout.counterTarget.clone().add(
-      new THREE.Vector3((Math.random() - 0.5) * 1.1, 0.75, (Math.random() - 0.5) * 1.1),
+    scratchPopupPos.set(
+      layout.counterTarget.x + (Math.random() - 0.5) * 1.1,
+      layout.counterTarget.y + 0.75,
+      layout.counterTarget.z + (Math.random() - 0.5) * 1.1,
     );
-    ui.spawnFloatingText(pos, `+${formatAmountNumber(spendPopupAccum)}`, null, false, true);
+    ui.spawnFloatingText(scratchPopupPos, `+${formatAmountNumber(spendPopupAccum)}`, null, false, true);
   }
   spendPopupAccum = 0;
   spendPopupTimer = 0;
@@ -406,6 +422,7 @@ function openUpgradesModal() {
   }
   player.clearKeys();
   gameState.save();
+  gameState.setSkilltreeContext('terminal');
   gameState.setPhase('upgrades');
   exitPointerLockSafe();
   ui.syncPhase();
@@ -426,6 +443,10 @@ function openSlotmachineModal() {
 
 function closeSlotmachineModal() {
   if (gameState.phase !== 'slotmachine') return;
+  if (slotSoundTimerId) {
+    window.clearTimeout(slotSoundTimerId);
+    slotSoundTimerId = null;
+  }
   resumePlaying();
 }
 
@@ -443,7 +464,10 @@ function handleSpinSlotmachine(betFraction) {
   }
   world.triggerSlotReelSpin();
   audio.playSlotSpin();
-  window.setTimeout(() => {
+  if (slotSoundTimerId) window.clearTimeout(slotSoundTimerId);
+  slotSoundTimerId = window.setTimeout(() => {
+    slotSoundTimerId = null;
+    if (gameState.phase !== 'slotmachine') return;
     if (res.outcome.cashbackMult === 0) {
       audio.playSlotLoss();
     } else {
@@ -570,7 +594,7 @@ function toggleGraphics() {
 
 function triggerEarlyPrestige() {
   flushSpendPopup(true);
-  gameState.finishRunToPrestige();
+  gameState.finishRunToPrestige('police');
   audio.playPoliceSiren();
   player.clearKeys();
   exitPointerLockSafe();
@@ -582,15 +606,16 @@ function continueEndless() {
   player.setHandVisible(true);
   ui.syncPhase();
   requestPointerLockSafe();
-  ui.showToast('Endlos-Modus aktiv – brich deinen Rekord!', '#b8892e');
+  ui.showToast('Endlos-Modus aktiv – kein Polizei-Limit, brich deinen Rekord!', '#b8892e');
 }
 
 function goToVictoryPrestige() {
-  gameState.finishRunToPrestige();
+  gameState.finishRunToPrestige('victory');
   ui.syncPhase();
 }
 
 function openTitlePrestige() {
+  gameState.setSkilltreeContext('title');
   gameState.setPhase('prestige');
   ui.syncPhase();
 }
@@ -707,6 +732,7 @@ document.addEventListener('pointerlockchange', () => {
   wasPointerLocked = false;
   suppressPauseOnUnlock = false;
   if (shouldPause && gameState.phase === 'playing') {
+    gameState.save();
     gameState.setPhase('paused');
     ui.syncPhase();
   }
@@ -751,11 +777,22 @@ document.addEventListener('mousemove', (e) => {
   lastFallbackMouse = { x: e.clientX, y: e.clientY };
 });
 
-// Auto-Pause bei Tab-Wechsel oder Fensterverlust!
+// Auto-Pause bei Tab-Wechsel oder Fensterverlust + zuverlässiges Speichern beim Verlassen!
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && gameState.phase === 'playing') {
-    pauseFromFocusLoss();
+  if (document.hidden) {
+    gameState.save();
+    if (gameState.phase === 'playing') {
+      pauseFromFocusLoss();
+    }
   }
+});
+
+window.addEventListener('beforeunload', () => {
+  gameState.save();
+});
+
+window.addEventListener('pagehide', () => {
+  gameState.save();
 });
 
 window.addEventListener('blur', () => {
@@ -845,7 +882,10 @@ window.addEventListener('keydown', (e) => {
       ui.showToast('⚡ TURBO AKTIV! 6 Sek. lang 3× Kassier-Tempo!', '#0369a1');
     } else if (res.reason === 'cooldown') {
       audio.playError();
-      ui.showToast(`Turbo lädt noch (${res.remaining.toFixed(1)} s)`, '#787163');
+      ui.showToast(`Turbo lädt noch (${res.remaining.toFixed(1).replace('.', ',')} s)`, '#787163');
+    } else if (res.reason === 'locked') {
+      audio.playError();
+      ui.showToast('⚡ Turbo [Q] erst im 2D-Skilltree (Ast „Kraft & Turbo“) freischalten!', '#b8892e');
     }
     return;
   }
@@ -870,6 +910,7 @@ window.addEventListener('keydown', (e) => {
     }
     if (gameState.phase === 'playing' && document.pointerLockElement !== canvas) {
       player.clearKeys();
+      gameState.save();
       gameState.setPhase('paused');
       syncCaptureMode();
       ui.syncPhase();
@@ -913,16 +954,18 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
-  composer.setSize(window.innerWidth, window.innerHeight);
-  bloomPass.setSize(
-    Math.max(1, Math.floor(window.innerWidth * 0.5)),
-    Math.max(1, Math.floor(window.innerHeight * 0.5)),
-  );
+  if (composer && bloomPass) {
+    composer.setSize(window.innerWidth, window.innerHeight);
+    bloomPass.setSize(
+      Math.max(1, Math.floor(window.innerWidth * 0.5)),
+      Math.max(1, Math.floor(window.innerHeight * 0.5)),
+    );
+  }
   markStaticSceneDirty();
 });
 
 function renderFrame({ forceShadow = false } = {}) {
-  if (gameState.meta.highQuality) {
+  if (gameState.meta.highQuality && composer) {
     shadowFrameCounter += 1;
     // Schatten alle 2 Frames aktualisieren (30 Hz bei 60 FPS): halbiert Shadow-Pass-Last bei flüssiger Optik!
     if (forceShadow || shadowFrameCounter % 2 === 0) {
@@ -940,8 +983,11 @@ function smoothstep(t) {
 }
 
 // =========================================================================
-// EVENT-RICHTUNGS-PFEIL BERECHNUNG (GOLDKOFFER / NEUER LADEN)
+// EVENT-RICHTUNGS-PFEIL BERECHNUNG (ZERO-ALLOCATION)
 // =========================================================================
+const scratchArrowTarget = new THREE.Vector3();
+const scratchArrowInfo = { label: '', dist: 0, angleDeg: 0 };
+
 function computeEventArrowInfo() {
   let targetPos = null;
   let label = '';
@@ -952,7 +998,8 @@ function computeEventArrowInfo() {
     label = '💼 Goldkoffer (5×)';
   } else if (recentShopEvent && SHOP_LAYOUTS[recentShopEvent.shop.id]) {
     const layout = SHOP_LAYOUTS[recentShopEvent.shop.id];
-    targetPos = new THREE.Vector3(layout.zoneX, layout.y, layout.zoneZ);
+    scratchArrowTarget.set(layout.zoneX, layout.y, layout.zoneZ);
+    targetPos = scratchArrowTarget;
     label = `🛍️ ${recentShopEvent.shop.shortName} (${recentShopEvent.shop.floorLabel})`;
   }
 
@@ -971,9 +1018,46 @@ function computeEventArrowInfo() {
 
   const fDot = dx * forwardX + dz * forwardZ;
   const rDot = dx * rightX + dz * rightZ;
-  const angleDeg = Math.atan2(rDot, fDot) * (180 / Math.PI);
+  scratchArrowInfo.label = label;
+  scratchArrowInfo.dist = dist;
+  scratchArrowInfo.angleDeg = Math.atan2(rDot, fDot) * (180 / Math.PI);
+  return scratchArrowInfo;
+}
 
-  return { label, dist, angleDeg };
+// Wiederverwendbare Hot-Loop-Callbacks (0 Per-Frame-Closure-Allokationen!)
+function handleBotSpendCallback(shopId, amount, originVec, emitParticles, popupAmount) {
+  const res = gameState.spendBotCashAtShop(shopId, amount);
+  recordSpend(res.spent);
+  if (emitParticles && SHOP_LAYOUTS[shopId]) {
+    npcs.triggerShopCheer(shopId);
+    world.cashParticles.spawn(
+      originVec,
+      SHOP_LAYOUTS[shopId].counterTarget,
+      gameState.meta.permUpgrades.billSize,
+      1,
+    );
+    if (popupAmount > 0) {
+      scratchPopupPos.set(originVec.x, originVec.y + 1.0, originVec.z);
+      ui.spawnFloatingText(scratchPopupPos, `+${formatAmountNumber(popupAmount)}`, null, false, true);
+    }
+  }
+  handleShopUnlocks(res.newlyUnlocked);
+  if (res.triggeredVictory) {
+    handleVictoryTriggered();
+  }
+}
+
+function handleBotBubbleCallback(worldPos, text, color) {
+  ui.spawnFloatingText(worldPos, text, color, true);
+}
+
+function handleAutoDeliverFX(fromPos, toPos, shop) {
+  world.cashParticles.spawn(fromPos, toPos, gameState.meta.permUpgrades.billSize, 3);
+  if (shop) npcs.triggerShopCheer(shop.id);
+}
+
+function handleNpcBubbleCallback(worldPos, text, color, isSpeech) {
+  ui.spawnFloatingText(worldPos, text, color, isSpeech);
 }
 
 // =========================================================================
@@ -1143,7 +1227,7 @@ function tick(now = performance.now()) {
       return;
     }
 
-    if (gameState.run.timeRemaining <= 15) {
+    if (!gameState.run.endlessContinued && gameState.run.timeRemaining <= 15) {
       const wholeSec = Math.ceil(gameState.run.timeRemaining);
       if (wholeSec < lastCountdownWhole && wholeSec > 0) {
         lastCountdownWhole = wholeSec;
@@ -1290,41 +1374,15 @@ function tick(now = performance.now()) {
         runSpent: gameState.run.runSpent,
         buffs,
         botNames: gameState.meta.botNames,
-        onBotSpend(shopId, amount, originVec, emitParticles, popupAmount) {
-          const res = gameState.spendBotCashAtShop(shopId, amount);
-          recordSpend(res.spent);
-          if (emitParticles && SHOP_LAYOUTS[shopId]) {
-            npcs.triggerShopCheer(shopId);
-            world.cashParticles.spawn(
-              originVec,
-              SHOP_LAYOUTS[shopId].counterTarget,
-              gameState.meta.permUpgrades.billSize,
-              1,
-            );
-            if (popupAmount > 0) {
-              ui.spawnFloatingText(
-                originVec.clone().add(new THREE.Vector3(0, 1.0, 0)),
-                `+${formatAmountNumber(popupAmount)}`,
-                null,
-                false,
-                true,
-              );
-            }
-          }
-          handleShopUnlocks(res.newlyUnlocked);
-          if (res.triggeredVictory) {
-            handleVictoryTriggered();
-          }
-        },
-        onBotBubble(worldPos, text, color) {
-          ui.spawnFloatingText(worldPos, text, color, true);
-        },
+        onBotSpend: handleBotSpendCallback,
+        onBotBubble: handleBotBubbleCallback,
       });
     }
 
     // 4b. 4-Stufen-Automatisierung (EG-Bänder -> 1.-OG-Aufzug -> Vollautomatik-Rohrpost & Drohnen!)
+    let autoStats = null;
     if (gameState.phase === 'playing') {
-      const autoStats = getAutomationStats(
+      autoStats = getAutomationStats(
         gameState.meta.permUpgrades,
         gameState.run.runSpent,
         buffs,
@@ -1336,17 +1394,14 @@ function tick(now = performance.now()) {
         unlockedShopIds: gameState.run.unlockedShopIds,
         billSizeLevel: gameState.meta.permUpgrades.billSize,
         activeZoneId: activeZone?.id ?? null,
-        onDeliverFX(fromPos, toPos, shop) {
-          world.cashParticles.spawn(fromPos, toPos, gameState.meta.permUpgrades.billSize, 3);
-          if (shop) npcs.triggerShopCheer(shop.id);
-        },
+        spentThisTick: autoRes.spent,
+        onDeliverFX: handleAutoDeliverFX,
       });
       const autoPopup = automation.consumeDeliveryPopup();
       if (autoPopup > 0 && autoStats.targetShop && SHOP_LAYOUTS[autoStats.targetShop.id]) {
-        const target = SHOP_LAYOUTS[autoStats.targetShop.id].counterTarget
-          .clone()
-          .add(new THREE.Vector3(0, 1.0, 0));
-        ui.spawnFloatingText(target, `+${formatAmountNumber(autoPopup)}`, '#0369a1', false, true);
+        const ct = SHOP_LAYOUTS[autoStats.targetShop.id].counterTarget;
+        scratchPopupPos.set(ct.x, ct.y + 1.0, ct.z);
+        ui.spawnFloatingText(scratchPopupPos, `+${formatAmountNumber(autoPopup)}`, 'var(--branch-comfort)', false, true);
       }
       handleShopUnlocks(autoRes.newlyUnlocked);
       if (autoRes.triggeredVictory) {
@@ -1358,46 +1413,29 @@ function tick(now = performance.now()) {
     const remainingRatio = Math.max(0, 1 - (gameState.run.runSpent + gameState.run.carriedCash) / GOAL_AMOUNT);
     world.updateTruckCashVisual(remainingRatio);
 
-    // 6. Ambient Mall-NPCs (Polizei erst ab 16 s!)
+    // 6. Ambient Mall-NPCs (Polizei erst ab 16 s — im Endlos-Modus nie!)
+    const effectivePoliceTimer = gameState.run.endlessContinued ? 999 : gameState.run.timeRemaining;
     npcs.update(dt, {
       playerPos: player.pos,
-      timeRemaining: gameState.run.timeRemaining,
-      onBubble(worldPos, text, color, isSpeech) {
-        ui.spawnFloatingText(worldPos, text, color, isSpeech);
-      },
+      timeRemaining: effectivePoliceTimer,
+      onBubble: handleNpcBubbleCallback,
     });
 
-    // 7. World, Floating Popups, Event-Pfeil & HUD
-    world.update(dt, gameState.run.timeRemaining, activeZone?.id ?? null, {
-      upgradeAffordable: hasAffordableUpgrade(),
-    });
-    ui.updateFloatingTexts(dt, camera);
-    ui.updateEventArrow(computeEventArrowInfo());
-    ui.updateHUD({
+    // 7. HUD (liefert `anyAffordable` ohne doppelte Schleife), Event-Pfeil, Floating Popups & World
+    const upgradeAffordable = ui.updateHUD({
       floor: player.floor,
       activeZone,
       activeAction,
       liveSpendPerSec: getLiveSpendPerSec(),
+      precomputedBuffs: buffs,
+      precomputedAutoStats: autoStats,
     });
-    syncCaptureMode();
-  } else {
-    world.update(dt * 0.25, gameState.run.timeRemaining, null, {
-      upgradeAffordable: false,
-    });
-    npcs.update(dt * 0.25, {
-      playerPos: null,
-      timeRemaining: gameState.run.timeRemaining,
-      onBubble: null,
+    world.update(dt, effectivePoliceTimer, activeZone?.id ?? null, {
+      upgradeAffordable,
     });
     ui.updateFloatingTexts(dt, camera);
-    ui.updateEventArrow(null);
+    ui.updateEventArrow(computeEventArrowInfo());
     syncCaptureMode();
-    ui.updateHUD({
-      floor: player.floor,
-      activeZone: null,
-      activeAction: null,
-      liveSpendPerSec: 0,
-    });
   }
 
   renderFrame();

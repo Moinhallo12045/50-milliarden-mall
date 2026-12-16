@@ -2,7 +2,8 @@ export function createAudioEngine(initialMuted = false, initialVolume = 0.75) {
   let ctx = null;
   let masterGain = null;
   let muted = Boolean(initialMuted);
-  let volume = Math.min(1, Math.max(0, Number(initialVolume) || 0.75));
+  const parsedInitialVol = Number(initialVolume);
+  let volume = Math.min(1, Math.max(0, Number.isFinite(parsedInitialVol) ? parsedInitialVol : 0.75));
   let lastPickupSound = 0;
   let lastSpendSound = 0;
 
@@ -206,7 +207,8 @@ export function createAudioEngine(initialMuted = false, initialVolume = 0.75) {
       applyGain();
     },
     setVolume(nextVol) {
-      volume = Math.min(1, Math.max(0, Number(nextVol) || 0));
+      const parsed = Number(nextVol);
+      volume = Math.min(1, Math.max(0, Number.isFinite(parsed) ? parsed : 0));
       applyGain();
     },
     isMuted() {

@@ -3,6 +3,7 @@ import {
   UE_MERCH_DROPS,
   animateCharacterWalk,
   buildStylizedCharacter,
+  disposeCharacterInstance,
   relaxCharacterLimbs,
 } from './characterRig.js';
 import {
@@ -176,8 +177,12 @@ function buildRouteToTruck(shop, laneJitter) {
 
 export function createBotManager(scene) {
   const bots = [];
+  const scratchOrigin = new THREE.Vector3();
+  const scratchBubble = new THREE.Vector3();
+  let lastBillColor = '';
 
   function syncCount(targetCount, botNames = DEFAULT_BOT_NAMES) {
+    const countChanged = bots.length !== targetCount;
     while (bots.length < targetCount) {
       const idx = bots.length;
       const color = BOT_COLORS[idx % BOT_COLORS.length];
@@ -226,10 +231,17 @@ export function createBotManager(scene) {
       if (removed.nametag?.material?.map) {
         removed.nametag.material.map.dispose();
       }
+      if (removed.nametag?.material) {
+        removed.nametag.material.dispose();
+      }
+      disposeCharacterInstance(removed.mesh);
       scene.remove(removed.mesh);
     }
 
-    syncNames(botNames);
+    if (countChanged) {
+      lastBillColor = '';
+      syncNames(botNames);
+    }
   }
 
   function syncNames(botNames = DEFAULT_BOT_NAMES) {
@@ -305,29 +317,38 @@ export function createBotManager(scene) {
     }
 
     bot.walkPhase += dt * speed * 2.2;
-    animateCharacterWalk(bot.mesh, bot.walkPhase, { holdingCash, intensity: 1.0 });
+    animateCharacterWalk(bot.mesh, bot.walkPhase, holdingCash, 1.0);
 
     return bot.wpIndex >= bot.waypoints.length;
   }
 
   function update(dt, { permUpgrades, runSpent, buffs, botNames, onBotSpend, onBotBubble }) {
-    syncCount(permUpgrades.bots ?? 0, botNames);
+    const targetCount = permUpgrades.bots ?? 0;
+    if (bots.length !== targetCount) {
+      syncCount(targetCount, botNames);
+    }
     if (bots.length === 0) return;
 
     const bestShop = getHighestUnlockedShop(runSpent);
     const billStyle = getBillStyle(permUpgrades.billSize);
+    const billColorChanged = lastBillColor !== billStyle.color;
+    if (billColorChanged) {
+      lastBillColor = billStyle.color;
+    }
 
     for (const bot of bots) {
       const activeShop = bot.targetShop ?? bestShop;
       const stats = getBotStats(permUpgrades, activeShop, buffs);
-      bot.mesh.userData.cashMat.color.set(billStyle.color);
+      if (billColorChanged) {
+        bot.mesh.userData.cashMat.color.set(billStyle.color);
+      }
 
       // „Thomas“-Gag: Bot „Thomas“ macht regelmäßig kurze Pausen mit lustiger Sprechblase!
       const isThomas = bot.name.trim().toLowerCase() === 'thomas';
       if (isThomas && (bot.state === 'toShop' || bot.state === 'toTruck')) {
         if (bot.thomasBreakTimer > 0) {
           bot.thomasBreakTimer = Math.max(0, bot.thomasBreakTimer - dt);
-          relaxCharacterLimbs(bot.mesh, { holdingCash: bot.state === 'toShop' });
+          relaxCharacterLimbs(bot.mesh, bot.state === 'toShop');
           continue;
         }
         bot.thomasBreakCooldown -= dt;
@@ -337,18 +358,15 @@ export function createBotManager(scene) {
           if (onBotBubble) {
             const line =
               THOMAS_BREAK_LINES[Math.floor(Math.random() * THOMAS_BREAK_LINES.length)];
-            onBotBubble(
-              new THREE.Vector3(bot.mesh.position.x, bot.mesh.position.y + 2.55, bot.mesh.position.z),
-              `Thomas: ${line}`,
-              null,
-            );
+            scratchBubble.set(bot.mesh.position.x, bot.mesh.position.y + 2.55, bot.mesh.position.z);
+            onBotBubble(scratchBubble, `Thomas: ${line}`, null);
           }
           continue;
         }
       }
 
       if (bot.state === 'pickingUp') {
-        relaxCharacterLimbs(bot.mesh, { holdingCash: bot.carriedCash > 0.1 });
+        relaxCharacterLimbs(bot.mesh, bot.carriedCash > 0.1);
         bot.carriedCash = Math.min(stats.maxCapacity, bot.carriedCash + stats.pickupRate * dt);
         const ratio = stats.maxCapacity > 0 ? bot.carriedCash / stats.maxCapacity : 0;
         bot.mesh.userData.cashStack.visible = bot.carriedCash > 0.1;
@@ -367,7 +385,7 @@ export function createBotManager(scene) {
           bot.state = 'spending';
         }
       } else if (bot.state === 'spending') {
-        relaxCharacterLimbs(bot.mesh, { holdingCash: bot.carriedCash > 0.1 });
+        relaxCharacterLimbs(bot.mesh, bot.carriedCash > 0.1);
         const spent = Math.min(bot.carriedCash, stats.spendRate * dt);
         if (spent > 0 && bot.targetShop) {
           bot.carriedCash -= spent;
@@ -381,12 +399,12 @@ export function createBotManager(scene) {
             bot.popupSpent = 0;
           }
 
-          const origin = new THREE.Vector3(
+          scratchOrigin.set(
             bot.mesh.position.x,
             bot.mesh.position.y + 1.25,
             bot.mesh.position.z,
           );
-          onBotSpend(bot.targetShop.id, spent, origin, emitParticles, popupAmount);
+          onBotSpend(bot.targetShop.id, spent, scratchOrigin, emitParticles, popupAmount);
         }
 
         const ratio = stats.maxCapacity > 0 ? bot.carriedCash / stats.maxCapacity : 0;

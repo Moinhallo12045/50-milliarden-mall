@@ -6,3 +6,8 @@ release/
 .env
 .env.local
 .env.*.local
+.dev.vars
+.dev.vars.*
+*.pem
+*.p12
+*.key

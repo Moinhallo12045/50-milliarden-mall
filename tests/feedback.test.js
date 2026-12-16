@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   buildFeedbackIssuePayload,
   buildGitHubIssuePrefillUrl,
+  collectAnonymousTechInfo,
   isAllowedGitHubIssueUrl,
   sanitizeWebhookUrl,
   submitFeedback,
@@ -121,5 +122,39 @@ describe('feedback & issue webhook module', () => {
     expect(failRes.ok).toBe(false);
     expect(failRes.mode).toBe('webhook_error');
     expect(isAllowedGitHubIssueUrl(failRes.fallbackUrl)).toBe(true);
+
+    // 4. Timeout (AbortError) & bösartige Server-issueUrl werden sicher abgefangen
+    const abortErr = new Error('aborted');
+    abortErr.name = 'AbortError';
+    const timeoutRes = await submitFeedback(baseInput, {
+      webhookUrl: 'https://mall50b.example.workers.dev',
+      fetchImpl: vi.fn().mockRejectedValue(abortErr),
+    });
+    expect(timeoutRes.ok).toBe(false);
+    expect(timeoutRes.error).toContain('Zeitüberschreitung');
+
+    const maliciousUrlFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: async () => ({
+        ok: true,
+        issueNumber: 99,
+        issueUrl: 'https://evil.example/phish',
+      }),
+    });
+    const safeUrlRes = await submitFeedback(baseInput, {
+      webhookUrl: 'https://mall50b.example.workers.dev',
+      fetchImpl: maliciousUrlFetch,
+    });
+    expect(safeUrlRes.ok).toBe(true);
+    expect(isAllowedGitHubIssueUrl(safeUrlRes.issueUrl)).toBe(true);
+    expect(safeUrlRes.issueUrl).not.toContain('evil.example');
+
+    // 5. Strukturierte Rohfelder im POST & konsistente Grafik-Bezeichnung („Leistung“)
+    const sentBody = JSON.parse(okFetch.mock.calls[0][1].body);
+    expect(sentBody.summary).toBe('Mehr Musik-Effekte');
+    expect(sentBody.details).toContain('Fahrstuhl-Sound');
+    expect(sentBody.body).toBeUndefined();
+    expect(collectAnonymousTechInfo({ highQuality: false }).graphics).toBe('Leistung');
   });
 });

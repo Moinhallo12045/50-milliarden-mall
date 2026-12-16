@@ -38,7 +38,7 @@ export function getAppVersion() {
   if (typeof __APP_VERSION__ === 'string' && __APP_VERSION__.trim()) {
     return __APP_VERSION__.trim();
   }
-  return CREDITS_TOKEN_STATS.appVersion || '3.2.1';
+  return CREDITS_TOKEN_STATS.appVersion || '3.7.0';
 }
 
 /**
@@ -110,7 +110,7 @@ export function collectAnonymousTechInfo({ theme = 'dark', highQuality = true } 
     os: String(platform).slice(0, 48),
     viewport,
     theme: String(theme),
-    graphics: highQuality ? 'Hoch' : 'Standard',
+    graphics: highQuality ? 'Hoch' : 'Leistung',
   };
 }
 
@@ -194,6 +194,8 @@ export function buildFeedbackIssuePayload({
     ok: true,
     categoryId: cat.id,
     githubLabel: cat.githubLabel,
+    summary: cleanTitle,
+    details: cleanDesc,
     issueTitle,
     issueBody: sections.join('\n'),
     meta: includeTechInfo ? techInfo : null,
@@ -259,6 +261,52 @@ export async function submitFeedback(
     };
   }
 
+  const requestPayload = {
+    source: '50-milliarden-mall',
+    category: payload.categoryId,
+    summary: payload.summary,
+    details: payload.details,
+    meta: payload.meta,
+    website: '', // Honeypot-Feld gegen Bots
+  };
+
+  // In der Desktop-App (Electron) über sicheren Main-Process-IPC senden (kein Origin: null nötig!)
+  const useElectronIpc =
+    fetchImpl === globalThis.fetch &&
+    typeof window !== 'undefined' &&
+    typeof window.desktopApp?.submitFeedback === 'function';
+
+  if (useElectronIpc) {
+    try {
+      const ipcRes = await window.desktopApp.submitFeedback(safeWebhook, requestPayload);
+      if (!ipcRes?.ok) {
+        return {
+          ok: false,
+          mode: 'webhook_error',
+          error:
+            ipcRes?.error ||
+            'Feedback-Webhook fehlgeschlagen. Du kannst das Issue direkt auf GitHub absenden.',
+          fallbackUrl,
+        };
+      }
+      const returnedUrl = isAllowedGitHubIssueUrl(ipcRes.issueUrl) ? ipcRes.issueUrl : fallbackUrl;
+      return {
+        ok: true,
+        mode: 'webhook',
+        issueUrl: returnedUrl,
+        issueNumber: Number.isFinite(Number(ipcRes.issueNumber)) ? Number(ipcRes.issueNumber) : null,
+        fallbackUrl,
+      };
+    } catch {
+      return {
+        ok: false,
+        mode: 'webhook_error',
+        error: 'Webhook aktuell nicht erreichbar. Du kannst das Issue direkt auf GitHub öffnen.',
+        fallbackUrl,
+      };
+    }
+  }
+
   if (typeof fetchImpl !== 'function') {
     return {
       ok: false,
@@ -278,15 +326,7 @@ export async function submitFeedback(
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },
-      body: JSON.stringify({
-        source: '50-milliarden-mall',
-        category: payload.categoryId,
-        label: payload.githubLabel,
-        title: payload.issueTitle,
-        body: payload.issueBody,
-        meta: payload.meta,
-        website: '', // Honeypot-Feld gegen Bots
-      }),
+      body: JSON.stringify(requestPayload),
       signal: controller?.signal,
     });
 

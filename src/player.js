@@ -4,7 +4,6 @@ import {
   SPRINT_MULTIPLIER,
   getBillStyle,
   getEscalatorConveyorVz,
-  getEscalatorState,
   getWalkSpeed,
 } from './economy.js';
 import { drawTintedUELogo, onUELogoReady } from './ueLogo.js';
@@ -129,39 +128,41 @@ function buildHandCashStack(camera) {
   handRoot.add(stackGroup);
 
   let currentBillLevel = -1;
-  const topMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.1 });
-  const sideMat = new THREE.MeshStandardMaterial({ color: '#dcfce7', roughness: 0.5 });
+  const bundleMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.1 });
 
-  const bundles = [];
+  // 16 Hand-Geldstapel als 1 einziger InstancedMesh Draw-Call (statt bis zu 16×6 = 96 Draw Calls!)
   const bundleGeo = new THREE.BoxGeometry(0.26, 0.026, 0.14);
+  const stackInstanced = new THREE.InstancedMesh(bundleGeo, bundleMat, MAX_STACK_BUNDLES);
+  stackInstanced.frustumCulled = false;
+  const dummy = new THREE.Object3D();
   for (let i = 0; i < MAX_STACK_BUNDLES; i++) {
-    const mesh = new THREE.Mesh(bundleGeo, [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
-    mesh.position.set(
+    dummy.position.set(
       Math.sin(i * 1.9) * 0.008,
       i * 0.027,
       Math.cos(i * 2.3) * 0.006,
     );
-    mesh.rotation.y = Math.sin(i * 1.4) * 0.06;
-    mesh.visible = false;
-    stackGroup.add(mesh);
-    bundles.push(mesh);
+    dummy.rotation.set(0, Math.sin(i * 1.4) * 0.06, 0);
+    dummy.updateMatrix();
+    stackInstanced.setMatrixAt(i, dummy.matrix);
   }
+  stackInstanced.instanceMatrix.needsUpdate = true;
+  stackInstanced.count = 0;
+  stackGroup.add(stackInstanced);
 
   function applyBillStyle(billSizeLevel) {
     if (billSizeLevel === currentBillLevel) return;
     currentBillLevel = billSizeLevel;
     const style = getBillStyle(billSizeLevel);
-    if (topMat.map) topMat.map.dispose();
-    topMat.map = makeBillTexture(style);
-    topMat.needsUpdate = true;
-    sideMat.color.set(style.color);
+    if (bundleMat.map) bundleMat.map.dispose();
+    bundleMat.map = makeBillTexture(style);
+    bundleMat.needsUpdate = true;
   }
 
   applyBillStyle(0);
 
   return {
     handRoot,
-    bundles,
+    stackInstanced,
     applyBillStyle,
   };
 }
@@ -171,7 +172,6 @@ export function createPlayerController(camera) {
   let yaw = WORLD_CONFIG.spawn.yaw;
   let pitch = WORLD_CONFIG.spawn.pitch;
   let surface = 'ground'; // 'ground' | 'leftRamp' | 'rightRamp' | 'upper'
-  let escalatorInfo = null;
   let bobTimer = 0;
   let actionPulse = 0;
 
@@ -213,7 +213,6 @@ export function createPlayerController(camera) {
     yaw = WORLD_CONFIG.spawn.yaw;
     pitch = WORLD_CONFIG.spawn.pitch;
     surface = 'ground';
-    escalatorInfo = null;
     bobTimer = 0;
     actionPulse = 0;
     clearKeys();
@@ -487,8 +486,6 @@ export function createPlayerController(camera) {
       resolveMovement(prevX, prevZ);
     }
 
-    escalatorInfo = getEscalatorState(surface, playerVz);
-
     if (isMoving) {
       bobTimer += dt * (keys.sprint ? 12.5 : 8.5);
     } else {
@@ -498,13 +495,11 @@ export function createPlayerController(camera) {
     const bobY = isMoving ? Math.sin(bobTimer) * 0.045 : 0;
     syncCamera(bobY);
 
-    // Animate First-Person hand & growing cash stack
+    // Animate First-Person hand & growing cash stack (1 Draw Call via InstancedMesh!)
     hand.applyBillStyle(billSizeLevel);
     const fillRatio = maxCapacity > 0 ? THREE.MathUtils.clamp(carriedCash / maxCapacity, 0, 1) : 0;
     const visibleCount = carriedCash > 0.01 ? Math.max(1, Math.ceil(fillRatio * MAX_STACK_BUNDLES)) : 0;
-    for (let i = 0; i < MAX_STACK_BUNDLES; i++) {
-      hand.bundles[i].visible = i < visibleCount;
-    }
+    hand.stackInstanced.count = visibleCount;
 
     if (activeAction === 'spend' || activeAction === 'pickup') {
       actionPulse += dt * 16;
@@ -548,9 +543,6 @@ export function createPlayerController(camera) {
     },
     get surface() {
       return surface;
-    },
-    get escalatorInfo() {
-      return escalatorInfo;
     },
     setKey,
     clearKeys,

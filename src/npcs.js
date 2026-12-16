@@ -9,18 +9,6 @@ import { WORLD_CONFIG } from './world.js';
 
 const SKIN_TONES = ['#f1c27d', '#e0ac69', '#c68642', '#ffdbac', '#8d5524'];
 const HAIR_COLORS = ['#1e293b', '#451a03', '#78350f', '#ca8a04', '#09090b'];
-const OUTFIT_COLORS = [
-  '#ef4444',
-  '#3b82f6',
-  '#10b981',
-  '#f59e0b',
-  '#ec4899',
-  '#8b5cf6',
-  '#06b6d4',
-  '#f97316',
-  '#84cc16',
-  '#6366f1',
-];
 const BAG_COLORS = ['#f43f5e', '#facc15', '#38bdf8', '#a855f7', '#fb923c', '#22c55e'];
 
 const REACTION_LINES = [
@@ -541,7 +529,6 @@ export function createNPCManager(scene) {
       pantsColor: '#0f172a',
       shoeColor: '#09090b',
       skinColor: SKIN_TONES[(i + 1) % SKIN_TONES.length],
-      hatColor: '#172554',
       isPolice: true,
     });
     mesh.position.set(sp.x, 0, sp.z);
@@ -553,6 +540,7 @@ export function createNPCManager(scene) {
 
   let time = 0;
   let globalBubbleCooldown = 0;
+  const scratchBubblePos = new THREE.Vector3();
 
   function triggerShopCheer(shopId) {
     const keeper = shopkeepers.get(shopId);
@@ -602,7 +590,7 @@ export function createNPCManager(scene) {
         if (v.pauseLookYaw !== null) {
           v.mesh.rotation.y = lerpAngle(v.mesh.rotation.y, v.pauseLookYaw, dt * 5.2);
         }
-        relaxCharacterLimbs(v.mesh, { holdingCash: false });
+        relaxCharacterLimbs(v.mesh, false);
         continue;
       }
 
@@ -641,7 +629,7 @@ export function createNPCManager(scene) {
         v.mesh.rotation.y = lerpAngle(v.mesh.rotation.y, targetYaw, dt * 7.5);
 
         v.walkPhase += dt * v.speed * 3.1;
-        animateCharacterWalk(v.mesh, v.walkPhase, { holdingCash: false, intensity: 0.92 });
+        animateCharacterWalk(v.mesh, v.walkPhase, false, 0.92);
       }
 
       if (
@@ -657,7 +645,8 @@ export function createNPCManager(scene) {
           globalBubbleCooldown = 4.2;
           const line = REACTION_LINES[Math.floor(Math.random() * REACTION_LINES.length)];
           // null = nutze immer kontraststarke Theme-Farbe für 100 % lesbare Sprechblasen!
-          onBubble(new THREE.Vector3(pos.x, pos.y + 2.25, pos.z), line, null, true);
+          scratchBubblePos.set(pos.x, pos.y + 2.25, pos.z);
+          onBubble(scratchBubblePos, line, null, true);
         }
       }
     }
@@ -684,12 +673,8 @@ export function createNPCManager(scene) {
         off.shoutCooldown = 6;
         globalBubbleCooldown = 3.2;
         const line = POLICE_URGENT_LINES[i % POLICE_URGENT_LINES.length];
-        onBubble(
-          new THREE.Vector3(off.mesh.position.x, 2.35, off.mesh.position.z),
-          line,
-          '#ef4444',
-          true,
-        );
+        scratchBubblePos.set(off.mesh.position.x, 2.35, off.mesh.position.z);
+        onBubble(scratchBubblePos, line, '#ef4444', true);
       }
     }
   }

@@ -9,6 +9,7 @@ import {
   LOCKED_FIRST_BOT_NAME,
   PERM_UPGRADES,
   PERM_UPGRADE_IDS,
+  POLICE_DELAY_PER_LEVEL,
   SHOPS,
   SLOT_MAX_SPINS_PER_RUN,
   SLOT_MIN_BET,
@@ -35,15 +36,23 @@ export const STORAGE_KEY = 'mall_50b_save_v1';
 // Deterministischer Integritäts-Schlüssel & Multi-Round-Hash (erkennt manuelles Editieren im localStorage)
 const INTEGRITY_SALT = '50MrdMall::Huebenthaler::Kronkorken::v3#91a7c4';
 
-function canonicalStringify(value) {
+const MAX_CANONICAL_DEPTH = 12;
+const MAX_SAFE_SAVE_NUMBER = 1e18;
+
+function canonicalStringify(value, depth = 0) {
+  if (depth > MAX_CANONICAL_DEPTH) {
+    throw new Error('Save depth limit exceeded');
+  }
   if (value === null || typeof value !== 'object') {
     return JSON.stringify(value);
   }
   if (Array.isArray(value)) {
-    return `[${value.map((item) => canonicalStringify(item)).join(',')}]`;
+    return `[${value.map((item) => canonicalStringify(item, depth + 1)).join(',')}]`;
   }
-  const keys = Object.keys(value).sort();
-  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalStringify(value[k])}`).join(',')}}`;
+  const keys = Object.keys(value)
+    .filter((k) => Object.hasOwn(value, k))
+    .sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalStringify(value[k], depth + 1)}`).join(',')}}`;
 }
 
 export function computeSaveSignature(meta) {
@@ -153,7 +162,9 @@ function sanitizeMeta(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return defaults;
 
   const num = (v, fallback = 0) =>
-    typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback;
+    typeof v === 'number' && Number.isFinite(v) && v >= 0
+      ? Math.min(MAX_SAFE_SAVE_NUMBER, v)
+      : fallback;
   const int = (v, fallback = 0) => Math.floor(num(v, fallback));
   const clamp = (v, min, max, fallback) =>
     typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
@@ -179,6 +190,21 @@ function sanitizeMeta(raw) {
       rawVal = perm[legacyKeyForNewId[id]];
     }
     permUpgrades[id] = Math.min(maxLv, int(rawVal, 0));
+  }
+
+  // Skilltree-Abhängigkeiten (`parentId`) beim Laden strikt durchsetzen
+  let changed = true;
+  let guard = 0;
+  while (changed && guard < PERM_UPGRADE_IDS.length) {
+    changed = false;
+    guard += 1;
+    for (const id of PERM_UPGRADE_IDS) {
+      const parentId = PERM_UPGRADES[id].parentId;
+      if (parentId && permUpgrades[id] > 0 && (permUpgrades[parentId] ?? 0) < 1) {
+        permUpgrades[id] = 0;
+        changed = true;
+      }
+    }
   }
 
   // Einmal-Migration von v1/v2 `hype` -> `kronkorken`
@@ -224,6 +250,8 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     run: null,
     // 'title' | 'intro' | 'playing' | 'paused' | 'upgrades' | 'slotmachine' | 'prestige' | 'victory'
     phase: 'title',
+    // Kontext für das Skilltree-Overlay: 'police' | 'terminal' | 'title' | 'victory'
+    skilltreeContext: 'police',
     tamperDetected: false,
   };
 
@@ -275,11 +303,8 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
               state.meta = sanitized;
               if (parsed.sig !== expectedSig) save();
             }
-          } else if (parsed && typeof parsed === 'object' && !parsed.format) {
-            // Saubere Einmal-Migration bestehender v1/v2-Spielstände auf signiertes v3-Format
-            state.meta = sanitizeMeta(parsed);
-            save();
           } else {
+            // Unsignierte oder fremde Formate werden nicht mehr akzeptiert (schließt Legacy-Tamper-Bypass)
             state.tamperDetected = true;
             state.meta = createDefaultMeta();
             save();
@@ -566,6 +591,15 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     }
 
     state.meta.permUpgrades[upgradeId] = level + 1;
+    // Mid-Run-Kauf von Polizei-Verzögerung verlängert den laufenden Run direkt!
+    if (
+      upgradeId === 'policeDelay' &&
+      state.run &&
+      (state.phase === 'playing' || state.phase === 'upgrades')
+    ) {
+      state.run.totalDuration += POLICE_DELAY_PER_LEVEL;
+      state.run.timeRemaining += POLICE_DELAY_PER_LEVEL;
+    }
     save();
     return { ok: true, newLevel: level + 1, bought: 1, cost, currency: def.currency };
   }
@@ -601,6 +635,15 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       state.meta.kronkorken -= totalCost;
     }
     state.meta.permUpgrades[upgradeId] = level + count;
+    if (
+      upgradeId === 'policeDelay' &&
+      state.run &&
+      (state.phase === 'playing' || state.phase === 'upgrades')
+    ) {
+      const addedSec = count * POLICE_DELAY_PER_LEVEL;
+      state.run.totalDuration += addedSec;
+      state.run.timeRemaining += addedSec;
+    }
     save();
     return { ok: true, newLevel: level + count, bought: count, cost: totalCost, currency: def.currency };
   }
@@ -613,6 +656,28 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     state.meta.kronkorken += kronkorken;
     state.meta.cashback += cashback;
     state.meta.permUpgrades = createDefaultPermUpgrades();
+
+    // Verhindert Mid-Run-Respec-Exploits (450s-Timer, überdimensioniertes Bargeld, aktive Perk-Buffs)
+    if (state.run) {
+      const newDuration = getRunDuration(state.meta.permUpgrades);
+      state.run.totalDuration = newDuration;
+      if (!state.run.endlessContinued) {
+        const remainingFromBase = Math.max(0, newDuration - state.run.elapsed);
+        const clampedRemaining =
+          state.run.timeRemaining > 0
+            ? Math.min(state.run.timeRemaining, Math.max(5, remainingFromBase))
+            : 0;
+        state.run.timeRemaining = clampedRemaining;
+      }
+      state.run.carriedCash = Math.min(
+        state.run.carriedCash,
+        getMaxCapacity(state.meta.permUpgrades),
+      );
+      state.run.goldCaseTimer = 0;
+      state.run.turboActiveTimer = 0;
+      state.run.turboCooldown = 0;
+    }
+
     save();
     return {
       ok: true,
@@ -664,7 +729,6 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     }
     state.run.elapsed += dt;
     state.run.tierRampTimer += dt;
-    state.run.timeRemaining = Math.max(0, state.run.timeRemaining - dt);
     if (state.run.goldCaseTimer > 0) {
       state.run.goldCaseTimer = Math.max(0, state.run.goldCaseTimer - dt);
     }
@@ -674,14 +738,19 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     if (state.run.turboCooldown > 0) {
       state.run.turboCooldown = Math.max(0, state.run.turboCooldown - dt);
     }
+    // Im Endlos-Modus läuft kein Polizei-Countdown mehr – der Spieler beendet den Run selbst!
+    if (state.run.endlessContinued) {
+      return { expired: false };
+    }
+    state.run.timeRemaining = Math.max(0, state.run.timeRemaining - dt);
     if (state.run.timeRemaining <= 0) {
-      finishRunToPrestige();
+      finishRunToPrestige('police');
       return { expired: true };
     }
     return { expired: false };
   }
 
-  function finishRunToPrestige() {
+  function finishRunToPrestige(context = 'police') {
     const earned = calculateKronkorken(state.run.runSpent);
     state.run.lastKronkorkenEarned = earned;
     state.meta.kronkorken += earned;
@@ -690,9 +759,16 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       state.meta.bestRunSpent = state.run.runSpent;
     }
     state.meta.runNumber += 1;
+    state.skilltreeContext = context;
     state.phase = 'prestige';
     save();
     return { kronkorkenEarned: earned };
+  }
+
+  function setSkilltreeContext(context) {
+    if (context === 'police' || context === 'terminal' || context === 'title' || context === 'victory') {
+      state.skilltreeContext = context;
+    }
   }
 
   function continueEndlessAfterVictory() {
@@ -742,6 +818,9 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     get phase() {
       return state.phase;
     },
+    get skilltreeContext() {
+      return state.skilltreeContext;
+    },
     get tamperDetected() {
       return state.tamperDetected;
     },
@@ -749,6 +828,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     setPhase(nextPhase) {
       state.phase = nextPhase;
     },
+    setSkilltreeContext,
     load,
     save,
     resetSave,

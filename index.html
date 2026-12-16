@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss: https:;"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; connect-src 'self' https://api.github.com https://mall50b-feedback-webhook.22144.workers.dev ws://localhost:* ws://127.0.0.1:* http://localhost:* http://127.0.0.1:*;"
     />
     <title>50-Milliarden-Mall – 3D Incremental</title>
   </head>
@@ -18,7 +18,7 @@
         <div class="loading-emblem">
           <div id="loading-kk-icon" class="loading-kk-spin"></div>
         </div>
-        <div class="loading-kicker">KAUFHAUS-EDITION 3.6</div>
+        <div class="loading-kicker">KAUFHAUS-EDITION 3.7</div>
         <h1 class="loading-title">50-Milliarden-Mall</h1>
         <p id="loading-status" class="loading-status">Mall-Türen werden aufgeschlossen…</p>
         <div class="loading-bar-track">
@@ -60,48 +60,50 @@
           <span id="hud-live-rate" class="tag tag-live">⚡ 0/s</span>
         </div>
         <div id="hud-best-shop" class="hud-subline">Top-Laden: Kiosk (EG)</div>
-        <div id="hud-auto-badge" class="hud-auto-line">Stufe 1: Handarbeit</div>
+        <div id="hud-auto-badge" class="hud-auto-line">Handarbeit</div>
       </div>
 
-      <!-- Oben Mitte: Polizei-Countdown + 50-Mrd.-Fortschritt + Richtungs-Pfeil -->
-      <div class="hud-card hud-top-center">
-        <div class="timer-caption">
-          <span>POLIZEI TRIFFT EIN IN</span>
-          <span id="hud-endless-tag" class="tag tag-brass hidden">ENDLOS</span>
-        </div>
-        <div id="hud-timer" class="hud-timer">02:30.0</div>
-
-        <div class="progress-block">
-          <div class="progress-labels">
-            <span id="hud-spent-label">0</span>
-            <span id="hud-goal-label">Ziel: 50,00 Mrd. (0 %)</span>
+      <!-- Oben Mitte: Polizei-Countdown + 50-Mrd.-Fortschritt + Richtungs-Pfeil (kollisionsfrei gestapelt) -->
+      <div class="hud-top-center-stack">
+        <div class="hud-card hud-top-center">
+          <div class="timer-caption">
+            <span id="hud-timer-caption-text">POLIZEI TRIFFT EIN IN</span>
+            <span id="hud-endless-tag" class="tag tag-brass hidden">ENDLOS</span>
           </div>
-          <div class="progress-track">
-            <div id="hud-goal-fill" class="progress-fill goal-fill"></div>
+          <div id="hud-timer" class="hud-timer">02:30.0</div>
+
+          <div class="progress-block">
+            <div class="progress-labels">
+              <span id="hud-spent-label">0</span>
+              <span id="hud-goal-label">Ziel: 50,00 Mrd. (0 %)</span>
+            </div>
+            <div class="progress-track">
+              <div id="hud-goal-fill" class="progress-fill goal-fill"></div>
+            </div>
+          </div>
+
+          <div class="progress-block compact">
+            <div class="progress-labels">
+              <span id="hud-next-shop-name">Nächster Laden: Sneaker-Store</span>
+              <span id="hud-next-shop-value">0 / 2.000</span>
+            </div>
+            <div class="progress-track thin">
+              <div id="hud-next-shop-fill" class="progress-fill shop-fill"></div>
+            </div>
+          </div>
+
+          <!-- Aktive Boost-Banner (Goldkoffer 5× / Turbo 3×) -->
+          <div id="hud-buff-strip" class="hud-buff-strip">
+            <span id="buff-goldcase" class="buff-pill buff-gold hidden">💼 GOLDKOFFER 5× • 10,0s</span>
+            <span id="buff-turbo" class="buff-pill buff-turbo hidden">⚡ TURBO 3× • 6,0s</span>
           </div>
         </div>
 
-        <div class="progress-block compact">
-          <div class="progress-labels">
-            <span id="hud-next-shop-name">Nächster Laden: Sneaker-Store</span>
-            <span id="hud-next-shop-value">0 / 2.000</span>
-          </div>
-          <div class="progress-track thin">
-            <div id="hud-next-shop-fill" class="progress-fill shop-fill"></div>
-          </div>
+        <!-- Event-Richtungs-Pfeil (Goldkoffer / neuer Laden) -->
+        <div id="hud-event-arrow" class="hud-event-arrow hidden">
+          <span id="hud-event-arrow-icon" class="event-arrow-glyph">▲</span>
+          <span id="hud-event-arrow-text">Goldkoffer • 12 m</span>
         </div>
-
-        <!-- Aktive Boost-Banner (Goldkoffer 5× / Turbo 3×) -->
-        <div id="hud-buff-strip" class="hud-buff-strip">
-          <span id="buff-goldcase" class="buff-pill buff-gold hidden">💼 GOLDKOFFER 5× • 10.0s</span>
-          <span id="buff-turbo" class="buff-pill buff-turbo hidden">⚡ TURBO 3× • 6.0s</span>
-        </div>
-      </div>
-
-      <!-- Event-Richtungs-Pfeil (Goldkoffer / neuer Laden) -->
-      <div id="hud-event-arrow" class="hud-event-arrow hidden">
-        <span id="hud-event-arrow-icon" class="event-arrow-glyph">▲</span>
-        <span id="hud-event-arrow-text">Goldkoffer • 12 m</span>
       </div>
 
       <!-- Oben Rechts: Banking-Modus, Hotkeys & 5 Schnell-Kauf-Chips -->
@@ -112,20 +114,17 @@
           <span><kbd>Esc</kbd> Pause</span>
         </div>
         <div class="quick-buy-row">
-          <span id="qb-capacity" class="qb-chip"><kbd>1</kbd> Kapa <b class="qb-cost">100</b></span>
-          <span id="qb-speed" class="qb-chip"><kbd>2</kbd> Speed <b class="qb-cost">150</b></span>
-          <span id="qb-checkout" class="qb-chip"><kbd>3</kbd> Kasse <b class="qb-cost">200</b></span>
-          <span id="qb-automation" class="qb-chip"><kbd>4</kbd> Auto <b class="qb-cost">500</b></span>
-          <span id="qb-pickup" class="qb-chip"><kbd>5</kbd> Aufheb. <b class="qb-cost">120</b></span>
+          <span id="qb-capacity" class="qb-chip"><kbd>1</kbd> Kapa <b class="qb-cost">120</b></span>
+          <span id="qb-speed" class="qb-chip"><kbd>2</kbd> Speed <b class="qb-cost">180</b></span>
+          <span id="qb-checkout" class="qb-chip"><kbd>3</kbd> Kasse <b class="qb-cost">250</b></span>
+          <span id="qb-automation" class="qb-chip"><kbd>4</kbd> Auto <b class="qb-cost">1.200</b></span>
+          <span id="qb-pickup" class="qb-chip"><kbd>5</kbd> Aufheb. <b class="qb-cost">140</b></span>
         </div>
       </div>
 
-      <!-- Fadenkreuz, Kontext-Prompt & PointerLock-Hinweis -->
+      <!-- Fadenkreuz & Kontext-Prompt -->
       <div class="center-reticle">
         <div id="crosshair" class="crosshair"></div>
-        <div id="hud-lock-hint" class="lock-hint hidden">
-          🖱️ Klicke ins Bild zum Umsehen
-        </div>
         <div id="hud-prompt" class="prompt-pill hidden">
           <div id="hud-prompt-text" class="prompt-text">[F] Bargeld aufnehmen</div>
           <div id="hud-prompt-sub" class="prompt-sub"></div>
@@ -189,7 +188,7 @@
       <div class="mainmenu-panel banknote-frame">
         <div class="menu-brand-header">
           <div class="menu-kicker-row">
-            <span class="edition-seal">EDITION 3.6</span>
+            <span class="edition-seal">EDITION 3.7</span>
             <span class="kicker-text">3D INCREMENTAL</span>
           </div>
           <h1 class="menu-title">50-Milliarden-Mall</h1>
@@ -436,9 +435,9 @@
         </div>
 
         <p class="slot-subtitle">
-          Einsatz <strong>nur in Cashback</strong> (nie Kronkorken!). Kurzfristige Verluste sind
-          möglich – langfristig zahlt der Automat im Schnitt <strong>&gt; 130 %</strong> plus
-          Bonus-Kronkorken aus!
+          Einsatz <strong>nur in Cashback</strong> (nie Kronkorken!) • <strong>Max. 10 Spins pro Run</strong>.
+          Kurzfristige Verluste sind möglich – langfristig zahlt der Automat im Schnitt
+          <strong>&gt; 130 %</strong> plus Bonus-Kronkorken aus!
         </p>
 
         <div class="slot-cabinet">
@@ -587,7 +586,7 @@
               <span id="insp-level" class="upg-level">Lv. 0</span>
             </div>
             <div id="insp-desc" class="upg-effect">
-              Fahre über einen Knoten oder klicke ihn an für die Vorher/Nachher-Vorschau.
+              Hover für Vorschau · Klick wählt Knoten aus (nochmal klicken oder rechts für +1 / MAX).
             </div>
             <div id="insp-preview" class="upg-values">–</div>
           </div>
@@ -606,7 +605,7 @@
 
         <div id="skilltree-footer-terminal" class="modal-actions hidden">
           <button id="btn-close-upgrades" class="btn btn-emerald" type="button">
-            Zurück in die Mall <kbd>Tab</kbd> / <kbd>Esc</kbd>
+            Zurück in die Mall <kbd>Tab</kbd> / <kbd>U</kbd> / <kbd>Esc</kbd>
           </button>
         </div>
 

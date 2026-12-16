@@ -277,77 +277,6 @@ function makeCombPlateTexture() {
   return tex;
 }
 
-function makeSignTexture(
-  title,
-  subtitle,
-  accentColor,
-  bgColor = '#143326',
-  badgeText = '',
-  ueSubtitle = null,
-) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 768;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-
-  function render() {
-    const grad = ctx.createLinearGradient(0, 0, 768, 256);
-    grad.addColorStop(0, bgColor);
-    grad.addColorStop(1, '#1c2b24');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 768, 256);
-
-    ctx.strokeStyle = accentColor;
-    ctx.lineWidth = 10;
-    ctx.strokeRect(10, 10, 748, 236);
-    ctx.strokeStyle = 'rgba(247, 243, 232, 0.35)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(22, 22, 724, 212);
-
-    if (badgeText) {
-      ctx.fillStyle = accentColor;
-      ctx.fillRect(36, 30, 175, 42);
-      ctx.fillStyle = '#141412';
-      ctx.font = '900 23px system-ui, -apple-system, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(badgeText, 123, 52);
-    }
-
-    ctx.fillStyle = '#f8f5ec';
-    ctx.font = '900 52px Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(title, 384, badgeText ? 126 : 104, 700);
-
-    if (ueSubtitle) {
-      drawCenteredTextWithUE(
-        ctx,
-        ueSubtitle.prefix,
-        ueSubtitle.suffix,
-        384,
-        198,
-        '700 32px system-ui, -apple-system, sans-serif',
-        accentColor,
-        52,
-        30,
-      );
-    } else {
-      ctx.fillStyle = accentColor;
-      ctx.font = '700 32px system-ui, -apple-system, sans-serif';
-      ctx.fillText(subtitle, 384, 198, 700);
-    }
-    tex.needsUpdate = true;
-  }
-
-  render();
-  onUELogoReady(render);
-  return tex;
-}
-
 function makeTruckDecalTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -585,7 +514,8 @@ function buildSpeziCrate() {
     }
   }
 
-  enableShadows(group, true, true);
+  box.castShadow = true;
+  box.receiveShadow = true;
   return group;
 }
 
@@ -771,70 +701,6 @@ function makeLockBannerTexture(shop) {
   render();
   onUELogoReady(render);
   return tex;
-}
-
-function makeDirectorySteleTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, 0, 256, 512);
-  ctx.strokeStyle = '#38bdf8';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(8, 8, 240, 496);
-
-  ctx.fillStyle = '#facc15';
-  ctx.font = '900 26px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('50-MRD.-MALL', 128, 56);
-
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = '700 17px system-ui, sans-serif';
-  ctx.fillText('WEGWEISER', 128, 86);
-
-  const lines = [
-    ['OG (RAMPEN ↑)', '#facc15'],
-    ['T7 Raumfahrt', '#c084fc'],
-    ['T6 Privatinsel', '#2dd4bf'],
-    ['T5 Sportwagen', '#f87171'],
-    ['', '#ffffff'],
-    ['ERDGESCHOSS', '#38bdf8'],
-    ['T4 Gucci', '#f59e0b'],
-    ['T3 Elektronik', '#60a5fa'],
-    ['T2 Sneaker', '#fb923c'],
-    ['T1 Kiosk', '#38bdf8'],
-  ];
-  let y = 136;
-  for (const [text, color] of lines) {
-    if (text) {
-      ctx.fillStyle = color;
-      ctx.font = text.includes('OG') || text.includes('ERD') ? '800 19px system-ui, sans-serif' : '700 20px system-ui, sans-serif';
-      ctx.fillText(text, 128, y);
-    }
-    y += 34;
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function makeDoubleSidedSign(width, height, texture) {
-  const group = new THREE.Group();
-  const frontMat = new THREE.MeshBasicMaterial({ map: texture, side: THREE.FrontSide });
-  const front = new THREE.Mesh(new THREE.PlaneGeometry(width, height), frontMat);
-  front.position.z = 0.03;
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(width, height), frontMat);
-  back.rotation.y = Math.PI;
-  back.position.z = -0.03;
-  const frame = new THREE.Mesh(
-    new THREE.BoxGeometry(width + 0.14, height + 0.14, 0.05),
-    new THREE.MeshStandardMaterial({ color: '#0f172a', metalness: 0.7, roughness: 0.3 }),
-  );
-  group.add(frame, front, back);
-  return group;
 }
 
 function makeZoneRing(colorHex, radius) {
@@ -1522,15 +1388,13 @@ function buildShopProps(shopId, accentColor) {
     spinner.userData.spinSpeed = 0.55;
     group.add(spinner);
     group.userData.spinners = [spinner];
-    group.userData.rocketGroup = rocketHull;
-    group.userData.rocketSpinner = spinner;
   } else {
     const box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), metalMat);
     box.position.set(1.5, 0.5, 0);
     group.add(box);
   }
 
-  enableShadows(group, true, true);
+  enableShadows(group, false, true);
   return group;
 }
 
@@ -1618,10 +1482,13 @@ function buildArmoredTruck() {
   }
   cargoGroup.add(leftWall, rightWall, bulkhead, frameTop);
 
-  // Warmes Innenraum-Licht im offenen Laderaum -> lässt den 50-Mrd.-Geldberg richtig leuchten!
-  const bayLight = new THREE.PointLight('#fef9c3', 2.4, 9.5, 1.5);
-  bayLight.position.set(0, 2.85, -1.0);
-  cargoGroup.add(bayLight);
+  // Emissive Deckenleuchte im Laderaum (statt extra PointLight auf jedem Mall-Pixel!)
+  const bayLamp = new THREE.Mesh(
+    new THREE.BoxGeometry(1.4, 0.06, 2.2),
+    new THREE.MeshStandardMaterial({ color: '#fef9c3', emissive: '#fef08a', emissiveIntensity: 1.5 }),
+  );
+  bayLamp.position.set(0, 3.09, -0.4);
+  cargoGroup.add(bayLamp);
 
   // =========================================================================
   // GEFORMTE FAHRERKABINE (Motorhaube, Kühlergrill, Scheinwerfer, Spiegel!)
@@ -1715,15 +1582,12 @@ function buildArmoredTruck() {
   rightDoorPivot.rotation.y = -1.68;
   truck.add(leftDoorPivot, rightDoorPivot);
 
+  // Schattenwurf nur für Karosserie & Türen (NICHT für die 36 Geldpaletten & Banderolen!)
+  enableShadows(truck, true, true);
+
   // =========================================================================
-  // 36 GROSSE, DEUTLICH SICHTBARE HUEBENTHALER-GELDPALETTEN IM HOHLEN LADERAUM + BODEN!
+  // 36 GROSSE HUEBENTHALER-GELDPALETTEN ALS 4 INSTANCEDMESHES (252 -> 4 Draw Calls!)
   // =========================================================================
-  const cashMat = new THREE.MeshStandardMaterial({
-    color: '#22c55e',
-    emissive: '#16a34a',
-    emissiveIntensity: 0.45,
-    roughness: 0.34,
-  });
   const bandMat = new THREE.MeshStandardMaterial({
     color: '#facc15',
     emissive: '#a16207',
@@ -1733,44 +1597,38 @@ function buildArmoredTruck() {
   const cashTopMat = new THREE.MeshStandardMaterial({
     map: makeTruckCashTopTexture(),
     emissive: '#22c55e',
-    emissiveIntensity: 0.32,
+    emissiveIntensity: 0.42,
     roughness: 0.3,
   });
-  const bundleMats = [cashMat, cashMat, cashTopMat, cashMat, cashMat, cashMat];
 
-  const stackSpecs = [];
-  // 24 fette Geldpaletten IM offenen, beleuchteten Laderaum (von tief drinnen bis zur offenen Kante!)
+  const bigSpecs = [];
   for (let layer = 0; layer < 4; layer++) {
     for (let row = 0; row < 2; row++) {
       for (let col = 0; col < 3; col++) {
-        stackSpecs.push([
+        bigSpecs.push([
           -0.82 + col * 0.82,
           1.0 + layer * 0.44,
           -0.25 - row * 1.15,
           (col - 1) * 0.08 + (layer % 2) * 0.05,
-          true, // große Palette im Laderaum
         ]);
       }
     }
   }
-  // 12 herausgepurzelte Bündel weit sichtbar auf dem Mall-Boden hinter dem offenen Heck!
-  const floorSpill = [
-    [-0.9, 0.24, -2.75, 0.32, false],
-    [0.05, 0.24, -2.68, -0.18, false],
-    [0.92, 0.24, -2.82, 0.44, false],
-    [-0.45, 0.58, -2.85, 0.14, false],
-    [0.45, 0.58, -2.85, -0.28, false],
-    [0.0, 0.9, -2.85, 0.48, false],
-    [-1.05, 0.22, -3.45, -0.45, false],
-    [-0.22, 0.24, -3.55, 0.22, false],
-    [0.68, 0.22, -3.48, -0.16, false],
-    [-0.6, 0.22, -4.15, 0.65, false],
-    [0.35, 0.22, -4.1, -0.38, false],
-    [0.0, 0.54, -3.65, 0.12, false],
+  const spillSpecs = [
+    [-0.9, 0.24, -2.75, 0.32],
+    [0.05, 0.24, -2.68, -0.18],
+    [0.92, 0.24, -2.82, 0.44],
+    [-0.45, 0.58, -2.85, 0.14],
+    [0.45, 0.58, -2.85, -0.28],
+    [0.0, 0.9, -2.85, 0.48],
+    [-1.05, 0.22, -3.45, -0.45],
+    [-0.22, 0.24, -3.55, 0.22],
+    [0.68, 0.22, -3.48, -0.16],
+    [-0.6, 0.22, -4.15, 0.65],
+    [0.35, 0.22, -4.1, -0.38],
+    [0.0, 0.54, -3.65, 0.12],
   ];
-  for (const s of floorSpill) stackSpecs.push(s);
 
-  const cashBundles = [];
   const cashPileGroup = new THREE.Group();
   truck.add(cashPileGroup);
 
@@ -1779,17 +1637,44 @@ function buildArmoredTruck() {
   const spillGeo = new THREE.BoxGeometry(0.62, 0.32, 0.44);
   const spillStrapGeo = new THREE.BoxGeometry(0.1, 0.34, 0.46);
 
-  for (const [cx, cy, cz, rotY, isBig] of stackSpecs) {
-    const unit = new THREE.Group();
-    unit.position.set(cx, cy, cz);
-    unit.rotation.y = rotY;
-    const bundle = new THREE.Mesh(isBig ? bigPalletGeo : spillGeo, bundleMats);
-    const strap = new THREE.Mesh(isBig ? bigStrapGeo : spillStrapGeo, bandMat);
-    strap.position.x = -0.16;
-    unit.add(bundle, strap);
-    cashPileGroup.add(unit);
-    cashBundles.push(unit);
+  const bigPalletInst = new THREE.InstancedMesh(bigPalletGeo, cashTopMat, bigSpecs.length);
+  const bigStrapInst = new THREE.InstancedMesh(bigStrapGeo, bandMat, bigSpecs.length);
+  const spillInst = new THREE.InstancedMesh(spillGeo, cashTopMat, spillSpecs.length);
+  const spillStrapInst = new THREE.InstancedMesh(spillStrapGeo, bandMat, spillSpecs.length);
+  for (const inst of [bigPalletInst, bigStrapInst, spillInst, spillStrapInst]) {
+    inst.castShadow = false;
+    inst.receiveShadow = true;
+    cashPileGroup.add(inst);
   }
+
+  const dummy = new THREE.Object3D();
+  const strapOffset = new THREE.Vector3();
+  bigSpecs.forEach(([cx, cy, cz, rotY], i) => {
+    dummy.position.set(cx, cy, cz);
+    dummy.rotation.set(0, rotY, 0);
+    dummy.updateMatrix();
+    bigPalletInst.setMatrixAt(i, dummy.matrix);
+
+    strapOffset.set(-0.16, 0, 0).applyAxisAngle(THREE.Object3D.DEFAULT_UP, rotY);
+    dummy.position.set(cx + strapOffset.x, cy, cz + strapOffset.z);
+    dummy.updateMatrix();
+    bigStrapInst.setMatrixAt(i, dummy.matrix);
+  });
+  spillSpecs.forEach(([cx, cy, cz, rotY], i) => {
+    dummy.position.set(cx, cy, cz);
+    dummy.rotation.set(0, rotY, 0);
+    dummy.updateMatrix();
+    spillInst.setMatrixAt(i, dummy.matrix);
+
+    strapOffset.set(-0.16, 0, 0).applyAxisAngle(THREE.Object3D.DEFAULT_UP, rotY);
+    dummy.position.set(cx + strapOffset.x, cy, cz + strapOffset.z);
+    dummy.updateMatrix();
+    spillStrapInst.setMatrixAt(i, dummy.matrix);
+  });
+  bigPalletInst.instanceMatrix.needsUpdate = true;
+  bigStrapInst.instanceMatrix.needsUpdate = true;
+  spillInst.instanceMatrix.needsUpdate = true;
+  spillStrapInst.instanceMatrix.needsUpdate = true;
 
   // Blinkende Warnleuchten auf dem Dach
   const beaconMat = new THREE.MeshStandardMaterial({
@@ -1803,8 +1688,18 @@ function buildArmoredTruck() {
   beaconR.position.set(0.95, 3.55, -1.65);
   truck.add(beaconL, beaconR);
 
-  enableShadows(truck, true, true);
-  truck.userData = { beaconMat, leftDoorPivot, rightDoorPivot, cashBundles, cashPileGroup };
+  truck.userData = {
+    beaconMat,
+    leftDoorPivot,
+    rightDoorPivot,
+    cashPileGroup,
+    bigPalletInst,
+    bigStrapInst,
+    spillInst,
+    spillStrapInst,
+    bigCount: bigSpecs.length,
+    totalCashUnits: bigSpecs.length + spillSpecs.length,
+  };
   return truck;
 }
 
@@ -2127,10 +2022,18 @@ function buildSecretSlotChamber() {
   sideS.position.set(cx, 1.8, cz + 2.25);
   group.add(backW, sideN, sideS);
 
-  // Warm intimate overhead spotlight inside the secret room
-  const roomLight = new THREE.PointLight('#fde68a', 1.8, 9, 1.5);
-  roomLight.position.set(-15.5, 3.1, cz);
-  group.add(roomLight);
+  // Emissives Decken-Lichtpanel in der Geheimkammer (spart ein permanentes PointLight auf jedem Mall-Pixel!)
+  const roomLightPanel = new THREE.Mesh(
+    new THREE.BoxGeometry(2.6, 0.08, 2.0),
+    new THREE.MeshStandardMaterial({
+      color: '#fef3c7',
+      emissive: '#fde68a',
+      emissiveIntensity: 1.8,
+      roughness: 0.2,
+    }),
+  );
+  roomLightPanel.position.set(-15.8, 3.44, cz);
+  group.add(roomLightPanel);
 
   // Classic Brass & Emerald 3D Slotmachine facing +X!
   const machine = new THREE.Group();
@@ -3048,31 +2951,30 @@ function buildShatteredEntranceFacade(glassMat, trimMat) {
 function createCashParticleSystem(scene) {
   const MAX_PARTICLES = 180;
   const geo = new THREE.BoxGeometry(0.28, 0.03, 0.14);
-  const particles = [];
+  // 1 einziges InstancedMesh + MeshBasicMaterial (180 -> 0..1 Draw Call, kein PBR pro Partikel!)
+  const mat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  const instMesh = new THREE.InstancedMesh(geo, mat, MAX_PARTICLES);
+  instMesh.frustumCulled = false;
+  instMesh.count = 0;
+  scene.add(instMesh);
 
+  const particles = [];
   for (let i = 0; i < MAX_PARTICLES; i++) {
-    const mat = new THREE.MeshStandardMaterial({
-      color: '#4ade80',
-      emissive: '#22c55e',
-      emissiveIntensity: 0.75,
-      roughness: 0.3,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.visible = false;
-    scene.add(mesh);
     particles.push({
-      mesh,
       active: false,
       age: 0,
       life: 0.6,
       start: new THREE.Vector3(),
       end: new THREE.Vector3(),
+      rot: new THREE.Euler(),
       arcHeight: 1.0,
       spin: new THREE.Vector3(),
+      color: new THREE.Color('#4ade80'),
     });
   }
 
   let cursor = 0;
+  const dummy = new THREE.Object3D();
 
   function spawn(fromVec, toVec, billSizeLevel = 0, count = 2) {
     const style = getBillStyle(billSizeLevel);
@@ -3082,34 +2984,29 @@ function createCashParticleSystem(scene) {
       p.active = true;
       p.age = 0;
       p.life = 0.44 + Math.random() * 0.28;
-      p.start.copy(fromVec).add(
-        new THREE.Vector3(
-          (Math.random() - 0.5) * 0.5,
-          (Math.random() - 0.5) * 0.35,
-          (Math.random() - 0.5) * 0.5,
-        ),
+      p.start.set(
+        fromVec.x + (Math.random() - 0.5) * 0.5,
+        fromVec.y + (Math.random() - 0.5) * 0.35,
+        fromVec.z + (Math.random() - 0.5) * 0.5,
       );
-      p.end.copy(toVec).add(
-        new THREE.Vector3(
-          (Math.random() - 0.5) * 0.8,
-          (Math.random() - 0.5) * 0.5,
-          (Math.random() - 0.5) * 0.8,
-        ),
+      p.end.set(
+        toVec.x + (Math.random() - 0.5) * 0.8,
+        toVec.y + (Math.random() - 0.5) * 0.5,
+        toVec.z + (Math.random() - 0.5) * 0.8,
       );
+      p.rot.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
       p.arcHeight = 0.85 + Math.random() * 1.15;
       p.spin.set(
         (Math.random() - 0.5) * 14,
         (Math.random() - 0.5) * 14,
         (Math.random() - 0.5) * 14,
       );
-      p.mesh.material.color.set(style.color);
-      p.mesh.material.emissive.set(style.color);
-      p.mesh.position.copy(p.start);
-      p.mesh.visible = true;
+      p.color.set(style.color);
     }
   }
 
   function update(dt) {
+    let activeCount = 0;
     for (let i = 0; i < MAX_PARTICLES; i++) {
       const p = particles[i];
       if (!p.active) continue;
@@ -3117,16 +3014,25 @@ function createCashParticleSystem(scene) {
       const t = p.age / p.life;
       if (t >= 1) {
         p.active = false;
-        p.mesh.visible = false;
         continue;
       }
-      p.mesh.position.lerpVectors(p.start, p.end, t);
-      p.mesh.position.y += Math.sin(t * Math.PI) * p.arcHeight;
-      p.mesh.rotation.x += p.spin.x * dt;
-      p.mesh.rotation.y += p.spin.y * dt;
-      p.mesh.rotation.z += p.spin.z * dt;
+      dummy.position.lerpVectors(p.start, p.end, t);
+      dummy.position.y += Math.sin(t * Math.PI) * p.arcHeight;
+      p.rot.x += p.spin.x * dt;
+      p.rot.y += p.spin.y * dt;
+      p.rot.z += p.spin.z * dt;
+      dummy.rotation.copy(p.rot);
       const scale = t < 0.8 ? 1 : (1 - t) * 5;
-      p.mesh.scale.setScalar(Math.max(0.05, scale));
+      dummy.scale.setScalar(Math.max(0.05, scale));
+      dummy.updateMatrix();
+      instMesh.setMatrixAt(activeCount, dummy.matrix);
+      instMesh.setColorAt(activeCount, p.color);
+      activeCount += 1;
+    }
+    instMesh.count = activeCount;
+    if (activeCount > 0) {
+      instMesh.instanceMatrix.needsUpdate = true;
+      if (instMesh.instanceColor) instMesh.instanceColor.needsUpdate = true;
     }
   }
 
@@ -3169,13 +3075,11 @@ export function buildMallWorld(scene) {
   entranceFill.position.set(-1.5, 5.2, 4.5);
   scene.add(entranceFill);
 
-  // Blaulicht bleibt komplett AUS (`visible = false` spart 2 PointLight-Shader-Passes pro Pixel bis 16 s!)
+  // Blaulicht bleibt immer `visible = true` mit `intensity = 0` -> verhindert Shader-Recompile-Ruckler bei 16 s!
   const policeRedLight = new THREE.PointLight('#ef4444', 0, 32, 1.4);
   policeRedLight.position.set(-4.5, 4.5, 14.5);
-  policeRedLight.visible = false;
   const policeBlueLight = new THREE.PointLight('#3b82f6', 0, 32, 1.4);
   policeBlueLight.position.set(4.5, 4.5, 14.5);
-  policeBlueLight.visible = false;
   scene.add(policeRedLight, policeBlueLight);
 
   // Ziehende Wolken & realistischer Außenbereich vor der Glasfront
@@ -3449,22 +3353,17 @@ export function buildMallWorld(scene) {
     bed.rotation.x = rampAngle;
     mallGroup.add(bed);
 
-    // 24 echte horizontale 3D-Treppenstufen, die mechanisch entlang der Steigung fahren!
+    // 24 echte horizontale 3D-Treppenstufen als 1 InstancedMesh pro Rolltreppe (288 -> 2 Draw Calls!)
     const stepCount = 24;
     const stepW = width - 0.34;
     const stepD = rampLenHoriz / stepCount + 0.08;
     const stepH = WORLD_CONFIG.floor2Y / stepCount + 0.06;
     const stepGeo = new THREE.BoxGeometry(stepW, stepH, stepD);
-    const stepMats = [darkMetalMat, darkMetalMat, stepTopMat, darkMetalMat, darkMetalMat, darkMetalMat];
-    const steps = [];
-    for (let i = 0; i < stepCount; i++) {
-      const mesh = new THREE.Mesh(stepGeo, stepMats);
-      // Gehäuse darunter wirft bereits den Rolltreppen-Schatten – spart 48×6 Shadow-Draw-Calls!
-      mesh.castShadow = false;
-      mesh.receiveShadow = true;
-      mallGroup.add(mesh);
-      steps.push(mesh);
-    }
+    const stepInst = new THREE.InstancedMesh(stepGeo, stepTopMat, stepCount);
+    stepInst.castShadow = false;
+    stepInst.receiveShadow = true;
+    stepInst.frustumCulled = false;
+    mallGroup.add(stepInst);
 
     // Flache Metall-Sicherheits-Kammplatten am unteren & oberen Ende (kein Sog -> nie gefangen!)
     const safetyDepth = WORLD_CONFIG.rampBottomSafetyZ - WORLD_CONFIG.rampStartZ; // 1.8 m
@@ -3542,7 +3441,8 @@ export function buildMallWorld(scene) {
     animatedEscalators.push({
       centerX,
       direction,
-      steps,
+      stepInst,
+      stepCount,
       stepH,
       phase: 0,
     });
@@ -3642,7 +3542,8 @@ export function buildMallWorld(scene) {
     const palm = buildCurvedPalmTree(1.25, px < 0 ? 0.2 : -0.2);
     palm.position.y = 0.72;
     planter.add(pot, potRim, palm);
-    enableShadows(planter, true, true);
+    pot.castShadow = true;
+    pot.receiveShadow = true;
     mallGroup.add(planter);
   }
 
@@ -3670,7 +3571,6 @@ export function buildMallWorld(scene) {
   // =========================================================================
   const shopVisuals = {};
   const animatedSpinners = [];
-  let spaceRocketSpinner = null;
 
   for (const shop of SHOPS) {
     const layout = SHOP_LAYOUTS[shop.id];
@@ -3784,41 +3684,40 @@ export function buildMallWorld(scene) {
     if (props.userData.spinners) {
       animatedSpinners.push(...props.userData.spinners);
     }
-    if (props.userData.rocketSpinner) {
-      spaceRocketSpinner = props.userData.rocketSpinner;
-    }
 
     const zoneRing = makeZoneRing(shop.color, layout.zoneRadius);
     zoneRing.position.set(layout.zoneX, layout.y, layout.zoneZ);
     shopGroup.add(zoneRing);
 
-    const barrierGroup = new THREE.Group();
-    const barrierField = new THREE.Mesh(
-      new THREE.PlaneGeometry(alcoveWidth - 0.4, alcoveHeight - 0.3),
-      new THREE.MeshBasicMaterial({
-        color: '#f43f5e',
-        transparent: true,
-        opacity: 0.3,
-        side: THREE.DoubleSide,
-      }),
-    );
-    barrierField.rotation.y = -Math.PI / 2;
-    barrierField.position.set(-0.2, (alcoveHeight - 0.3) / 2, 0);
-    barrierGroup.add(barrierField);
-
-    const lockTex = makeLockBannerTexture(shop);
-    const lockBanner = new THREE.Mesh(
-      new THREE.PlaneGeometry(isGroundFloor ? 4.0 : 4.4, isGroundFloor ? 1.45 : 1.65),
-      new THREE.MeshBasicMaterial({ map: lockTex, side: THREE.DoubleSide }),
-    );
-    lockBanner.rotation.y = -Math.PI / 2;
-    lockBanner.position.set(-0.32, alcoveHeight * 0.48, 0);
-    barrierGroup.add(lockBanner);
-
-    facadeGroup.add(barrierGroup);
-
     const initiallyUnlocked = shop.unlockThreshold === 0;
-    barrierGroup.visible = !initiallyUnlocked;
+    let barrierGroup = null;
+    let barrierField = null;
+    if (!initiallyUnlocked) {
+      barrierGroup = new THREE.Group();
+      barrierField = new THREE.Mesh(
+        new THREE.PlaneGeometry(alcoveWidth - 0.4, alcoveHeight - 0.3),
+        new THREE.MeshBasicMaterial({
+          color: '#f43f5e',
+          transparent: true,
+          opacity: 0.3,
+          side: THREE.DoubleSide,
+        }),
+      );
+      barrierField.rotation.y = -Math.PI / 2;
+      barrierField.position.set(-0.2, (alcoveHeight - 0.3) / 2, 0);
+      barrierGroup.add(barrierField);
+
+      const lockTex = makeLockBannerTexture(shop);
+      const lockBanner = new THREE.Mesh(
+        new THREE.PlaneGeometry(isGroundFloor ? 4.0 : 4.4, isGroundFloor ? 1.45 : 1.65),
+        new THREE.MeshBasicMaterial({ map: lockTex, side: THREE.DoubleSide }),
+      );
+      lockBanner.rotation.y = -Math.PI / 2;
+      lockBanner.position.set(-0.32, alcoveHeight * 0.48, 0);
+      barrierGroup.add(lockBanner);
+
+      facadeGroup.add(barrierGroup);
+    }
 
     shopVisuals[shop.id] = {
       shop,
@@ -3834,6 +3733,8 @@ export function buildMallWorld(scene) {
   const cashParticles = createCashParticleSystem(scene);
   let animTime = 0;
   let slotSpinVisualTimer = 0;
+  let lastTruckVisibleCount = -1;
+  const stepMatrix = new THREE.Matrix4();
 
   function syncUnlockedShops(unlockedIds) {
     for (const shop of SHOPS) {
@@ -3844,9 +3745,11 @@ export function buildMallWorld(scene) {
       } else if (!nowUnlocked && vis.unlocked) {
         vis.unlocked = false;
         vis.openProgress = 0;
-        vis.barrierGroup.visible = true;
-        vis.barrierGroup.position.y = 0;
-        vis.barrierField.material.opacity = 0.3;
+        if (vis.barrierGroup) {
+          vis.barrierGroup.visible = true;
+          vis.barrierGroup.position.y = 0;
+          vis.barrierField.material.opacity = 0.3;
+        }
       }
     }
   }
@@ -3857,9 +3760,11 @@ export function buildMallWorld(scene) {
       const unlocked = shop.unlockThreshold === 0;
       vis.unlocked = unlocked;
       vis.openProgress = unlocked ? 1 : 0;
-      vis.barrierGroup.visible = !unlocked;
-      vis.barrierGroup.position.y = 0;
-      vis.barrierField.material.opacity = 0.3;
+      if (vis.barrierGroup) {
+        vis.barrierGroup.visible = !unlocked;
+        vis.barrierGroup.position.y = 0;
+        vis.barrierField.material.opacity = 0.3;
+      }
     }
   }
 
@@ -3933,12 +3838,10 @@ export function buildMallWorld(scene) {
 
   function spawnGlassBurst(origin = new THREE.Vector3(-5.8, 2.2, 10.8)) {
     for (const s of glassShardsPool) {
-      s.mesh.position.copy(origin).add(
-        new THREE.Vector3(
-          (Math.random() - 0.5) * 4.5,
-          (Math.random() - 0.5) * 2.8,
-          (Math.random() - 0.5) * 0.6,
-        ),
+      s.mesh.position.set(
+        origin.x + (Math.random() - 0.5) * 4.5,
+        origin.y + (Math.random() - 0.5) * 2.8,
+        origin.z + (Math.random() - 0.5) * 0.6,
       );
       s.vel.set(
         (Math.random() - 0.5) * 8.5,
@@ -3960,11 +3863,18 @@ export function buildMallWorld(scene) {
    */
   function updateTruckCashVisual(remainingRatio) {
     const r = THREE.MathUtils.clamp(remainingRatio, 0, 1);
-    const bundles = truck.userData.cashBundles;
-    const visibleCount = r <= 0.0001 ? 0 : Math.max(1, Math.ceil(r * bundles.length));
-    for (let i = 0; i < bundles.length; i++) {
-      bundles[i].visible = i < visibleCount;
-    }
+    const ud = truck.userData;
+    const total = ud.totalCashUnits;
+    const visibleCount = r <= 0.0001 ? 0 : Math.max(1, Math.ceil(r * total));
+    if (visibleCount === lastTruckVisibleCount) return;
+    lastTruckVisibleCount = visibleCount;
+
+    const bigVis = Math.min(ud.bigCount, visibleCount);
+    const spillVis = Math.max(0, visibleCount - ud.bigCount);
+    ud.bigPalletInst.count = bigVis;
+    ud.bigStrapInst.count = bigVis;
+    ud.spillInst.count = spillVis;
+    ud.spillStrapInst.count = spillVis;
   }
 
   function spawnGoldCase(lifetimeSec = 18) {
@@ -4005,7 +3915,7 @@ export function buildMallWorld(scene) {
   }
 
   function getGoldCasePosition() {
-    return goldCaseActive ? goldCaseBriefcase.position.clone() : null;
+    return goldCaseActive ? goldCaseBriefcase.position : null;
   }
 
   function triggerSlotReelSpin() {
@@ -4026,18 +3936,20 @@ export function buildMallWorld(scene) {
     // Sanfter Wolkenzug
     daylightClouds.position.x = Math.sin(animTime * 0.04) * 6;
 
-    // Mechanisch fahrende 3D-Rolltreppenstufen!
+    // Mechanisch fahrende 3D-Rolltreppenstufen per InstancedMesh (2 statt 288 Draw Calls!)
     const stepCycleSpeed = 2.6;
     for (const esc of animatedEscalators) {
       const dir = esc.direction === 'up' ? 1 : -1;
-      esc.phase = (esc.phase + dt * stepCycleSpeed * dir + esc.steps.length) % esc.steps.length;
-      const count = esc.steps.length;
+      const count = esc.stepCount;
+      esc.phase = (esc.phase + dt * stepCycleSpeed * dir + count) % count;
       for (let i = 0; i < count; i++) {
         const u = ((i + esc.phase) % count) / count;
         const z = THREE.MathUtils.lerp(WORLD_CONFIG.rampStartZ, WORLD_CONFIG.rampEndZ, u);
         const y = u * WORLD_CONFIG.floor2Y - esc.stepH * 0.48;
-        esc.steps[i].position.set(esc.centerX, y, z);
+        stepMatrix.makeTranslation(esc.centerX, y, z);
+        esc.stepInst.setMatrixAt(i, stepMatrix);
       }
+      esc.stepInst.instanceMatrix.needsUpdate = true;
     }
 
     fountain.userData.coin.rotation.y += dt * 1.15;
@@ -4050,12 +3962,9 @@ export function buildMallWorld(scene) {
     const blink = Math.sin(animTime * 8) > 0;
     truck.userData.beaconMat.emissiveIntensity = blink ? 2.2 : 0.2;
 
-    // POLIZEI-LOGIK: Vor den letzten 16 Sekunden KEINE Polizei da!
-    // Ab timeRemaining <= 16 s rollt der Streifenwagen mit Blaulicht über die Straße vor den Eingang an!
+    // POLIZEI-LOGIK: Ab timeRemaining <= 16 s rollt der Streifenwagen an (PointLights bleiben visible -> 0 Shader-Stutter!)
     const policeArriving = timeRemaining <= 16;
     cruiser.visible = policeArriving;
-    policeRedLight.visible = policeArriving;
-    policeBlueLight.visible = policeArriving;
     if (policeArriving) {
       const arrivalProgress = THREE.MathUtils.clamp((16 - timeRemaining) / 14, 0, 1);
       const eased = 1 - Math.pow(1 - arrivalProgress, 2.2);
@@ -4149,7 +4058,7 @@ export function buildMallWorld(scene) {
         : 0.05;
       vis.zoneRing.userData.outerRing.material.opacity = vis.unlocked ? 0.94 : 0.25;
 
-      if (vis.unlocked && vis.openProgress < 1) {
+      if (vis.barrierGroup && vis.unlocked && vis.openProgress < 1) {
         vis.openProgress = Math.min(1, vis.openProgress + dt * 2.2);
         vis.barrierGroup.position.y = vis.openProgress * 5.2;
         vis.barrierField.material.opacity = Math.max(0, 0.3 * (1 - vis.openProgress));

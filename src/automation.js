@@ -41,33 +41,6 @@ function makeConveyorBeltTexture(accentHex = '#38bdf8') {
   return tex;
 }
 
-function makeElevatorSignTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 144;
-  const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, 0, 512, 144);
-  ctx.strokeStyle = '#facc15';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(8, 8, 496, 128);
-
-  ctx.fillStyle = '#fef08a';
-  ctx.font = '900 40px system-ui, -apple-system, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('GELD-AUFZUG', 256, 54);
-
-  ctx.fillStyle = '#38bdf8';
-  ctx.font = '800 26px system-ui, -apple-system, sans-serif';
-  ctx.fillText('EG  ⇄  1. STOCK (OG)', 256, 104);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
 function makeCashCrateTopTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -77,7 +50,7 @@ function makeCashCrateTopTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
 
   function render() {
-    ctx.fillStyle = '#4ade80';
+    ctx.fillStyle = '#e8f5e9';
     ctx.fillRect(0, 0, 256, 128);
     ctx.strokeStyle = '#14532d';
     ctx.lineWidth = 8;
@@ -104,23 +77,26 @@ function buildTrackGeometry(points, y, beltMat, railMat) {
     const len = Math.hypot(dx, dz);
     if (len < 0.05) continue;
 
-    const segTex = beltMat.map.clone();
-    segTex.needsUpdate = true;
-    segTex.repeat.set(1, Math.max(1, len / 1.4));
-    const segMat = beltMat.clone();
-    segMat.map = segTex;
-    segMat.emissiveMap = segTex;
+    // UV-V pro Segment skalieren statt 28 geklonte Materialien & Texturen zu erzeugen!
+    const beltGeo = new THREE.BoxGeometry(0.68, 0.06, len);
+    const uvAttr = beltGeo.attributes.uv;
+    const vRepeat = Math.max(1, len / 1.4);
+    for (let vi = 0; vi < uvAttr.count; vi++) {
+      uvAttr.setY(vi, uvAttr.getY(vi) * vRepeat);
+    }
+    uvAttr.needsUpdate = true;
 
-    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.06, len), segMat);
+    const angle = Math.atan2(dx, dz);
+    const belt = new THREE.Mesh(beltGeo, beltMat);
     belt.position.set((x1 + x2) / 2, y + 0.04, (z1 + z2) / 2);
-    belt.rotation.y = Math.atan2(dx, dz);
+    belt.rotation.y = angle;
     belt.receiveShadow = true;
     group.add(belt);
 
     // Metallic chrome edge rails
+    const railGeo = new THREE.BoxGeometry(0.06, 0.09, len);
     for (const side of [-0.36, 0.36]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.09, len), railMat);
-      const angle = Math.atan2(dx, dz);
+      const rail = new THREE.Mesh(railGeo, railMat);
       rail.position.set(
         (x1 + x2) / 2 + Math.cos(angle) * side,
         y + 0.055,
@@ -130,53 +106,29 @@ function buildTrackGeometry(points, y, beltMat, railMat) {
       group.add(rail);
     }
 
-    segments.push({ x1, z1, x2, z2, len, startDist: totalLength, tex: segTex });
+    segments.push({ x1, z1, x2, z2, len, yaw: angle, startDist: totalLength });
     totalLength += len;
   }
 
-  function samplePoint(distance) {
+  function samplePoint(distance, out) {
     const d = THREE.MathUtils.clamp(distance, 0, totalLength);
-    for (const seg of segments) {
-      if (d <= seg.startDist + seg.len || seg === segments[segments.length - 1]) {
+    for (let i = 0; i < segments.length; i++) {
+      const seg = segments[i];
+      if (d <= seg.startDist + seg.len || i === segments.length - 1) {
         const t = seg.len > 0 ? (d - seg.startDist) / seg.len : 0;
-        return {
-          x: seg.x1 + (seg.x2 - seg.x1) * t,
-          z: seg.z1 + (seg.z2 - seg.z1) * t,
-          yaw: Math.atan2(seg.x2 - seg.x1, seg.z2 - seg.z1),
-        };
+        out.x = seg.x1 + (seg.x2 - seg.x1) * t;
+        out.z = seg.z1 + (seg.z2 - seg.z1) * t;
+        out.yaw = seg.yaw;
+        return out;
       }
     }
-    return { x: points[0][0], z: points[0][1], yaw: 0 };
+    out.x = points[0][0];
+    out.z = points[0][1];
+    out.yaw = 0;
+    return out;
   }
 
   return { group, segments, totalLength, samplePoint };
-}
-
-function makeBeltHubSignTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 144;
-  const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = '#11221b';
-  ctx.fillRect(0, 0, 512, 144);
-  ctx.strokeStyle = '#d4a843';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(8, 8, 496, 128);
-
-  ctx.fillStyle = '#f4efe2';
-  ctx.font = '900 38px Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('BAND-EINWURF', 256, 54);
-
-  ctx.fillStyle = '#38bdf8';
-  ctx.font = '800 24px system-ui, -apple-system, sans-serif';
-  ctx.fillText('BARGELD HIER ABLADEN', 256, 104);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
 }
 
 const EG_BELT_ROUTES = [
@@ -329,7 +281,6 @@ export function createAutomationSystem(scene) {
     for (const sz of [-shaftD / 2, shaftD / 2]) {
       const col = new THREE.Mesh(cornerGeo, chromeMat);
       col.position.set(sx, shaftH / 2, sz);
-      col.castShadow = true;
       elevatorGroup.add(col);
     }
   }
@@ -404,30 +355,19 @@ export function createAutomationSystem(scene) {
   car.add(carLight);
 
   const crateTopTex = makeCashCrateTopTexture();
-  const palletSideMat = new THREE.MeshStandardMaterial({
-    color: '#22c55e',
-    emissive: '#16a34a',
-    emissiveIntensity: 0.35,
-    roughness: 0.35,
-  });
-  const palletTopMat = new THREE.MeshStandardMaterial({
+  // Einzelmaterial statt 6er-Array -> 6× weniger Draw Calls für alle Paletten, Kisten & Drohnen!
+  const crateMat = new THREE.MeshStandardMaterial({
+    color: '#4ade80',
     map: crateTopTex,
     emissive: '#16a34a',
     emissiveIntensity: 0.25,
-    roughness: 0.3,
+    roughness: 0.32,
   });
-  const palletMats = [
-    palletSideMat,
-    palletSideMat,
-    palletTopMat,
-    palletSideMat,
-    palletSideMat,
-    palletSideMat,
-  ];
+  const palletGeo = new THREE.BoxGeometry(0.62, 0.34, 0.92);
   const palletGroup = new THREE.Group();
   for (let row = 0; row < 3; row++) {
     for (const px of [-0.36, 0.36]) {
-      const stack = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.34, 0.92), palletMats);
+      const stack = new THREE.Mesh(palletGeo, crateMat);
       stack.position.set(px, 0.32 + row * 0.36, 0);
       palletGroup.add(stack);
     }
@@ -568,6 +508,7 @@ export function createAutomationSystem(scene) {
   });
 
   const crateGeo = new THREE.BoxGeometry(0.44, 0.24, 0.32);
+  let totalCrateSlots = 0;
 
   function instantiateBelts(routeDefs, baseMat, isUpper) {
     const list = [];
@@ -576,19 +517,14 @@ export function createAutomationSystem(scene) {
       built.group.visible = false;
       root.add(built.group);
 
-      // 3 moving cash crates spaced evenly along each conveyor branch!
       const crateCount = Math.max(2, Math.min(5, Math.round(built.totalLength / 4.2)));
       const crates = [];
       for (let i = 0; i < crateCount; i++) {
-        const mesh = new THREE.Mesh(crateGeo, palletMats);
-        mesh.castShadow = true;
-        mesh.visible = false;
-        root.add(mesh);
         crates.push({
-          mesh,
           dist: (i / crateCount) * built.totalLength,
         });
       }
+      totalCrateSlots += crateCount;
 
       list.push({
         ...def,
@@ -604,6 +540,18 @@ export function createAutomationSystem(scene) {
     ...instantiateBelts(EG_BELT_ROUTES, egBeltMat, false),
     ...instantiateBelts(OG_BELT_ROUTES, ogBeltMat, true),
   ];
+
+  // Alle ~30 Förderband-Kisten als EIN einziges InstancedMesh (spart ~180 Draw Calls + ~30 Shadow-Draws!)
+  const cratesInstanced = new THREE.InstancedMesh(crateGeo, crateMat, Math.max(1, totalCrateSlots));
+  cratesInstanced.frustumCulled = false;
+  cratesInstanced.castShadow = false;
+  cratesInstanced.receiveShadow = true;
+  cratesInstanced.count = 0;
+  root.add(cratesInstanced);
+  const crateDummy = new THREE.Object3D();
+  const scratchSample = { x: 0, z: 0, yaw: 0 };
+  const scratchDronePos = new THREE.Vector3();
+  const scratchElevTopOrigin = new THREE.Vector3(0, WORLD_CONFIG.floor2Y + 1.4, -20.5);
 
   // =========================================================================
   // 3. STUFE 4 (VOLLAUTOMATIK): ÜBERKOPF-ROHRPOST-PIPELINE & 6 GELD-DROHNEN!
@@ -637,10 +585,14 @@ export function createAutomationSystem(scene) {
   // 6 autonome 3D-Geld-Drohnen mit 4 rotierenden Rotoren & hängender Huebenthaler-Kiste!
   const droneBodyMat = new THREE.MeshStandardMaterial({ color: '#14422f', metalness: 0.65, roughness: 0.25 });
   const rotorMat = new THREE.MeshStandardMaterial({ color: '#d4a843', metalness: 0.85, roughness: 0.2 });
+  const droneHullGeo = new THREE.CylinderGeometry(0.32, 0.26, 0.16, 14);
+  const droneArmGeo = new THREE.BoxGeometry(0.56, 0.05, 0.05);
+  const droneBladeGeo = new THREE.BoxGeometry(0.34, 0.02, 0.06);
+  const dronePayloadGeo = new THREE.BoxGeometry(0.38, 0.22, 0.28);
   const drones = [];
   for (let i = 0; i < 6; i++) {
     const drone = new THREE.Group();
-    const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.26, 0.16, 14), droneBodyMat);
+    const hull = new THREE.Mesh(droneHullGeo, droneBodyMat);
     drone.add(hull);
     const rotors = [];
     for (const [rx, rz] of [
@@ -649,15 +601,15 @@ export function createAutomationSystem(scene) {
       [-0.42, 0.42],
       [0.42, 0.42],
     ]) {
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.05, 0.05), chromeMat);
+      const arm = new THREE.Mesh(droneArmGeo, chromeMat);
       arm.position.set(rx * 0.5, 0, rz * 0.5);
       arm.rotation.y = Math.atan2(rz, rx);
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.02, 0.06), rotorMat);
+      const blade = new THREE.Mesh(droneBladeGeo, rotorMat);
       blade.position.set(rx, 0.1, rz);
       drone.add(arm, blade);
       rotors.push(blade);
     }
-    const payload = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.28), palletMats);
+    const payload = new THREE.Mesh(dronePayloadGeo, crateMat);
     payload.position.y = -0.24;
     drone.add(payload);
 
@@ -679,6 +631,7 @@ export function createAutomationSystem(scene) {
   let feedActivityTimer = 0;
   let deliveryPopupAccum = 0;
   let deliveryPopupTimer = 0;
+  let lastBillSizeLevel = -1;
 
   const elevatorWorldCenter = new THREE.Vector3(0, 1.2, -19.65);
   const beltHubWorldCenter = new THREE.Vector3(
@@ -686,6 +639,7 @@ export function createAutomationSystem(scene) {
     0.5,
     WORLD_CONFIG.beltUnloadZone.z,
   );
+  const elevTargetScratch = new THREE.Vector3();
 
   function notifyManualFeed() {
     feedActivityTimer = 3.2;
@@ -700,23 +654,24 @@ export function createAutomationSystem(scene) {
     palletGroup.visible = false;
     fullAutoGroup.visible = false;
     beltHubGroup.visible = false;
+    cratesInstanced.count = 0;
     deliveryPopupAccum = 0;
     deliveryPopupTimer = 0;
     for (const b of allBelts) {
       b.built.group.visible = false;
-      for (const c of b.crates) {
-        c.mesh.visible = false;
-      }
     }
   }
 
-  function update(dt, { stats, unlockedShopIds, billSizeLevel, activeZoneId, onDeliverFX }) {
+  function update(dt, { stats, unlockedShopIds, billSizeLevel, activeZoneId, onDeliverFX, spentThisTick = 0 }) {
     animTime += dt;
     if (feedActivityTimer > 0) {
       feedActivityTimer = Math.max(0, feedActivityTimer - dt);
     }
-    const billStyle = getBillStyle(billSizeLevel);
-    palletSideMat.color.set(billStyle.color);
+    if (billSizeLevel !== lastBillSizeLevel) {
+      lastBillSizeLevel = billSizeLevel;
+      const billStyle = getBillStyle(billSizeLevel);
+      crateMat.color.set(billStyle.color);
+    }
 
     const beltsActive = Boolean(stats?.beltsActive);
     const elevatorActive = Boolean(stats?.elevatorActive);
@@ -747,15 +702,19 @@ export function createAutomationSystem(scene) {
           d.t = 1;
           d.dir = -1;
           if (onDeliverFX && stats.targetShop && SHOP_LAYOUTS[stats.targetShop.id]) {
-            onDeliverFX(d.mesh.position.clone(), SHOP_LAYOUTS[stats.targetShop.id].counterTarget, stats.targetShop);
+            onDeliverFX(d.mesh.position, SHOP_LAYOUTS[stats.targetShop.id].counterTarget, stats.targetShop);
           }
         } else if (d.t <= 0) {
           d.t = 0;
           d.dir = 1;
         }
         const curve = pipelineCurves[d.curveIdx];
-        const pt = curve.getPointAt(THREE.MathUtils.clamp(d.t, 0, 1));
-        d.mesh.position.set(pt.x, pt.y - 0.55 + Math.sin(animTime * 4 + d.curveIdx) * 0.15, pt.z);
+        curve.getPointAt(THREE.MathUtils.clamp(d.t, 0, 1), scratchDronePos);
+        d.mesh.position.set(
+          scratchDronePos.x,
+          scratchDronePos.y - 0.55 + Math.sin(animTime * 4 + d.curveIdx) * 0.15,
+          scratchDronePos.z,
+        );
         for (const r of d.rotors) {
           r.rotation.y += dt * 26;
         }
@@ -810,8 +769,7 @@ export function createAutomationSystem(scene) {
           elevTimer = 0;
           elevState = 'unloading';
           if (onDeliverFX && stats.targetShop && SHOP_LAYOUTS[stats.targetShop.id]) {
-            const topOrigin = new THREE.Vector3(0, WORLD_CONFIG.floor2Y + 1.4, -20.5);
-            onDeliverFX(topOrigin, SHOP_LAYOUTS[stats.targetShop.id].counterTarget, stats.targetShop);
+            onDeliverFX(scratchElevTopOrigin, SHOP_LAYOUTS[stats.targetShop.id].counterTarget, stats.targetShop);
           }
         }
       } else if (elevState === 'unloading') {
@@ -836,9 +794,15 @@ export function createAutomationSystem(scene) {
       car.position.y = elevY;
     }
 
-    // Update Conveyor Belts & Gliding Cash Crates
+    // Update Conveyor Belts & Instanced Gliding Cash Crates
     const beltMoveSpeed = (hasCashFlow ? 3.6 : 0.75) * speedMult;
-    for (const belt of allBelts) {
+    const beltDelta = dt * beltMoveSpeed * 0.42;
+    if (beltsActive) egBeltTex.offset.y += beltDelta;
+    if (elevatorActive) ogBeltTex.offset.y += beltDelta;
+
+    let activeCrateCount = 0;
+    for (let bi = 0; bi < allBelts.length; bi++) {
+      const belt = allBelts[bi];
       const shopOk = belt.shopId === null || unlockedShopIds.includes(belt.shopId);
       let visible = false;
       if (belt.fullAutoOnly) {
@@ -850,32 +814,30 @@ export function createAutomationSystem(scene) {
       }
       belt.built.group.visible = visible;
 
-      if (visible) {
-        for (const seg of belt.built.segments) {
-          // Increasing offset.y scrolls texture from V=1 (-Z) toward V=0 (+Z), matching crates!
-          seg.tex.offset.y += dt * beltMoveSpeed * 0.42;
-        }
-      }
-
-      const showCrates = visible && hasCashFlow;
-      for (const crate of belt.crates) {
-        crate.mesh.visible = showCrates;
-        if (!showCrates) continue;
-
+      if (!visible || !hasCashFlow) continue;
+      for (let ci = 0; ci < belt.crates.length; ci++) {
+        const crate = belt.crates[ci];
         crate.dist += beltMoveSpeed * dt;
         if (crate.dist >= belt.built.totalLength) {
           crate.dist -= belt.built.totalLength;
         }
-        const pt = belt.built.samplePoint(crate.dist);
-        crate.mesh.position.set(pt.x, belt.y + 0.19, pt.z);
-        crate.mesh.rotation.y = pt.yaw;
+        belt.built.samplePoint(crate.dist, scratchSample);
+        crateDummy.position.set(scratchSample.x, belt.y + 0.19, scratchSample.z);
+        crateDummy.rotation.set(0, scratchSample.yaw, 0);
+        crateDummy.updateMatrix();
+        cratesInstanced.setMatrixAt(activeCrateCount, crateDummy.matrix);
+        activeCrateCount += 1;
       }
     }
+    cratesInstanced.count = activeCrateCount;
+    if (activeCrateCount > 0) {
+      cratesInstanced.instanceMatrix.needsUpdate = true;
+    }
 
-    // Periodic delivery popup accumulation NUR für echte Vollautomatik (Lv. 3+)
-    if (fullAutoActive && stats.throughputPerSec > 0) {
+    // Periodic delivery popup accumulation NUR für echte Vollautomatik (tatsächlich abgerechneter Betrag!)
+    if (fullAutoActive && spentThisTick > 0) {
       deliveryPopupTimer += dt;
-      deliveryPopupAccum += stats.throughputPerSec * dt;
+      deliveryPopupAccum += spentThisTick;
     }
   }
 
@@ -893,10 +855,10 @@ export function createAutomationSystem(scene) {
     notifyManualFeed,
     consumeDeliveryPopup,
     getBeltTargetPos() {
-      return beltHubWorldCenter.clone();
+      return beltHubWorldCenter;
     },
     getElevatorTargetPos() {
-      return elevatorWorldCenter.clone().setY(Math.max(1.1, elevY + 0.9));
+      return elevTargetScratch.copy(elevatorWorldCenter).setY(Math.max(1.1, elevY + 0.9));
     },
   };
 }

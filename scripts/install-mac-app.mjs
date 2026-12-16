@@ -10,8 +10,7 @@ const projectRoot = path.resolve(__dirname, '..');
 const APP_NAME = '50-Milliarden-Mall.app';
 const APPLICATIONS_DIR = '/Applications';
 const TARGET_APP_PATH = path.join(APPLICATIONS_DIR, APP_NAME);
-const STAGING_APP_PATH = path.join(APPLICATIONS_DIR, `.${APP_NAME}.staging`);
-const BACKUP_APP_PATH = path.join(APPLICATIONS_DIR, `.${APP_NAME}.backup`);
+const APP_BINARY_PREFIX = `${TARGET_APP_PATH}/Contents/MacOS/`;
 
 const skipBuild = process.argv.includes('--no-build');
 
@@ -44,15 +43,41 @@ function runCommand(cmd, args, options = {}) {
   }
 }
 
-function isInstalledAppRunning() {
-  const res = spawnSync('pgrep', ['-f', `${TARGET_APP_PATH}/Contents/MacOS/`], {
-    stdio: 'ignore',
-  });
-  return res.status === 0;
+function pathExistsOrSymlink(targetPath) {
+  try {
+    fs.lstatSync(targetPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function cleanupPath(targetPath) {
+  if (pathExistsOrSymlink(targetPath)) {
+    fs.rmSync(targetPath, { recursive: true, force: true });
+  }
+}
+
+function findInstalledAppPids() {
+  const res = spawnSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8' });
+  if (res.status !== 0 || !res.stdout) return [];
+  const pids = [];
+  for (const line of res.stdout.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const spaceIdx = trimmed.indexOf(' ');
+    if (spaceIdx === -1) continue;
+    const pid = Number.parseInt(trimmed.slice(0, spaceIdx), 10);
+    const cmd = trimmed.slice(spaceIdx + 1).trim();
+    if (Number.isInteger(pid) && pid > 0 && pid !== process.pid && cmd.startsWith(APP_BINARY_PREFIX)) {
+      pids.push(pid);
+    }
+  }
+  return pids;
 }
 
 function stopRunningApp() {
-  if (!isInstalledAppRunning()) return;
+  if (findInstalledAppPids().length === 0) return;
   console.log('[install-mac] Laufende 50-Milliarden-Mall.app wird sauber beendet…');
   spawnSync('osascript', ['-e', 'tell application "50-Milliarden-Mall" to quit'], {
     stdio: 'ignore',
@@ -60,17 +85,17 @@ function stopRunningApp() {
 
   const deadline = Date.now() + 5000;
   while (Date.now() < deadline) {
-    if (!isInstalledAppRunning()) return;
+    if (findInstalledAppPids().length === 0) return;
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
   }
 
-  // Fallback, falls App haengt
-  spawnSync('pkill', ['-f', `${TARGET_APP_PATH}/Contents/MacOS/`], { stdio: 'ignore' });
-}
-
-function cleanupPath(targetPath) {
-  if (fs.existsSync(targetPath)) {
-    fs.rmSync(targetPath, { recursive: true, force: true });
+  // Fallback nur für exakt zugeordnete PIDs dieses Bundles
+  for (const pid of findInstalledAppPids()) {
+    try {
+      process.kill(pid, 'SIGTERM');
+    } catch {
+      // Prozess bereits beendet
+    }
   }
 }
 
@@ -114,33 +139,40 @@ function main() {
   }
 
   stopRunningApp();
-  cleanupPath(STAGING_APP_PATH);
-  cleanupPath(BACKUP_APP_PATH);
 
-  console.log(`[install-mac] Kopiere ${sourceAppPath} -> ${TARGET_APP_PATH} …`);
-  runCommand('ditto', [sourceAppPath, STAGING_APP_PATH]);
-
-  // Eventuelle Quarantaene-Attribute entfernen (best-effort)
-  spawnSync('xattr', ['-dr', 'com.apple.quarantine', STAGING_APP_PATH], { stdio: 'ignore' });
-
-  // Integritaet & Ad-hoc-Signatur vor dem Austausch verifizieren
-  runCommand('codesign', ['--verify', '--deep', '--strict', STAGING_APP_PATH]);
+  // Nicht-vorhersagbares, isoliertes Arbeitsverzeichnis in /Applications (gleiches Dateisystem -> atomares rename)
+  const workDir = fs.mkdtempSync(path.join(APPLICATIONS_DIR, '.mall50b-install-'));
+  const stagingAppPath = path.join(workDir, APP_NAME);
+  const backupAppPath = path.join(workDir, `backup-${APP_NAME}`);
 
   let movedOldToBackup = false;
   try {
-    if (fs.existsSync(TARGET_APP_PATH)) {
-      fs.renameSync(TARGET_APP_PATH, BACKUP_APP_PATH);
+    console.log(`[install-mac] Kopiere ${sourceAppPath} -> ${TARGET_APP_PATH} …`);
+    runCommand('ditto', [sourceAppPath, stagingAppPath]);
+
+    // Eventuelle Quarantaene-Attribute entfernen (best-effort)
+    spawnSync('xattr', ['-dr', 'com.apple.quarantine', stagingAppPath], { stdio: 'ignore' });
+
+    // Integritaet & Signatur vor dem Austausch verifizieren
+    runCommand('codesign', ['--verify', '--deep', '--strict', stagingAppPath]);
+
+    if (pathExistsOrSymlink(TARGET_APP_PATH)) {
+      fs.renameSync(TARGET_APP_PATH, backupAppPath);
       movedOldToBackup = true;
     }
-    fs.renameSync(STAGING_APP_PATH, TARGET_APP_PATH);
-    cleanupPath(BACKUP_APP_PATH);
+    fs.renameSync(stagingAppPath, TARGET_APP_PATH);
+
+    // Nach dem Swap erneut verifizieren (schließt TOCTOU-Fenster)
+    runCommand('codesign', ['--verify', '--deep', '--strict', TARGET_APP_PATH]);
   } catch (err) {
     // Atomarer Rollback bei Fehler
-    if (movedOldToBackup && !fs.existsSync(TARGET_APP_PATH) && fs.existsSync(BACKUP_APP_PATH)) {
-      fs.renameSync(BACKUP_APP_PATH, TARGET_APP_PATH);
+    if (movedOldToBackup && pathExistsOrSymlink(backupAppPath)) {
+      cleanupPath(TARGET_APP_PATH);
+      fs.renameSync(backupAppPath, TARGET_APP_PATH);
     }
-    cleanupPath(STAGING_APP_PATH);
     throw err;
+  } finally {
+    cleanupPath(workDir);
   }
 
   // Finder / LaunchServices ueber das neue Bundle informieren

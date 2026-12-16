@@ -16,6 +16,14 @@
   --brass: #d4a843;
   --brass-bright: #f2cf6d;
   --brass-dark: #8c6619;
+  --brass-text: #f2cf6d;
+  --branch-comfort: #38bdf8;
+  --branch-cash: #fbbf24;
+  --branch-active: #f472b6;
+  --branch-automation: #4ade80;
+  --tree-line-unlocked: rgba(212, 168, 67, 0.56);
+  --tree-line-locked: rgba(155, 148, 130, 0.34);
+  --turbo-active-ink: #38bdf8;
   --ink: #f4efe2;
   --ink-soft: #d4cdbb;
   --ink-muted: #9b9482;
@@ -47,6 +55,14 @@
   --brass: #b8892e;
   --brass-bright: #d4a843;
   --brass-dark: #7d5917;
+  --brass-text: #7d5917;
+  --branch-comfort: #0369a1;
+  --branch-cash: #9a4508;
+  --branch-active: #9d174d;
+  --branch-automation: #15803d;
+  --tree-line-unlocked: rgba(20, 66, 47, 0.48);
+  --tree-line-locked: rgba(120, 113, 99, 0.36);
+  --turbo-active-ink: #0369a1;
   --ink: #191815;
   --ink-soft: #4d483e;
   --ink-muted: #787163;
@@ -202,7 +218,7 @@ body.playing-capture * {
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.2em;
-  color: var(--brass-dark);
+  color: var(--brass-text);
   margin-bottom: 6px;
 }
 
@@ -287,7 +303,7 @@ body.playing-capture * {
   font-family: var(--font-serif);
   font-size: clamp(16px, 2vw, 22px);
   font-weight: 700;
-  color: var(--paper);
+  color: #f4efe2;
 }
 
 .police-vignette {
@@ -395,10 +411,21 @@ body.playing-capture * {
   color: var(--emerald);
 }
 
-.hud-top-center {
+.hud-top-center-stack {
+  position: fixed;
   top: 10px;
   left: 50%;
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.hud-top-center {
+  position: relative;
   width: min(352px, calc(100vw - 500px));
   min-width: 268px;
   text-align: center;
@@ -519,12 +546,8 @@ body.playing-capture * {
   color: #0c4a6e;
 }
 
-/* Event-Richtungs-Pfeil (Goldkoffer / neuer Laden) */
+/* Event-Richtungs-Pfeil (Goldkoffer / neuer Laden) — direkt unter .hud-top-center gestapelt */
 .hud-event-arrow {
-  position: fixed;
-  top: 124px;
-  left: 50%;
-  transform: translateX(-50%);
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -647,20 +670,6 @@ body.playing-capture * {
   border-color: var(--brass-bright);
 }
 
-.lock-hint {
-  position: absolute;
-  bottom: 24px;
-  white-space: nowrap;
-  padding: 5px 13px;
-  border-radius: 999px;
-  background: var(--emerald-fill);
-  border: 1.5px solid var(--brass-bright);
-  color: #f7f3e8;
-  font-size: 12px;
-  font-weight: 800;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
-}
-
 .prompt-pill {
   position: absolute;
   top: 24px;
@@ -746,7 +755,7 @@ body.playing-capture * {
 }
 
 .turbo-status.active {
-  color: #38bdf8;
+  color: var(--turbo-active-ink);
 }
 
 .hud-bottom-right {
@@ -1131,7 +1140,7 @@ kbd {
   font-size: 10px;
   font-weight: 900;
   letter-spacing: 0.11em;
-  color: var(--brass-bright);
+  color: var(--brass-text);
 }
 
 .title-tip-text {
@@ -1426,43 +1435,7 @@ kbd {
   cursor: not-allowed;
 }
 
-/* Run Upgrades Grid (5 Cards + MAX-Kauf!) */
-.upgrade-grid-5 {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 9px;
-  margin-bottom: 14px;
-}
-
-.upgrade-card {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 9px;
-  padding: 12px;
-  border-radius: 10px;
-  background: var(--paper);
-  border: 1.5px solid var(--border-paper);
-}
-
-.upgrade-card.affordable {
-  border-color: var(--emerald);
-  box-shadow: 0 4px 12px rgba(20, 66, 47, 0.14);
-}
-
-.upg-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 6px;
-}
-
-.upg-title {
-  font-size: 13.5px;
-  font-weight: 900;
-  color: var(--ink);
-}
-
+/* Skilltree-Inspektor-Badges & Werte */
 .upg-level {
   font-size: 11px;
   font-weight: 800;
@@ -1476,7 +1449,7 @@ kbd {
 .upg-effect {
   font-size: 11.5px;
   line-height: 1.35;
-  color: var(--ink-muted);
+  color: var(--ink-soft);
   margin: 4px 0 6px;
 }
 
@@ -1484,15 +1457,9 @@ kbd {
   font-size: 12px;
   font-weight: 800;
   color: var(--emerald);
-  background: rgba(20, 66, 47, 0.08);
+  background: rgba(20, 66, 47, 0.12);
   padding: 6px 8px;
   border-radius: 7px;
-}
-
-.upg-btn-pair {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
 }
 
 /* Shops Strip */
@@ -1561,7 +1528,7 @@ kbd {
 .slot-cabinet {
   padding: 18px;
   border-radius: 12px;
-  background: var(--emerald);
+  background: var(--emerald-fill);
   border: 2px solid var(--brass-bright);
   margin-bottom: 14px;
   text-align: center;
@@ -1603,8 +1570,8 @@ kbd {
 .slot-result-banner {
   padding: 8px 12px;
   border-radius: 8px;
-  background: rgba(247, 243, 232, 0.14);
-  color: var(--paper);
+  background: rgba(10, 20, 15, 0.34);
+  color: #f7f3e8;
   font-size: 14px;
   font-weight: 800;
 }
@@ -1727,25 +1694,25 @@ kbd {
 .branch-tl {
   top: 7px;
   left: 10px;
-  color: #0369a1;
+  color: var(--branch-comfort);
 }
 
 .branch-tr {
   top: 7px;
   right: 10px;
-  color: #b45309;
+  color: var(--branch-cash);
 }
 
 .branch-bl {
   bottom: 7px;
   left: 10px;
-  color: #15803d;
+  color: var(--branch-automation);
 }
 
 .branch-br {
   bottom: 7px;
   right: 10px;
-  color: #be185d;
+  color: var(--branch-active);
 }
 
 .skilltree-core {
@@ -1756,7 +1723,7 @@ kbd {
   width: 68px;
   height: 68px;
   border-radius: 50%;
-  background: var(--emerald);
+  background: var(--emerald-fill);
   border: 2.5px solid var(--brass-bright);
   display: flex;
   align-items: center;
@@ -1825,7 +1792,7 @@ kbd {
 }
 
 .skill-node.currency-cashback .skill-node-cost {
-  color: var(--brass-bright);
+  color: var(--brass-text);
 }
 
 .skill-node-kbd {
@@ -1836,7 +1803,7 @@ kbd {
   border-radius: 3px;
   background: var(--paper-deep);
   border: 1px solid var(--border-brass);
-  color: var(--brass-bright);
+  color: var(--brass-text);
 }
 
 .balance-pair {
@@ -1985,7 +1952,7 @@ kbd {
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--brass-bright);
+  color: var(--brass-text);
 }
 
 .feedback-char-count {
@@ -2078,7 +2045,7 @@ kbd {
 }
 
 .feedback-issue-link {
-  color: var(--brass-bright);
+  color: var(--brass-text);
   text-decoration: underline;
   font-weight: 800;
   cursor: pointer;
@@ -2181,22 +2148,28 @@ kbd {
     min-width: 260px;
   }
   .hud-top-left {
-    top: 142px;
+    top: 156px;
     left: 10px;
     min-width: 0;
   }
   .hud-top-right {
-    top: 142px;
+    top: 156px;
     right: 10px;
   }
-  .hud-event-arrow {
-    top: 126px;
-  }
   .toast-container {
-    top: 174px;
+    top: 214px;
   }
-  .upgrade-grid-5 {
-    grid-template-columns: repeat(3, 1fr);
+}
+
+@media (max-width: 820px) {
+  .skilltree-board {
+    overflow-x: auto;
+    height: 390px;
+  }
+  .skill-node {
+    min-width: 96px;
+    max-width: 118px;
+    padding: 4px 6px;
   }
 }
 
@@ -2204,15 +2177,15 @@ kbd {
   .howto-grid-4,
   .settings-grid,
   .credits-grid,
-  .upgrade-grid-5,
   .stats-grid {
     grid-template-columns: 1fr;
   }
   .shops-strip {
     grid-template-columns: repeat(2, 1fr);
   }
-  .hud-top-left,
-  .hud-top-right {
+  .hud-top-left .hud-subline,
+  .hud-top-left .hud-auto-line,
+  .hud-top-right .quick-buy-row {
     display: none;
   }
 }

@@ -1,5 +1,7 @@
 # Game Design Document: 50-Milliarden-Mall (3D Incremental)
 
+> **Historischer Stand (`v1.0`-Ursprungskonzept):** Dieses Dokument bewahrt das anfängliche Start-Briefing (damals noch mit `€`, `[E]`, `Hype` und temporären 20-%-Run-Upgrades). Die aktuelle Spielfassung (**v3.7** – mit Huebenthalern/`ue`-Logo, `[F]`, Kronkorken, dauerhaftem 10-%-Cashback im vereinheitlichten 2D-Skilltree, 4-Stufen-Automatisierung, geheimer Slotmachine und Sub-30s-Endgame) ist in [README.md](./README.md) und [CHANGELOG.md](./CHANGELOG.md) dokumentiert.
+
 ## 1. Übersicht & Ziel
 
 - **Genre:** First-Person 3D Incremental / Prestige-Runner.

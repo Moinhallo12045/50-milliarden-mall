@@ -6,4 +6,6 @@ contextBridge.exposeInMainWorld('desktopApp', {
   quit: () => ipcRenderer.send('desktop:quit'),
   openExternal: (url) => ipcRenderer.send('desktop:openExternal', url),
   lockPointer: () => ipcRenderer.send('desktop:lockPointer'),
+  submitFeedback: (webhookUrl, payload) =>
+    ipcRenderer.invoke('desktop:submitFeedback', webhookUrl, payload),
 });

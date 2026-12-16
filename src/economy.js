@@ -202,10 +202,10 @@ export const LEGACY_START_UPGRADE_MAP = {
 };
 
 export const SKILL_BRANCHES = {
-  comfort: { id: 'comfort', label: 'Komfort & Tempo', color: '#0369a1' },
-  cash: { id: 'cash', label: 'Kasse & Bonus', color: '#b45309' },
-  active: { id: 'active', label: 'Kraft & Turbo', color: '#be185d' },
-  automation: { id: 'automation', label: 'Automation & Crew', color: '#15803d' },
+  comfort: { id: 'comfort', label: 'Komfort & Tempo', color: 'var(--branch-comfort)' },
+  cash: { id: 'cash', label: 'Kasse & Bonus', color: 'var(--branch-cash)' },
+  active: { id: 'active', label: 'Kraft & Turbo', color: 'var(--branch-active)' },
+  automation: { id: 'automation', label: 'Automation & Crew', color: 'var(--branch-automation)' },
 };
 
 /**
@@ -458,9 +458,6 @@ export function calculateKronkorken(runSpent) {
   return Math.floor(Math.sqrt(runSpent / 1000));
 }
 
-// Alias for backward compatibility in any helper
-export const calculateHype = calculateKronkorken;
-
 export function getUpgradeCost(baseCost, factor, currentLevel) {
   return Math.round(baseCost * Math.pow(factor, currentLevel));
 }
@@ -499,10 +496,6 @@ export function calculateTotalInvested(permUpgrades) {
     }
   }
   return { kronkorken, cashback };
-}
-
-export function calculateTotalInvestedKronkorken(permUpgrades) {
-  return calculateTotalInvested(permUpgrades).kronkorken;
 }
 
 export function getRunDuration(permUpgrades) {
@@ -655,14 +648,14 @@ export function getAutomationStats(permUpgrades, runSpent, buffs = null) {
   const autoUnloadRate = elevatorActive ? beltUnloadRate : 0;
 
   const stageLabel = fullAutoActive
-    ? 'Stufe 4: Vollautomatik (ab Van)'
+    ? 'Vollautomatik (ab Van)'
     : elevatorActive
-      ? 'Stufe 3: Teilautomatik (Aufzug & Bänder)'
+      ? 'Teilautomatik (Bänder & Aufzug)'
       : beltsActive
-        ? 'Stufe 3: Teilautomatik (EG-Fließbänder)'
+        ? 'Teilautomatik (EG-Bänder)'
         : (permUpgrades?.bots ?? 0) > 0
-          ? 'Stufe 2: Helfer-Bots'
-          : 'Stufe 1: Handarbeit';
+          ? 'Helfer-Bots aktiv'
+          : 'Handarbeit';
 
   return {
     level: autoLv,
@@ -749,6 +742,8 @@ export function getEscalatorState(surface, playerMoveVz = 0) {
   };
 }
 
+const DE_INT_FORMAT = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
+
 /**
  * Formatiert den reinen Zahlenwert (ohne Währungssymbol) – ideal zum Kombinieren mit dem echten ue-Logo!
  */
@@ -769,7 +764,7 @@ export function formatAmountNumber(amount) {
   if (abs >= 10_000) {
     return `${sign}${(abs / 1_000).toFixed(1).replace('.', ',')} Tsd.`;
   }
-  return `${sign}${Math.floor(abs).toLocaleString('de-DE')}`;
+  return `${sign}${DE_INT_FORMAT.format(Math.floor(abs))}`;
 }
 
 /**
@@ -781,7 +776,7 @@ export function formatMoney(amount) {
 
 export function formatInteger(value) {
   if (!Number.isFinite(value)) return '0';
-  return Math.floor(value).toLocaleString('de-DE');
+  return DE_INT_FORMAT.format(Math.floor(value));
 }
 
 export function formatTimer(seconds) {

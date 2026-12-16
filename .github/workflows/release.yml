@@ -6,22 +6,35 @@ on:
       - 'v*'
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   verify:
     name: Test & Prepare Release
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
+
+      - name: Verify Git tag matches package.json version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          EXPECTED="v$(node -p "require('./package.json').version")"
+          ACTUAL="${GITHUB_REF_NAME}"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "Tag ($ACTUAL) stimmt nicht mit package.json ($EXPECTED) überein!"
+            exit 1
+          fi
 
       - name: Install dependencies
         run: npm ci
@@ -50,6 +63,8 @@ jobs:
     name: Build & Publish (${{ matrix.label }})
     needs: verify
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -57,18 +72,23 @@ jobs:
           - label: macOS (Apple Silicon & Intel)
             os: macos-latest
             cmd: npx electron-builder --mac --arm64 --x64 --publish always
+            slug: macos
           - label: Windows (x64)
             os: windows-latest
             cmd: npx electron-builder --win --x64 --publish always
+            slug: windows
           - label: Linux (x64)
             os: ubuntu-latest
             cmd: npx electron-builder --linux --x64 --publish always
+            slug: linux
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -86,3 +106,32 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Upload SHA256SUMS for platform artifacts
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v$(node -p "require('./package.json').version")"
+          SUM_FILE="SHA256SUMS-${{ matrix.slug }}.txt"
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const crypto = require("node:crypto");
+            const dir = "release";
+            const exts = [".dmg", ".zip", ".exe", ".AppImage", ".deb"];
+            const lines = [];
+            for (const entry of fs.readdirSync(dir)) {
+              const full = path.join(dir, entry);
+              if (!fs.statSync(full).isFile()) continue;
+              if (!exts.some((ext) => entry.endsWith(ext))) continue;
+              const hash = crypto.createHash("sha256").update(fs.readFileSync(full)).digest("hex");
+              lines.push(`${hash}  ${entry}`);
+            }
+            lines.sort();
+            fs.writeFileSync(process.argv[1], lines.join("\n") + "\n", "utf8");
+          ' "$SUM_FILE"
+          if [ -s "$SUM_FILE" ]; then
+            gh release upload "$TAG" "$SUM_FILE" --clobber
+          fi

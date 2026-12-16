@@ -1,6 +1,6 @@
 {
   "name": "50-milliarden-mall",
-  "version": "3.6.0",
+  "version": "3.7.0",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -10,7 +10,7 @@
     "type": "git",
     "url": "https://github.com/Moinhallo12045/50-milliarden-mall.git"
   },
-  "description": "First-Person 3D Incremental / Prestige-Runner: Gib 50 Milliarden Euro aus, bevor die Polizei eintrifft.",
+  "description": "First-Person 3D Incremental / Prestige-Runner: Gib 50 Milliarden Huebenthaler aus, bevor die Polizei eintrifft.",
   "scripts": {
     "dev": "vite",
     "sync:tokens": "node scripts/sync-token-stats.mjs",
@@ -31,10 +31,10 @@
     "three": "^0.174.0"
   },
   "devDependencies": {
-    "electron": "^35.1.5",
-    "electron-builder": "^26.0.12",
+    "electron": "^45.8.0",
+    "electron-builder": "^26.18.0",
     "vite": "^6.2.0",
-    "vitest": "^3.0.9"
+    "vitest": "^3.2.4"
   },
   "build": {
     "appId": "com.moinhallo.mall50b",

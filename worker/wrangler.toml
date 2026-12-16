@@ -17,3 +17,11 @@ head_sampling_rate = 1
 [vars]
 GITHUB_OWNER = "Moinhallo12045"
 GITHUB_REPO = "50-milliarden-mall"
+
+[[ratelimits]]
+name = "FEEDBACK_RATE_LIMITER"
+namespace_id = "1001"
+
+[ratelimits.simple]
+limit = 5
+period = 60

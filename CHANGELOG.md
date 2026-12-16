@@ -2,6 +2,23 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.7 – 2026-12-16
+
+### Kritische Fixes, UX & Kontraste
+- **Echter Endlos-Modus & reparierter Fortschritts-Cache:** Nach dem 50-Mrd.-Sieg läuft im Endlos-Modus kein Polizei-Countdown mehr ab (Timer zeigt `∞ Laufzeit`, keine Polizei-Vignette/Anfahrt mehr) und die Zielanzeige zeigt echte `> 100 %`-Werte, ohne im Folgerun über den DOM-Cache einzufrieren (`setTextCached` setzt `__goalPctNode` und `__nsTextNode` sauber zurück).
+- **Kontextsensitiver 2D-Skilltree (Hauptmenü, Terminal, Sieg, Polizei):** Das Öffnen des Skilltrees aus dem Hauptmenü oder nach dem 50-Mrd.-Sieg zeigt nicht länger *„POLIZEI IST EINGETROFFEN“*, blinkende rote Vignette oder eine `0`-Abrechnung, sondern passende Header (*Hauptmenü-Werkstatt* bzw. *50 Milliarden geschafft! 🏆*).
+- **Kontrast- & Lesbarkeits-Feinschliff (Darkmode & Lightmode):** Intro-Cutscene-Untertitel sind im Standard-Darkmode jetzt gestochen scharf hell auf den dunklen Kinobalken (`#f4efe2`), alle 4 Skilltree-Äste, SVG-Linien, Slot-Kabinett, Brass-Texte und Turbo-Badges nutzen dedizierte kontraststarke Theme-Tokens (≥ 4,5:1).
+- **Stabiles HUD, faires Mid-Run-Skilltree-Verhalten & QoL:** Event-Pfeil kollidiert nicht mehr mit dem oberen HUD-Block; `policeDelay`-Käufe mitten im Run addieren die Zeit sofort, während Mid-Run-Respecs Timer, Bargeld und Buffs fair kappen; Pause, Tab-Wechsel & Fenster-Schließen speichern dauerhaftes Cashback zuverlässig; `0 %`-Lautstärke bleibt nach Neustart erhalten; *„Zurück ins Hauptmenü“* in der Pause schützt mit 2-Stufen-Bestätigung vor versehentlichem Run-Abbruch; offenes Feedback-Modal und Slotmachine-Spin-Timer schließen sauber bei Phasenwechsel; alle 10 skalierenden Skilltree-Vorschauen respektieren `MAX`; `[Q]` gibt vor Freischaltung klares Feedback; Automation-Popups zeigen exakt den abgerechneten Betrag.
+
+### Sicherheit, Worker, Electron & Datenschutz
+- **Cloudflare-Worker & Feedback-Pipeline gehärtet:** Natives Cloudflare `[[ratelimits]]`-Binding (`5/60 s`) plus LRU-Isolate-Fallback (ohne Map-Clear-Reset), Streaming-Body-Reader mit hartem `16 KB`-Byte-Limit, serverseitige Markdown-Montage mit `@mention`-, Issue-Referenz- (`#123`) & Tracking-Bild-Schutz, `AbortSignal.timeout(8 s)` + `try/catch`, minimaler `/health`-Endpoint und striktes Verbot von `Origin: null` (Desktop-App sendet sicher über Main-Process-IPC `desktop:submitFeedback`).
+- **Electron-Härtung & Update auf Electron 45:** Upgrade auf `electron@45.8.0` & `electron-builder@26.18.0` (0 Runtime-CVEs!), `DEV_URL` und DevTools/Reload nur im unkompilierten Dev-Modus, strikte `file://`-Navigations- und `senderFrame`-IPC-Prüfung, gedrosseltes `desktop:lockPointer` und `.catch()` auf `shell.openExternal`.
+- **Savegame, CSP, Installer & CI/CD:** Unsignierten Legacy-v1/v2-Tamper-Bypass geschlossen, `canonicalStringify` mit Tiefenlimit & `Object.hasOwn`, Skilltree-`parentId`-Durchsetzung beim Laden, enge Production-CSP per Vite-Build-Plugin (`object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, nur GitHub-API & Worker in `connect-src`), `.dev.vars*`/Key-Endungen in `.gitignore`, sichereres `mkdtempSync`/`lstatSync`-Staging + Post-Swap-`codesign` in `scripts/install-mac-app.mjs`, SHA-gepinnte GitHub-Actions-Workflows mit Tag-Prüfung & `SHA256SUMS` sowie bereinigte lokale `.git/config`.
+
+### Performance-Sprung Teil 2 & Schlankheit
+- **Drastische Draw-Call-Reduktion (~2.000 → < 300):** `THREE.InstancedMesh` für Cash-Partikel (`180 → 0..1 DC`), 48 Rolltreppenstufen (`288 → 2 DCs`), 36 Truck-Geldpaletten inkl. Banderolen (`252 → 4 DCs`), 16 First-Person-Hand-Bündel (`96 → 1 DC`) und ~30 Förderband-Kisten (`~180 → 1 DC`); 28 geklonte Förderband-Materialien/-Texturen auf 2 geteilte Materialien mit UV-Skalierung reduziert.
+- **Charakter-Rig-Sharing, 0 Shader-Stutter & 0-GC Hot-Loop:** Geteilte Geometrien & Material-Caches + Einzelmaterial-Torso + `.dispose()`-Helfer in `characterRig.js`; Polizei-`PointLight`s bleiben ohne Sichtbarkeits-Toggle `visible` (kein Shader-Recompile-Ruckler bei `16 s`), 2 unnötige permanente `PointLight`s (`bayLight`, `roomLight`) durch emissive Leuchten ersetzt; `RoomEnvironment.dispose()` & Lazy-`UnrealBloomPass` (0 Bloom-VRAM in *Leistung*); gecachtes `Intl.NumberFormat('de-DE')`; `onUELogoReady` Doppel-Render behoben; `three`-Vendor-Chunk-Splitting in `vite.config.js` und Entfernung von Dead Code/CSS/Textur-Funktionen.
+
 ## 3.6 – 2026-12-16
 
 ### Balancing & Endgame-Progression

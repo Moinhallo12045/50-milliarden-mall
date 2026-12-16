@@ -155,6 +155,8 @@ function setTextCached(el, text) {
   el.__hudCacheKey = key;
   el.__moneyNodes = null;
   el.__kkTextNode = null;
+  el.__goalPctNode = null;
+  el.__nsTextNode = null;
   el.textContent = next;
 }
 
@@ -253,6 +255,7 @@ export function createUIController({
     bestShop: document.getElementById('hud-best-shop'),
     autoBadge: document.getElementById('hud-auto-badge'),
     liveRate: document.getElementById('hud-live-rate'),
+    timerCaptionText: document.getElementById('hud-timer-caption-text'),
     endlessTag: document.getElementById('hud-endless-tag'),
     timer: document.getElementById('hud-timer'),
     spentLabel: document.getElementById('hud-spent-label'),
@@ -275,7 +278,6 @@ export function createUIController({
     qbAutomation: document.getElementById('qb-automation'),
     qbPickup: document.getElementById('qb-pickup'),
     crosshair: document.getElementById('crosshair'),
-    lockHint: document.getElementById('hud-lock-hint'),
     prompt: document.getElementById('hud-prompt'),
     promptText: document.getElementById('hud-prompt-text'),
     promptSub: document.getElementById('hud-prompt-sub'),
@@ -440,7 +442,10 @@ export function createUIController({
   }
 
   let resetConfirmArmed = false;
-  let selectedSkillId = 'autoInteract';
+  let resetConfirmTimerId = null;
+  let menuConfirmArmed = false;
+  let menuConfirmTimerId = null;
+  let selectedSkillId = 'capacity';
   let howtoOpen = false;
   let settingsOpen = false;
   let creditsOpen = false;
@@ -451,6 +456,8 @@ export function createUIController({
   let lastFallbackIssueUrl = '';
   let slotBetFraction = 0.25;
   let slotSpinning = false;
+  let slotSpinIntervalId = null;
+  let slotSpinTimeoutId = null;
 
   const systemDarkQuery =
     typeof window !== 'undefined' && window.matchMedia
@@ -736,11 +743,31 @@ export function createUIController({
     el.overlaySettings.classList.add('hidden');
   }
 
+  function disarmConfirmButtons() {
+    if (resetConfirmTimerId) {
+      window.clearTimeout(resetConfirmTimerId);
+      resetConfirmTimerId = null;
+    }
+    resetConfirmArmed = false;
+    el.btnResetSave.textContent = 'Spielstand zurücksetzen';
+    el.btnPrestigeReset.textContent = 'Spielstand löschen';
+    el.btnTitleReset.textContent = 'Spielstand löschen';
+
+    if (menuConfirmTimerId) {
+      window.clearTimeout(menuConfirmTimerId);
+      menuConfirmTimerId = null;
+    }
+    menuConfirmArmed = false;
+    el.btnPauseMainmenu.textContent = 'Zurück ins Hauptmenü';
+  }
+
   function handleResetButtonClick(btn) {
     if (!resetConfirmArmed) {
       resetConfirmArmed = true;
       btn.textContent = 'Wirklich alles löschen? Nochmal klicken!';
-      window.setTimeout(() => {
+      if (resetConfirmTimerId) window.clearTimeout(resetConfirmTimerId);
+      resetConfirmTimerId = window.setTimeout(() => {
+        resetConfirmTimerId = null;
         resetConfirmArmed = false;
         el.btnResetSave.textContent = 'Spielstand zurücksetzen';
         el.btnPrestigeReset.textContent = 'Spielstand löschen';
@@ -748,11 +775,41 @@ export function createUIController({
       }, 4500);
       return;
     }
-    resetConfirmArmed = false;
-    el.btnResetSave.textContent = 'Spielstand zurücksetzen';
-    el.btnPrestigeReset.textContent = 'Spielstand löschen';
-    el.btnTitleReset.textContent = 'Spielstand löschen';
+    disarmConfirmButtons();
     onResetSave();
+  }
+
+  function handlePauseMainmenuClick() {
+    if (!menuConfirmArmed) {
+      menuConfirmArmed = true;
+      const runKk = calculateKronkorken(gameState.run?.runSpent ?? 0);
+      el.btnPauseMainmenu.textContent =
+        runKk > 0
+          ? `Run abbrechen (+${formatInteger(runKk)} KK verfallen)? Nochmal klicken!`
+          : 'Laufenden Run wirklich abbrechen? Nochmal klicken!';
+      if (menuConfirmTimerId) window.clearTimeout(menuConfirmTimerId);
+      menuConfirmTimerId = window.setTimeout(() => {
+        menuConfirmTimerId = null;
+        menuConfirmArmed = false;
+        el.btnPauseMainmenu.textContent = 'Zurück ins Hauptmenü';
+      }, 4500);
+      return;
+    }
+    disarmConfirmButtons();
+    onReturnToMainMenu();
+  }
+
+  function cancelSlotSpin() {
+    if (slotSpinIntervalId) {
+      window.clearInterval(slotSpinIntervalId);
+      slotSpinIntervalId = null;
+    }
+    if (slotSpinTimeoutId) {
+      window.clearTimeout(slotSpinTimeoutId);
+      slotSpinTimeoutId = null;
+    }
+    slotSpinning = false;
+    el.slotReels.forEach((r) => r.classList.remove('spinning'));
   }
 
   // Event-Bindings
@@ -776,7 +833,7 @@ export function createUIController({
   el.btnTitleQuit.addEventListener('click', () => onQuitApp?.());
   el.btnCloseUpgrades.addEventListener('click', onCloseUpgrades);
   el.btnResume.addEventListener('click', onResume);
-  el.btnPauseMainmenu.addEventListener('click', onReturnToMainMenu);
+  el.btnPauseMainmenu.addEventListener('click', handlePauseMainmenuClick);
   el.btnPrestigeMainmenu.addEventListener('click', onReturnToMainMenu);
   el.btnEarlyPrestige.addEventListener('click', onEarlyPrestige);
   el.btnResetSave.addEventListener('click', () => handleResetButtonClick(el.btnResetSave));
@@ -840,7 +897,10 @@ export function createUIController({
   }
 
   // Geheime Slotmachine Buttons
-  el.btnCloseSlot.addEventListener('click', onCloseSlotmachine);
+  el.btnCloseSlot.addEventListener('click', () => {
+    cancelSlotSpin();
+    onCloseSlotmachine();
+  });
   for (const btn of document.querySelectorAll('.slot-bet-btn')) {
     btn.addEventListener('click', () => {
       slotBetFraction = Number(btn.dataset.frac) || 0.25;
@@ -865,14 +925,20 @@ export function createUIController({
     el.slotResultBanner.textContent = 'Walzen drehen sich…';
     const symbols = ['🪙', '🥤', '7️⃣', '🍋'];
     el.slotReels.forEach((r) => r.classList.add('spinning'));
-    const spinInterval = window.setInterval(() => {
+    if (slotSpinIntervalId) window.clearInterval(slotSpinIntervalId);
+    slotSpinIntervalId = window.setInterval(() => {
       el.slotReels.forEach((r) => {
         r.textContent = symbols[Math.floor(Math.random() * symbols.length)];
       });
     }, 85);
 
-    window.setTimeout(() => {
-      window.clearInterval(spinInterval);
+    if (slotSpinTimeoutId) window.clearTimeout(slotSpinTimeoutId);
+    slotSpinTimeoutId = window.setTimeout(() => {
+      slotSpinTimeoutId = null;
+      if (slotSpinIntervalId) {
+        window.clearInterval(slotSpinIntervalId);
+        slotSpinIntervalId = null;
+      }
       el.slotReels.forEach((r, i) => {
         r.classList.remove('spinning');
         r.textContent = res.outcome.reels[i];
@@ -897,6 +963,10 @@ export function createUIController({
         if (res.kronkorkenWon > 0) {
           el.slotResultBanner.appendChild(document.createTextNode(`  •  +${res.kronkorkenWon} `));
           el.slotResultBanner.appendChild(createKronkorkenSVG());
+        } else if (res.capReached) {
+          el.slotResultBanner.appendChild(
+            document.createTextNode('  •  (Kronkorken-Run-Limit erreicht)'),
+          );
         }
       }
       renderSlotmachineModal();
@@ -981,7 +1051,7 @@ export function createUIController({
         input.placeholder = DEFAULT_BOT_NAMES[i];
         input.addEventListener('keydown', (ev) => {
           ev.stopPropagation();
-          if (ev.key === 'Enter') input.blur();
+          if (ev.key === 'Enter' || ev.key === 'Escape') input.blur();
         });
         input.addEventListener('change', () => {
           onBotNameChange(i, input.value);
@@ -1023,48 +1093,65 @@ export function createUIController({
     }
     if (key === 'billSize') {
       const curStyle = getBillStyle(level);
-      const nxtStyle = getBillStyle(level + 1);
       const curMult = getBillValueMultiplier(perm);
+      if (isMax) {
+        return `${curStyle.name} (×${formatInteger(curMult)} – MAX)`;
+      }
+      const nxtStyle = getBillStyle(level + 1);
       return `${curStyle.name} (×${formatInteger(curMult)}) → ${nxtStyle.name} (×${formatInteger(curMult * 2)})`;
     }
     if (key === 'policeDelay') {
       const curSec = getRunDuration(perm);
-      return `${curSec} Sek. → ${curSec + POLICE_DELAY_PER_LEVEL} Sek.`;
+      return isMax
+        ? `${curSec} Sek. Laufzeit (MAX)`
+        : `${curSec} Sek. → ${curSec + POLICE_DELAY_PER_LEVEL} Sek.`;
     }
     if (key === 'capacity') {
       const cur = getMaxCapacity(perm);
+      if (isMax) {
+        return `Tragekapazität: ${formatAmountNumber(cur)} Huebenthaler (MAX)`;
+      }
       const nxt = getMaxCapacity({ ...perm, capacity: level + 1 });
       return `Tragekapazität: ${formatAmountNumber(cur)} → ${formatAmountNumber(nxt)} Huebenthaler`;
     }
     if (key === 'speed') {
       const cur = getWalkSpeed(perm);
-      const nxt = getWalkSpeed({ ...perm, speed: level + 1 });
-      return isMax ? `${cur.toFixed(1)} m/s (MAX)` : `${cur.toFixed(1)} m/s → ${nxt.toFixed(1)} m/s`;
+      const curFmt = cur.toFixed(1).replace('.', ',');
+      if (isMax) return `${curFmt} m/s (MAX)`;
+      const nxtFmt = getWalkSpeed({ ...perm, speed: level + 1 }).toFixed(1).replace('.', ',');
+      return `${curFmt} m/s → ${nxtFmt} m/s`;
     }
     if (key === 'checkout') {
       const cur = getCheckoutMultiplier(perm);
-      const nxt = getCheckoutMultiplier({ ...perm, checkout: level + 1 });
-      return `Kassier-Multiplikator: ×${cur.toFixed(2)} → ×${nxt.toFixed(2)}`;
+      const curFmt = cur.toFixed(2).replace('.', ',');
+      if (isMax) return `Kassier-Multiplikator: ×${curFmt} (MAX)`;
+      const nxtFmt = getCheckoutMultiplier({ ...perm, checkout: level + 1 }).toFixed(2).replace('.', ',');
+      return `Kassier-Multiplikator: ×${curFmt} → ×${nxtFmt}`;
     }
     if (key === 'pickup') {
       const cur = getPickupRate(perm);
+      if (isMax) return `Aufhebe-Tempo: ${formatAmountNumber(cur)}/s (MAX)`;
       const nxt = getPickupRate({ ...perm, pickup: level + 1 });
       return `Aufhebe-Tempo: ${formatAmountNumber(cur)}/s → ${formatAmountNumber(nxt)}/s`;
     }
     if (key === 'automation') {
       const effLv = getEffectiveAutomationLevel(perm);
       const curStats = getAutomationStats(perm, run.runSpent);
+      const shopRef = curStats.targetShop?.shortName || 'Top-Laden';
+      if (isMax) {
+        return `Vollautomatik (an ${shopRef}): ${formatAmountNumber(curStats.throughputPerSec)}/s (MAX)`;
+      }
       const nxtStats = getAutomationStats({ ...perm, automation: level + 1 }, run.runSpent);
       if (effLv === 0) {
-        return `Handarbeit → EG-Bänder-Einwurf (${formatAmountNumber(nxtStats.beltUnloadRate)}/s)`;
+        return `Handarbeit → EG-Bänder-Einwurf (${formatAmountNumber(nxtStats.beltUnloadRate)}/s an ${nxtStats.targetShop.shortName})`;
       }
       if (effLv === 1) {
-        return `EG-Bänder → + 1.-OG-Aufzug (${formatAmountNumber(nxtStats.autoUnloadRate)}/s)`;
+        return `EG-Bänder → + 1.-OG-Aufzug (${formatAmountNumber(nxtStats.autoUnloadRate)}/s an ${nxtStats.targetShop.shortName})`;
       }
       if (effLv === 2) {
-        return `Teilautomatik → Vollautomatik ab Van (${formatAmountNumber(nxtStats.throughputPerSec)}/s)`;
+        return `Teilautomatik → Vollautomatik ab Van (${formatAmountNumber(nxtStats.throughputPerSec)}/s an ${nxtStats.targetShop.shortName})`;
       }
-      return `${formatAmountNumber(curStats.throughputPerSec)}/s → ${formatAmountNumber(nxtStats.throughputPerSec)}/s`;
+      return `Vollautomatik (${shopRef}): ${formatAmountNumber(curStats.throughputPerSec)}/s → ${formatAmountNumber(nxtStats.throughputPerSec)}/s`;
     }
     if (key === 'bots') {
       const nextCount = level + 1;
@@ -1075,14 +1162,16 @@ export function createUIController({
         : `${curLabel} → ${nextLabel} (nächster: ${meta.botNames[level] ?? `Bot ${nextCount}`})`;
     }
     if (key === 'logisticsSpeed') {
-      const cur = getLogisticsSpeedMultiplier(perm);
-      const nxt = getLogisticsSpeedMultiplier({ ...perm, logisticsSpeed: level + 1 });
-      return isMax ? `×${cur.toFixed(2)} Tempo (MAX)` : `×${cur.toFixed(2)} Tempo → ×${nxt.toFixed(2)} Tempo`;
+      const curFmt = getLogisticsSpeedMultiplier(perm).toFixed(2).replace('.', ',');
+      if (isMax) return `×${curFmt} Tempo (MAX)`;
+      const nxtFmt = getLogisticsSpeedMultiplier({ ...perm, logisticsSpeed: level + 1 }).toFixed(2).replace('.', ',');
+      return `×${curFmt} Tempo → ×${nxtFmt} Tempo`;
     }
     if (key === 'logisticsCapacity') {
-      const cur = getLogisticsCapacityMultiplier(perm);
-      const nxt = getLogisticsCapacityMultiplier({ ...perm, logisticsCapacity: level + 1 });
-      return isMax ? `×${cur.toFixed(2)} Kapa (MAX)` : `×${cur.toFixed(2)} Kapa → ×${nxt.toFixed(2)} Kapa`;
+      const curFmt = getLogisticsCapacityMultiplier(perm).toFixed(2).replace('.', ',');
+      if (isMax) return `×${curFmt} Kapa (MAX)`;
+      const nxtFmt = getLogisticsCapacityMultiplier({ ...perm, logisticsCapacity: level + 1 }).toFixed(2).replace('.', ',');
+      return `×${curFmt} Kapa → ×${nxtFmt} Kapa`;
     }
     return '';
   }
@@ -1109,7 +1198,7 @@ export function createUIController({
     const hotkeySuffix = def.hotkey ? ` [${def.hotkey}]` : '';
     el.inspTitle.textContent = `${def.icon} ${def.name}${hotkeySuffix}`;
     el.inspBranch.textContent = branch.label;
-    el.inspBranch.style.background = `${branch.color}1e`;
+    el.inspBranch.style.background = `color-mix(in srgb, ${branch.color} 15%, transparent)`;
     el.inspBranch.style.color = branch.color;
 
     if (el.inspCurrency) {
@@ -1211,28 +1300,48 @@ export function createUIController({
 
   function renderPrestigeModal() {
     const { meta, run, phase } = gameState;
-    const isTerminalMode = phase === 'upgrades';
+    const ctx = phase === 'upgrades' ? 'terminal' : (gameState.skilltreeContext || 'police');
+    const isTerminalMode = ctx === 'terminal';
+    const isTitleMode = ctx === 'title';
+    const isVictoryMode = ctx === 'victory';
     const completedRunNo = Math.max(1, meta.runNumber - 1);
 
     if (el.skilltreeModePill) {
-      el.skilltreeModePill.textContent = isTerminalMode
-        ? 'UPGRADE-TERMINAL (TIMER PAUSIERT)'
-        : 'POLIZEI IST EINGETROFFEN';
-      el.skilltreeModePill.className = isTerminalMode ? 'tag tag-brass' : 'tag tag-crimson';
+      if (isTerminalMode) {
+        el.skilltreeModePill.textContent = 'UPGRADE-TERMINAL (TIMER PAUSIERT)';
+        el.skilltreeModePill.className = 'tag tag-brass';
+      } else if (isTitleMode) {
+        el.skilltreeModePill.textContent = 'HAUPTMENÜ-WERKSTATT';
+        el.skilltreeModePill.className = 'tag tag-emerald';
+      } else if (isVictoryMode) {
+        el.skilltreeModePill.textContent = '50 MILLIARDEN GESCHAFFT! 🏆';
+        el.skilltreeModePill.className = 'tag tag-brass';
+      } else {
+        el.skilltreeModePill.textContent = 'POLIZEI IST EINGETROFFEN';
+        el.skilltreeModePill.className = 'tag tag-crimson';
+      }
     }
     if (el.skilltreeModalTitle) {
-      el.skilltreeModalTitle.textContent = isTerminalMode
-        ? '2D-Skilltree (Dauerhafte Upgrades)'
-        : 'Run-Abrechnung & 2D-Skilltree';
+      el.skilltreeModalTitle.textContent =
+        isTerminalMode || isTitleMode
+          ? '2D-Skilltree (Dauerhafte Upgrades)'
+          : isVictoryMode
+            ? 'Sieg-Auswertung & 2D-Skilltree'
+            : 'Run-Abrechnung & 2D-Skilltree';
     }
 
     el.prestigeRunPill.textContent = isTerminalMode
       ? `RUN #${meta.runNumber} AKTIV`
-      : `RUN #${completedRunNo} ABGESCHLOSSEN`;
+      : isTitleMode
+        ? `BEREIT FÜR RUN #${meta.runNumber}`
+        : isVictoryMode
+          ? `RUN #${completedRunNo} GEWONNEN`
+          : `RUN #${completedRunNo} ABGESCHLOSSEN`;
     setMoney(el.skilltreeCashbackTotal, meta.cashback);
     setKronkorken(el.prestigeKkTotal, meta.kronkorken, { suffix: ' Kronkorken' });
 
-    el.prestigeStatsGrid?.classList.toggle('hidden', isTerminalMode);
+    const showStats = !isTerminalMode && !isTitleMode;
+    el.prestigeStatsGrid?.classList.toggle('hidden', !showStats);
     el.skilltreeShopsBox?.classList.toggle('hidden', !isTerminalMode);
     el.skilltreeFooterTerminal?.classList.toggle('hidden', !isTerminalMode);
     el.skilltreeFooterPrestige?.classList.toggle('hidden', isTerminalMode);
@@ -1240,11 +1349,14 @@ export function createUIController({
     if (isTerminalMode) {
       renderShopsProgressStrip();
     } else {
-      setMoney(el.prestigeRunSpent, run.runSpent);
-      setKronkorken(el.prestigeKkEarned, run.lastKronkorkenEarned, { prefix: '+' });
-      setMoney(el.prestigeBestRun, meta.bestRunSpent);
-      setMoney(el.prestigeBotSpent, (run.botSpent ?? 0) + (run.automationSpent ?? 0));
+      if (showStats) {
+        setMoney(el.prestigeRunSpent, run.runSpent);
+        setKronkorken(el.prestigeKkEarned, run.lastKronkorkenEarned, { prefix: '+' });
+        setMoney(el.prestigeBestRun, meta.bestRunSpent);
+        setMoney(el.prestigeBotSpent, (run.botSpent ?? 0) + (run.automationSpent ?? 0));
+      }
       el.btnNextRun.textContent = `Run #${meta.runNumber} starten`;
+      el.btnPrestigeMainmenu.textContent = isTitleMode ? 'Zurück ins Hauptmenü' : 'Hauptmenü';
     }
 
     const invested = calculateTotalInvested(meta.permUpgrades);
@@ -1278,7 +1390,11 @@ export function createUIController({
       path.setAttribute('vector-effect', 'non-scaling-stroke');
       path.setAttribute(
         'stroke',
-        owned ? branch.color : unlocked ? 'rgba(20, 66, 47, 0.35)' : 'rgba(120, 113, 99, 0.25)',
+        owned
+          ? branch.color
+          : unlocked
+            ? 'var(--tree-line-unlocked)'
+            : 'var(--tree-line-locked)',
       );
       path.setAttribute('stroke-width', owned ? '2.6' : '1.6');
       path.setAttribute('stroke-linecap', 'round');
@@ -1342,8 +1458,9 @@ export function createUIController({
       btn.addEventListener('mouseenter', () => renderSkillInspector(id));
       btn.addEventListener('focus', () => renderSkillInspector(id));
       btn.addEventListener('click', () => {
+        const wasSelected = selectedSkillId === id;
         renderSkillInspector(id);
-        if (affordable) {
+        if (wasSelected && affordable) {
           onBuyPermUpgrade(id);
           renderPrestigeModal();
         }
@@ -1372,12 +1489,12 @@ export function createUIController({
         ? `👑 NEUER PERSONAL BEST & SUB-30-LEGENDE! (${formatTimer(run.elapsed)})`
         : `👑 SUB-30-ENDGAME-LEGENDE GESCHAFFT! (${formatTimer(run.elapsed)})`;
     } else if (isSub60) {
-      const delta30 = (run.elapsed - SPEEDRUN_LEGEND_SECONDS).toFixed(1);
+      const delta30 = (run.elapsed - SPEEDRUN_LEGEND_SECONDS).toFixed(1).replace('.', ',');
       el.victoryPbBadge.textContent = run.victoryIsNewPB
         ? `🔥 NEUER PB & SUB-60 (${formatTimer(run.elapsed)}) – noch ${delta30} s bis Sub-30!`
         : `🔥 SUB-60 GESCHAFFT (${formatTimer(run.elapsed)}) – Endgame-Ziel: unter 00:30.0!`;
     } else {
-      const delta = (run.elapsed - SPEEDRUN_TARGET_SECONDS).toFixed(1);
+      const delta = (run.elapsed - SPEEDRUN_TARGET_SECONDS).toFixed(1).replace('.', ',');
       el.victoryPbBadge.textContent = run.victoryIsNewPB
         ? `⭐ NEUER PERSONAL BEST (${formatTimer(run.elapsed)}) – noch ${delta} s bis Sub-60!`
         : `Speedrun-Ziel: Noch ${delta} s schneller für Sub-60 (Endgame: Sub-30)!`;
@@ -1412,8 +1529,16 @@ export function createUIController({
       el.titleSaveSummary.append(
         document.createTextNode(`Stand: Run #${meta.runNumber} • `),
         createKronkorkenSVG(),
-        document.createTextNode(` ${formatInteger(meta.kronkorken)} • Rekord: `),
-        document.createTextNode(formatAmountNumber(meta.bestRunSpent)),
+        document.createTextNode(` ${formatInteger(meta.kronkorken)}`),
+      );
+      if (meta.cashback > 0) {
+        el.titleSaveSummary.append(
+          document.createTextNode(` • Cashback: ${formatAmountNumber(meta.cashback)}`),
+          createUESymbolSpan(),
+        );
+      }
+      el.titleSaveSummary.append(
+        document.createTextNode(` • Rekord: ${formatAmountNumber(meta.bestRunSpent)}`),
         createUESymbolSpan(),
         document.createTextNode(meta.victories > 0 ? ` • Siege: ${meta.victories}` : ''),
       );
@@ -1427,37 +1552,67 @@ export function createUIController({
     el.cutsceneCaption.textContent = text;
   }
 
-  function setLockHintVisible(visible) {
-    el.lockHint.classList.toggle('hidden', !visible);
-  }
+  let lastArrowVisible = false;
+  let lastArrowAngle = null;
+  let lastArrowText = '';
 
   function updateEventArrow(info) {
     if (!info || gameState.phase !== 'playing') {
-      el.eventArrow.classList.add('hidden');
+      if (lastArrowVisible) {
+        lastArrowVisible = false;
+        el.eventArrow.classList.add('hidden');
+      }
       return;
     }
-    el.eventArrow.classList.remove('hidden');
-    el.eventArrowIcon.style.transform = `rotate(${Math.round(info.angleDeg)}deg)`;
-    el.eventArrowText.textContent = `${info.label} • ${Math.max(1, Math.round(info.dist))} m`;
+    if (!lastArrowVisible) {
+      lastArrowVisible = true;
+      el.eventArrow.classList.remove('hidden');
+    }
+    const deg = Math.round(info.angleDeg);
+    if (deg !== lastArrowAngle) {
+      lastArrowAngle = deg;
+      el.eventArrowIcon.style.transform = `rotate(${deg}deg)`;
+    }
+    const text = `${info.label} • ${Math.max(1, Math.round(info.dist))} m`;
+    if (text !== lastArrowText) {
+      lastArrowText = text;
+      el.eventArrowText.textContent = text;
+    }
   }
 
   function syncPhase() {
     const { phase, meta } = gameState;
     const inCutscene = phase === 'intro';
     const inSkilltree = phase === 'prestige' || phase === 'upgrades';
+    const ctx = phase === 'upgrades' ? 'terminal' : (gameState.skilltreeContext || 'police');
 
     el.cutsceneOverlay.classList.toggle('hidden', !inCutscene);
-    el.hud.classList.toggle('hidden', phase === 'title' || inCutscene);
+    el.hud.classList.toggle(
+      'hidden',
+      phase === 'title' || inCutscene || (phase === 'prestige' && ctx === 'title'),
+    );
     el.overlayTitle.classList.toggle('hidden', phase !== 'title');
     el.overlaySlot.classList.toggle('hidden', phase !== 'slotmachine');
     el.overlayPause.classList.toggle('hidden', phase !== 'paused');
     el.overlayPrestige.classList.toggle('hidden', !inSkilltree);
     el.overlayVictory.classList.toggle('hidden', phase !== 'victory');
 
+    // Warn-Vignette sofort aktualisieren (auch in statischen Menüs!)
+    const showPoliceVignette =
+      (phase === 'prestige' && ctx === 'police') ||
+      (phase === 'playing' && !gameState.run?.endlessContinued && (gameState.run?.timeRemaining ?? 999) <= 15);
+    el.vignette.classList.toggle('hidden', !showPoliceVignette);
+
+    if (phase !== 'slotmachine') {
+      cancelSlotSpin();
+    }
+    disarmConfirmButtons();
+
     if (phase !== 'title' && phase !== 'paused') {
       closeHowto();
       closeSettings();
       closeCredits();
+      closeFeedback();
     }
 
     el.muteText.textContent = meta.muted ? 'Ton Aus' : 'Ton An';
@@ -1468,20 +1623,39 @@ export function createUIController({
     if (phase === 'victory') renderVictoryModal();
   }
 
-  function updateHUD({ floor, activeZone, activeAction, liveSpendPerSec = 0 }) {
+  let viewportW = typeof window !== 'undefined' ? window.innerWidth : 1280;
+  let viewportH = typeof window !== 'undefined' ? window.innerHeight : 720;
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', () => {
+      viewportW = window.innerWidth;
+      viewportH = window.innerHeight;
+    });
+  }
+
+  function updateHUD({ floor, activeZone, activeAction, liveSpendPerSec = 0, precomputedBuffs = null, precomputedAutoStats = null }) {
     const { meta, run, phase } = gameState;
     const maxCap = getMaxCapacity(meta.permUpgrades);
     const fillRatio = maxCap > 0 ? Math.min(1, run.carriedCash / maxCap) : 0;
-    const buffs = gameState.getBuffs();
+    const buffs = precomputedBuffs || gameState.getBuffs();
     const hasAutoE = (meta.permUpgrades.autoInteract ?? 0) >= 1;
     const hasMobile = (meta.permUpgrades.mobileBanking ?? 0) >= 1;
     const hasTurbo = (meta.permUpgrades.turboSkill ?? 0) >= 1;
 
-    // Vignette & Timer
-    const urgent = phase === 'playing' && run.timeRemaining <= 15;
-    const showVignette = urgent || phase === 'prestige';
+    // Vignette & Timer (im Endlos-Modus kein roter Countdown mehr!)
+    const ctx = phase === 'upgrades' ? 'terminal' : (gameState.skilltreeContext || 'police');
+    const urgent = phase === 'playing' && !run.endlessContinued && run.timeRemaining <= 15;
+    const showVignette = urgent || (phase === 'prestige' && ctx === 'police');
     el.vignette.classList.toggle('hidden', !showVignette);
-    setTextCached(el.timer, formatTimer(run.timeRemaining));
+    if (el.timerCaptionText) {
+      setTextCached(
+        el.timerCaptionText,
+        run.endlessContinued ? 'ENDLOS-MODUS • LAUFZEIT' : 'POLIZEI TRIFFT EIN IN',
+      );
+    }
+    setTextCached(
+      el.timer,
+      run.endlessContinued ? `∞ ${formatTimer(run.elapsed)}` : formatTimer(run.timeRemaining),
+    );
     el.timer.classList.toggle('danger', urgent);
     el.endlessTag.classList.toggle('hidden', !run.endlessContinued);
 
@@ -1493,11 +1667,17 @@ export function createUIController({
     // Aktive Boost-Banner
     el.buffGoldCase.classList.toggle('hidden', run.goldCaseTimer <= 0);
     if (run.goldCaseTimer > 0) {
-      setTextCached(el.buffGoldCase, `💼 GOLDKOFFER 5× TEMPO • ${run.goldCaseTimer.toFixed(1)}s`);
+      setTextCached(
+        el.buffGoldCase,
+        `💼 GOLDKOFFER 5× TEMPO • ${run.goldCaseTimer.toFixed(1).replace('.', ',')}s`,
+      );
     }
     el.buffTurbo.classList.toggle('hidden', run.turboActiveTimer <= 0);
     if (run.turboActiveTimer > 0) {
-      setTextCached(el.buffTurbo, `⚡ TURBO 3× KASSE • ${run.turboActiveTimer.toFixed(1)}s`);
+      setTextCached(
+        el.buffTurbo,
+        `⚡ TURBO 3× KASSE • ${run.turboActiveTimer.toFixed(1).replace('.', ',')}s`,
+      );
     }
 
     // Oben Links
@@ -1513,7 +1693,7 @@ export function createUIController({
       suffix: '/s)',
     });
 
-    const autoStats = getAutomationStats(meta.permUpgrades, run.runSpent, buffs);
+    const autoStats = precomputedAutoStats || getAutomationStats(meta.permUpgrades, run.runSpent, buffs);
     el.autoBadge.classList.toggle('active', autoStats.beltsActive);
     if (!autoStats.beltsActive) {
       setTextCached(el.autoBadge, `${autoStats.stageLabel} ([4] Maschinen)`);
@@ -1528,15 +1708,16 @@ export function createUIController({
 
     // Oben Mitte Fortschritt
     setMoney(el.spentLabel, run.runSpent);
-    const goalPct = Math.min(100, (run.runSpent / GOAL_AMOUNT) * 100);
+    const rawGoalPct = (run.runSpent / GOAL_AMOUNT) * 100;
+    const goalPct = Math.min(100, rawGoalPct);
     const visualGoalPct =
       run.runSpent <= 0
         ? 0
         : Math.max(goalPct, Math.min(99, (Math.log10(Math.max(1, run.runSpent)) / Math.log10(GOAL_AMOUNT)) * 100));
     if (run.endlessContinued) {
-      setTextCached(el.goalLabel, `50 Mrd. geschafft! (${goalPct.toFixed(0)} %)`);
+      setTextCached(el.goalLabel, `50 Mrd. geschafft! (${formatInteger(rawGoalPct)} %)`);
     } else {
-      const pctText = goalPct >= 0.1 ? `${goalPct.toFixed(1)} %` : '<0,1 %';
+      const pctText = goalPct >= 0.1 ? `${goalPct.toFixed(1).replace('.', ',')} %` : '<0,1 %';
       const goalKey = `G:${pctText}`;
       if (el.goalLabel.__hudCacheKey !== goalKey) {
         el.goalLabel.__hudCacheKey = goalKey;
@@ -1653,11 +1834,11 @@ export function createUIController({
     el.turboWidget.classList.toggle('hidden', !hasTurbo);
     if (hasTurbo) {
       if (run.turboActiveTimer > 0) {
-        setTextCached(el.turboStatus, `AKTIV ${run.turboActiveTimer.toFixed(1)}s`);
+        setTextCached(el.turboStatus, `AKTIV ${run.turboActiveTimer.toFixed(1).replace('.', ',')}s`);
         el.turboStatus.className = 'turbo-status active';
         setWidthPctCached(el.turboFill, (run.turboActiveTimer / 6) * 100);
       } else if (run.turboCooldown > 0) {
-        setTextCached(el.turboStatus, `LÄDT ${run.turboCooldown.toFixed(1)}s`);
+        setTextCached(el.turboStatus, `LÄDT ${run.turboCooldown.toFixed(1).replace('.', ',')}s`);
         el.turboStatus.className = 'turbo-status cooldown';
         setWidthPctCached(el.turboFill, Math.max(0, 100 - (run.turboCooldown / TURBO_COOLDOWN) * 100));
       } else {
@@ -1678,7 +1859,7 @@ export function createUIController({
     el.crosshair.classList.toggle('active', Boolean(activeAction));
     if (!activeZone || phase !== 'playing') {
       el.prompt.classList.add('hidden');
-      return;
+      return anyAffordable;
     }
 
     el.prompt.classList.remove('hidden');
@@ -1717,14 +1898,14 @@ export function createUIController({
     } else if (activeZone.type === 'belt') {
       if (!autoStats.beltsActive) {
         el.prompt.classList.add('hidden');
-        return;
+        return anyAffordable;
       }
       el.prompt.classList.remove('locked');
       if (run.carriedCash <= 0.01) {
         setTextCached(el.promptText, '📦 Band-Einwurf bereit (Teilautomatik)');
         setTextCached(
           el.promptSub,
-          `Hol Geld am Van → liefert an ${autoStats.targetShop.name} (${autoStats.targetShop.floorLabel})`,
+          `Mit Bargeld einfach hier stehen bleiben (kein [F] nötig) → liefert an ${autoStats.targetShop.name}`,
         );
         el.promptBarWrap.classList.add('hidden');
       } else {
@@ -1749,7 +1930,7 @@ export function createUIController({
         setTextCached(el.promptText, 'Geld-Aufzug bereit zum Auto-Abladen');
         setTextCached(
           el.promptSub,
-          `Liefert automatisch an ${autoStats.targetShop.name} (${autoStats.targetShop.floorLabel})`,
+          `Einfach mit Bargeld stehen bleiben (kein [F] nötig) → liefert an ${autoStats.targetShop.name}`,
         );
         el.promptBarWrap.classList.add('hidden');
       } else {
@@ -1789,6 +1970,7 @@ export function createUIController({
         setWidthPctCached(el.promptBar, fillRatio * 100);
       }
     }
+    return anyAffordable;
   }
 
   // Pooled 3D-to-2D projected floating +Huebenthaler & NPC/Thomas speech bubbles
@@ -1828,8 +2010,8 @@ export function createUIController({
   }
 
   function updateFloatingTexts(dt, camera) {
-    const width = window.innerWidth;
-    const height = window.innerHeight;
+    const width = viewportW;
+    const height = viewportH;
     const hideAll = gameState.phase === 'title' || gameState.phase === 'intro';
 
     for (let i = 0; i < MAX_FLOATS; i++) {
@@ -1877,7 +2059,6 @@ export function createUIController({
     setTitleTips,
     hideLoadingScreen,
     setCutsceneCaption,
-    setLockHintVisible,
     updateEventArrow,
     applyTheme,
     openHowto,
