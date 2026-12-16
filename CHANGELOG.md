@@ -2,6 +2,12 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.1.1 – 2026-12-16
+
+### Neu
+- **macOS-DMG-Installer im Banknoten-Darkmode:** Maßgeschneiderter HiDPI-/Retina-DMG-Hintergrund (`@1x` & `@2x` Multi-Resolution-TIFF) im Tannengrün-/Messing-Gold-Banknoten-Design mit Guilloché-Rosetten, `ue`-Siegel, integrierten Glaskarten (inkl. im Hell- & Dunkelmodus lesbarer Namensschilder), goldenem Drag-&-Drop-Medaillon in Richtung „Programme“ und eigenem DMG-Volume-Badge-Icon.
+- **Windows-Setup-Assistent (NSIS) im Banknoten-Darkmode:** Eigene Willkommensseite auf Deutsch & Englisch (`build/installer.nsh`), handgestaltete unskalierte 24-Bit-BMP-Seitenleiste (`164×314`) und Kopfzeile (`150×57`) mit App-Icon & `ue`-Emblem sowie ein 7-stufiges mehrauflösendes Windows-Icon (`build/icon.ico`, `16 px` bis `256 px`).
+
 ## 3.1 – 2026-12-16
 
 ### Neu

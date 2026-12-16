@@ -7,9 +7,9 @@ Ein First-Person 3D Incremental & Prestige-Runner-Spiel mit **Three.js**, **Vite
 - **Web-Version (GitHub Pages):** https://moinhallo12045.github.io/50-milliarden-mall/
 - **Desktop-Apps (macOS Apple Silicon & Intel, Windows Setup & Portable, Linux AppImage & deb):** [GitHub Releases](https://github.com/Moinhallo12045/50-milliarden-mall/releases)
 
-## Features (Version 3.1)
+## Features (Version 3.1.1)
 
-- **Edler Banknoten-Darkmode + Theme-Wahl (`Dunkel / Hell / System`):** Handgemachtes Tannengrün-Anthrazit-/Messing-Gold-UI inkl. Loading Screen, vollwertigem Hauptmenü, **Credits mit echter KI-Token-Statistik**, **Einstellungen** (Lautstärke-Slider, Maus-Empfindlichkeit, Theme, Grafik & Bot-Namen), schlankem HUD sowie dem echten **`ue`-Logo** als Huebenthaler-Währungssymbol.
+- **Edler Banknoten-Darkmode + Theme-Wahl (`Dunkel / Hell / System`) & gestaltete Desktop-Installer:** Handgemachtes Tannengrün-Anthrazit-/Messing-Gold-UI inkl. Loading Screen, vollwertigem Hauptmenü, **Credits mit echter KI-Token-Statistik**, **Einstellungen** (Lautstärke-Slider, Maus-Empfindlichkeit, Theme, Grafik & Bot-Namen), schlankem HUD, dem echten **`ue`-Logo** als Huebenthaler-Währungssymbol sowie passenden Banknoten-Darkmode-Installern für **macOS (`.dmg`)** und **Windows (`Setup.exe`)**.
 - **Breitere 2-Etagen-Mall, hohler Van & kaputte Glasfront:** Ausbalanciertes Tageslicht, 7 individuell gestaltete Markenschilder, echte mechanisch laufende **3D-Rolltreppen** mit Sicherheits-Kammplatten, hohler beleuchteter Banktransporter mit sichtbarem 50-Mrd.-Geldberg, zersprungene Glasfront an der Einschlagsstelle, animiertes Crash-Intro mit Glassplittern & Camera-Shake, realistisches Draußen und Polizei, die erst in den letzten 16 Sekunden anrückt.
 - **Schwarze `ue`-Caps & `ue clothing`-Merch:** Alle Mall-Besucher, Mitläufer-Bots und Laden-Verkäufer tragen schwarze `ue`-Caps und authentische `ueclothing.de`-Streetwear-Drops (mit nahtlosem Hüft-/Knie-Rig).
 - **2D-Kronkorken-Skilltree (14 Knoten):** Gezackte Sunset-Wellen-Kronkorken als Prestige-Währung, **Start-Level für alle 5 Run-Upgrades**, *Geld-Staubsauger (Auto-[E])*, *Smartphone-Banking*, *Goldkoffer (5×)*, *Turbo-Taste `[Q]` (3×)* und **„↺ Skilltree zurücksetzen“** (100 % Erstattung).

@@ -1,6 +1,6 @@
 {
   "name": "50-milliarden-mall",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -64,8 +64,31 @@
         "zip"
       ]
     },
+    "dmg": {
+      "title": "50-Milliarden-Mall ${version}",
+      "badgeIcon": "build/icon.icns",
+      "background": "build/background.png",
+      "iconSize": 112,
+      "iconTextSize": 12,
+      "window": {
+        "width": 660,
+        "height": 420
+      },
+      "contents": [
+        {
+          "x": 176,
+          "y": 182
+        },
+        {
+          "x": 484,
+          "y": 182,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    },
     "win": {
-      "icon": "build/icon.png",
+      "icon": "build/icon.ico",
       "target": [
         {
           "target": "nsis",
@@ -84,6 +107,22 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeader": "build/installerHeader.bmp",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/installerSidebar.bmp",
+      "include": "build/installer.nsh",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "50-Milliarden-Mall",
+      "uninstallDisplayName": "50-Milliarden-Mall",
+      "runAfterFinish": true,
+      "multiLanguageInstaller": true,
+      "installerLanguages": [
+        "de_DE",
+        "en_US"
+      ],
       "artifactName": "50-Milliarden-Mall-${version}-win-${arch}-Setup.${ext}"
     },
     "portable": {
