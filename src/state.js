@@ -91,6 +91,7 @@ function createDefaultMeta() {
     volume: 0.75,
     mouseSensitivity: 1.0,
     highQuality: true,
+    theme: 'dark', // 'dark' | 'light' | 'system' — Darkmode als Standard!
     introSeen: false,
     botNames: [...DEFAULT_BOT_NAMES],
     permUpgrades: createDefaultPermUpgrades(),
@@ -178,6 +179,10 @@ function sanitizeMeta(raw) {
   // Einmal-Migration von v1/v2 `hype` -> `kronkorken`
   const rawKronkorken = raw.kronkorken !== undefined ? raw.kronkorken : raw.hype;
 
+  const validTheme = raw.theme === 'light' || raw.theme === 'system' || raw.theme === 'dark'
+    ? raw.theme
+    : 'dark';
+
   return {
     version: 3,
     kronkorken: int(rawKronkorken, 0),
@@ -196,6 +201,7 @@ function sanitizeMeta(raw) {
     mouseSensitivity: clamp(raw.mouseSensitivity, 0.4, 2.5, 1.0),
     // Hohe Grafik als Standard (bei Migration von alten Saves ohne v3-Flag ebenfalls auf true heben)
     highQuality: raw.version >= 3 ? Boolean(raw.highQuality) : true,
+    theme: validTheme,
     introSeen: Boolean(raw.introSeen),
     botNames: sanitizeBotNames(raw.botNames),
     permUpgrades,
@@ -247,13 +253,21 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
           if (parsed && parsed.format === 'mall50b_v3' && parsed.data && typeof parsed.sig === 'string') {
             const sanitized = sanitizeMeta(parsed.data);
             const expectedSig = computeSaveSignature(sanitized);
-            if (parsed.sig !== expectedSig) {
+            // Kompatibilität mit v3.0-Ständen (vor Einführung des `theme`-Feldes)
+            let matchesLegacyV30 = false;
+            if (parsed.sig !== expectedSig && parsed.data.theme === undefined) {
+              const withoutTheme = { ...sanitized };
+              delete withoutTheme.theme;
+              matchesLegacyV30 = parsed.sig === computeSaveSignature(withoutTheme);
+            }
+            if (parsed.sig !== expectedSig && !matchesLegacyV30) {
               // Manipulation im localStorage erkannt -> sicher zurücksetzen!
               state.tamperDetected = true;
               state.meta = createDefaultMeta();
               save();
             } else {
               state.meta = sanitized;
+              if (matchesLegacyV30) save();
             }
           } else if (parsed && typeof parsed === 'object' && !parsed.format) {
             // Saubere Einmal-Migration bestehender v1/v2-Spielstände auf signiertes v3-Format
@@ -632,6 +646,15 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     return state.meta.muted;
   }
 
+  function setTheme(nextTheme) {
+    if (nextTheme !== 'dark' && nextTheme !== 'light' && nextTheme !== 'system') {
+      return state.meta.theme;
+    }
+    state.meta.theme = nextTheme;
+    save();
+    return state.meta.theme;
+  }
+
   function toggleHighQuality() {
     state.meta.highQuality = !state.meta.highQuality;
     save();
@@ -677,6 +700,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     setBotName,
     setVolume,
     setMouseSensitivity,
+    setTheme,
     tickTimer,
     finishRunToPrestige,
     continueEndlessAfterVictory,

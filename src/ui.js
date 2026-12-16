@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import ueLogoUrl from './assets/ue-logo.png';
+import { CREDITS_TOKEN_STATS } from './creditsData.js';
 import {
   DEFAULT_BOT_NAMES,
   GOAL_AMOUNT,
@@ -173,6 +174,7 @@ export function createUIController({
   onToggleMute,
   onVolumeChange,
   onSensitivityChange,
+  onThemeChange,
   onToggleGraphics,
   onEarlyPrestige,
   onContinueEndless,
@@ -216,6 +218,7 @@ export function createUIController({
     eventArrowText: document.getElementById('hud-event-arrow-text'),
     bankingMode: document.getElementById('hud-banking-mode'),
     muteText: document.getElementById('hud-mute-text'),
+    quickBuyRow: document.querySelector('.quick-buy-row'),
     qbCapacity: document.getElementById('qb-capacity'),
     qbSpeed: document.getElementById('qb-speed'),
     qbCheckout: document.getElementById('qb-checkout'),
@@ -251,8 +254,18 @@ export function createUIController({
     btnTitleSettings: document.getElementById('btn-title-settings'),
     btnTitleHowto: document.getElementById('btn-title-howto'),
     btnTitleIntro: document.getElementById('btn-title-intro'),
+    btnTitleCredits: document.getElementById('btn-title-credits'),
     btnTitleReset: document.getElementById('btn-title-reset'),
     btnTitleQuit: document.getElementById('btn-title-quit'),
+
+    // Credits & Token-Statistik Modal
+    overlayCredits: document.getElementById('overlay-credits'),
+    btnCloseCredits: document.getElementById('btn-close-credits'),
+    creditsTokensInput: document.getElementById('credits-tokens-input'),
+    creditsTokensOutput: document.getElementById('credits-tokens-output'),
+    creditsTokensCache: document.getElementById('credits-tokens-cache'),
+    creditsTokensTotal: document.getElementById('credits-tokens-total'),
+    creditsTokensMeta: document.getElementById('credits-tokens-meta'),
 
     // How-To-Play Modal
     overlayHowto: document.getElementById('overlay-howto'),
@@ -266,6 +279,7 @@ export function createUIController({
     settingVolumeVal: document.getElementById('setting-volume-val'),
     settingSens: document.getElementById('setting-sens'),
     settingSensVal: document.getElementById('setting-sens-val'),
+    settingThemeVal: document.getElementById('setting-theme-val'),
     btnSettingsMute: document.getElementById('btn-settings-mute'),
     btnSettingsGraphics: document.getElementById('btn-settings-graphics'),
     settingsBotNamesList: document.getElementById('settings-bot-names-list'),
@@ -295,6 +309,7 @@ export function createUIController({
     btnResume: document.getElementById('btn-resume'),
     btnPauseSettings: document.getElementById('btn-pause-settings'),
     btnPauseHowto: document.getElementById('btn-pause-howto'),
+    btnPauseCredits: document.getElementById('btn-pause-credits'),
     btnEarlyPrestige: document.getElementById('btn-early-prestige'),
     btnPauseMainmenu: document.getElementById('btn-pause-mainmenu'),
     btnResetSave: document.getElementById('btn-reset-save'),
@@ -348,8 +363,44 @@ export function createUIController({
   let selectedSkillId = 'autoInteract';
   let howtoOpen = false;
   let settingsOpen = false;
+  let creditsOpen = false;
   let slotBetFraction = 0.25;
   let slotSpinning = false;
+
+  const systemDarkQuery =
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-color-scheme: dark)')
+      : null;
+
+  function applyTheme(mode = gameState.meta.theme || 'dark') {
+    const resolved =
+      mode === 'system' ? (systemDarkQuery?.matches ? 'dark' : 'light') : mode === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', resolved);
+  }
+
+  if (systemDarkQuery) {
+    systemDarkQuery.addEventListener('change', () => {
+      if (gameState.meta.theme === 'system') applyTheme('system');
+    });
+  }
+  applyTheme(gameState.meta.theme || 'dark');
+
+  function openCredits() {
+    creditsOpen = true;
+    el.creditsTokensInput.textContent = formatInteger(CREDITS_TOKEN_STATS.inputTokens);
+    el.creditsTokensOutput.textContent = formatInteger(CREDITS_TOKEN_STATS.outputTokens);
+    el.creditsTokensCache.textContent = formatInteger(CREDITS_TOKEN_STATS.cacheReadTokens);
+    el.creditsTokensTotal.textContent = formatInteger(CREDITS_TOKEN_STATS.totalProcessedTokens);
+    el.creditsTokensMeta.textContent =
+      `Direkte neue Tokens (Input + Output): ${formatInteger(CREDITS_TOKEN_STATS.totalBilledTokens)} • ` +
+      `${CREDITS_TOKEN_STATS.agentTurns} KI-Schritte • ${CREDITS_TOKEN_STATS.subagentsUsed} Subagenten`;
+    el.overlayCredits.classList.remove('hidden');
+  }
+
+  function closeCredits() {
+    creditsOpen = false;
+    el.overlayCredits.classList.add('hidden');
+  }
 
   function showToast(message, borderColor = '#14422f') {
     const node = document.createElement('div');
@@ -426,6 +477,9 @@ export function createUIController({
   el.btnTitleHowto.addEventListener('click', openHowto);
   el.btnPauseHowto.addEventListener('click', openHowto);
   el.btnCloseHowto.addEventListener('click', closeHowto);
+  el.btnTitleCredits.addEventListener('click', openCredits);
+  el.btnPauseCredits.addEventListener('click', openCredits);
+  el.btnCloseCredits.addEventListener('click', closeCredits);
   el.btnTitleReset.addEventListener('click', () => handleResetButtonClick(el.btnTitleReset));
   el.btnTitleQuit.addEventListener('click', () => onQuitApp?.());
   el.btnCloseUpgrades.addEventListener('click', onCloseUpgrades);
@@ -469,6 +523,15 @@ export function createUIController({
     onToggleGraphics();
     renderSettingsModal();
   });
+
+  for (const btn of document.querySelectorAll('.theme-opt-btn')) {
+    btn.addEventListener('click', () => {
+      const nextTheme = btn.dataset.themeOpt;
+      onThemeChange?.(nextTheme);
+      applyTheme(nextTheme);
+      renderSettingsModal();
+    });
+  }
 
   // Geheime Slotmachine Buttons
   el.btnCloseSlot.addEventListener('click', onCloseSlotmachine);
@@ -560,6 +623,15 @@ export function createUIController({
     el.btnSettingsGraphics.textContent = meta.highQuality
       ? 'Grafik: Hoch (Bloom & Schatten)'
       : 'Grafik: Leistung (Max. FPS)';
+
+    const themeLabels = { dark: 'Dunkel', light: 'Hell', system: 'System' };
+    const curTheme = meta.theme || 'dark';
+    el.settingThemeVal.textContent = themeLabels[curTheme] ?? 'Dunkel';
+    for (const btn of document.querySelectorAll('.theme-opt-btn')) {
+      const active = btn.dataset.themeOpt === curTheme;
+      btn.classList.toggle('btn-emerald', active);
+      btn.classList.toggle('btn-ivory', !active);
+    }
 
     // Bot-Namen-Editor: Bot #1 ist IMMER gesperrt auf „Thomas“!
     const countToShow = Math.max(6, Math.min(DEFAULT_BOT_NAMES.length, (meta.permUpgrades.bots || 0) + 4));
@@ -1078,6 +1150,7 @@ export function createUIController({
     if (phase !== 'title' && phase !== 'paused') {
       closeHowto();
       closeSettings();
+      closeCredits();
     }
 
     el.muteText.textContent = meta.muted ? 'Ton Aus' : 'Ton An';
@@ -1191,6 +1264,11 @@ export function createUIController({
       : inTerminal
         ? '🖥️ Terminal aktiv'
         : '🖥️ Terminal am Van';
+
+    // Option 2A (Schlankes HUD): Zeige die 5 Schnell-Kauf-Chips NUR am Terminal oder mit Mobile-Banking!
+    if (el.quickBuyRow) {
+      el.quickBuyRow.classList.toggle('hidden', !canUpgradeNow);
+    }
 
     let anyAffordable = false;
     const chipMap = [
@@ -1356,7 +1434,7 @@ export function createUIController({
   let floatCursor = 0;
   const projVec = new THREE.Vector3();
 
-  function spawnFloatingText(worldPos, text, colorHex = '#14422f', isSpeech = false, appendUE = false) {
+  function spawnFloatingText(worldPos, text, colorHex = null, isSpeech = false, appendUE = false) {
     const item = floats[floatCursor];
     floatCursor = (floatCursor + 1) % MAX_FLOATS;
     item.active = true;
@@ -1368,7 +1446,8 @@ export function createUIController({
     if (appendUE) {
       item.node.appendChild(createUESymbolSpan());
     }
-    item.node.style.color = colorHex;
+    // null -> nutzt kontraststarke Theme-CSS-Farbe (--bubble-ink / --emerald) statt unlesbarem Weiß-auf-Hell!
+    item.node.style.color = colorHex || '';
     item.node.className = isSpeech ? 'float-tag speech' : 'float-tag';
   }
 
@@ -1423,12 +1502,16 @@ export function createUIController({
     setCutsceneCaption,
     setLockHintVisible,
     updateEventArrow,
+    applyTheme,
     openHowto,
     closeHowto,
     isHowtoOpen: () => howtoOpen,
     openSettings,
     closeSettings,
     isSettingsOpen: () => settingsOpen,
+    openCredits,
+    closeCredits,
+    isCreditsOpen: () => creditsOpen,
     renderRunUpgradesModal,
     renderPrestigeModal,
     renderSlotmachineModal,

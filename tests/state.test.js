@@ -48,9 +48,11 @@ describe('game state v3.0: Huebenthaler, Kronkorken, Slotmachine, Bot-Lock & Tam
     expect(gs.setBotName(1, '<b>Huebi</b>')).toBe(true);
     expect(gs.meta.botNames[1]).toBe('bHuebi/b');
 
-    // Lautstärke & Maus-Empfindlichkeit speichern & neu laden
+    // Lautstärke, Maus-Empfindlichkeit & Theme (Darkmode als Default!) speichern & neu laden
+    expect(gs.meta.theme).toBe('dark');
     gs.setVolume(0.45);
     gs.setMouseSensitivity(1.65);
+    gs.setTheme('light');
 
     const reloaded = createGameState(storage);
     expect(reloaded.tamperDetected).toBe(false);
@@ -58,6 +60,7 @@ describe('game state v3.0: Huebenthaler, Kronkorken, Slotmachine, Bot-Lock & Tam
     expect(reloaded.meta.botNames[1]).toBe('bHuebi/b');
     expect(reloaded.meta.volume).toBeCloseTo(0.45, 5);
     expect(reloaded.meta.mouseSensitivity).toBeCloseTo(1.65, 5);
+    expect(reloaded.meta.theme).toBe('light');
   });
 
   it('migrates legacy v1/v2 saves cleanly (hype -> kronkorken, gambaDrops -> goldCaseDrops) and detects v3 tampering', () => {

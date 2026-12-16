@@ -7,10 +7,11 @@ Ein First-Person 3D Incremental & Prestige-Runner-Spiel mit **Three.js**, **Vite
 - **Web-Version (GitHub Pages):** https://moinhallo12045.github.io/50-milliarden-mall/
 - **Desktop-Apps (macOS Apple Silicon & Intel, Windows Setup & Portable, Linux AppImage & deb):** [GitHub Releases](https://github.com/Moinhallo12045/50-milliarden-mall/releases)
 
-## Features (Version 3.0)
+## Features (Version 3.1)
 
-- **Edler Banknoten- & Kaufhaus-Look:** Handgemachtes Elfenbein-/Tannengrün-/Messing-Gold-UI inkl. Loading Screen, vollwertigem Hauptmenü, **Einstellungen** (Lautstärke-Slider, Maus-Empfindlichkeit, Grafik & Bot-Namen) sowie dem echten **`ue`-Logo** als Huebenthaler-Währungssymbol.
-- **Breitere 2-Etagen-Mall & echtes Draußen:** Ausbalanciertes Tageslicht, großzügige Laufwege, echte mechanisch laufende **3D-Rolltreppen** mit Sicherheits-Kammplatten, schrumpfender 50-Mrd.-Geldberg im Transporter, realistische Straße/Parkplatz/Bäume/Skyline draußen und Polizei, die erst kurz vor Ablauf der Zeit anrückt.
+- **Edler Banknoten-Darkmode + Theme-Wahl (`Dunkel / Hell / System`):** Handgemachtes Tannengrün-Anthrazit-/Messing-Gold-UI inkl. Loading Screen, vollwertigem Hauptmenü, **Credits mit echter KI-Token-Statistik**, **Einstellungen** (Lautstärke-Slider, Maus-Empfindlichkeit, Theme, Grafik & Bot-Namen), schlankem HUD sowie dem echten **`ue`-Logo** als Huebenthaler-Währungssymbol.
+- **Breitere 2-Etagen-Mall, hohler Van & kaputte Glasfront:** Ausbalanciertes Tageslicht, 7 individuell gestaltete Markenschilder, echte mechanisch laufende **3D-Rolltreppen** mit Sicherheits-Kammplatten, hohler beleuchteter Banktransporter mit sichtbarem 50-Mrd.-Geldberg, zersprungene Glasfront an der Einschlagsstelle, animiertes Crash-Intro mit Glassplittern & Camera-Shake, realistisches Draußen und Polizei, die erst in den letzten 16 Sekunden anrückt.
+- **Schwarze `ue`-Caps & `ue clothing`-Merch:** Alle Mall-Besucher, Mitläufer-Bots und Laden-Verkäufer tragen schwarze `ue`-Caps und authentische `ueclothing.de`-Streetwear-Drops (mit nahtlosem Hüft-/Knie-Rig).
 - **2D-Kronkorken-Skilltree (14 Knoten):** Gezackte Sunset-Wellen-Kronkorken als Prestige-Währung, **Start-Level für alle 5 Run-Upgrades**, *Geld-Staubsauger (Auto-[E])*, *Smartphone-Banking*, *Goldkoffer (5×)*, *Turbo-Taste `[Q]` (3×)* und **„↺ Skilltree zurücksetzen“** (100 % Erstattung).
 - **4-Stufen-Automatisierung (Selbstkauf bei Run-Upgrades):** Handarbeit → Helfer-Bots (Bot #1 ist fest **Thomas** mit Spezi-Pausen!) → EG-Fließbänder & gläserner 1.-Stock-Geld-Aufzug → **Vollautomatik-Rohrpost & 6 fliegende 3D-Geld-Drohnen**.
 - **Geheime Hinterkammer & Slotmachine:** Versteckt hinter dem durchlaufbaren *„Huebenthaler werden hier akzeptiert!“*-Poster im Erdgeschoss – nur mit Cashback spielbar, spannende Varianz bei langfristig positiver Auszahlungsquote (`> 130 %`) + Bonus-Kronkorken.

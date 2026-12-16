@@ -1540,50 +1540,147 @@ function buildArmoredTruck() {
   truck.position.set(-6.5, 0, 6.2);
   truck.rotation.y = -0.75;
 
-  const hullMat = new THREE.MeshStandardMaterial({
-    color: '#1b4332',
-    metalness: 0.48,
-    roughness: 0.34,
+  // Helle, edle Zweifarb-Banktransporter-Karosserie (Silber-Weiß + Smaragdgrün + Messing-Gold) statt schwarzem Kasten!
+  const bodyWhiteMat = new THREE.MeshPhysicalMaterial({
+    color: '#e8edf2',
+    metalness: 0.32,
+    roughness: 0.24,
+    clearcoat: 0.65,
   });
-  const darkMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.55 });
+  const emeraldStripeMat = new THREE.MeshStandardMaterial({
+    color: '#14532d',
+    metalness: 0.42,
+    roughness: 0.3,
+  });
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: '#d4a843',
+    metalness: 0.85,
+    roughness: 0.22,
+  });
+  const interiorMat = new THREE.MeshStandardMaterial({
+    color: '#334155',
+    roughness: 0.68,
+    metalness: 0.35,
+  });
+  const darkMat = new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.62 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.9, roughness: 0.16 });
   const decalTex = makeTruckDecalTexture();
-  const decalMat = new THREE.MeshStandardMaterial({ map: decalTex, roughness: 0.36 });
+  const decalMat = new THREE.MeshStandardMaterial({ map: decalTex, roughness: 0.32 });
 
-  const cargo = new THREE.Mesh(
-    new THREE.BoxGeometry(2.9, 2.6, 5.2),
-    [decalMat, decalMat, hullMat, hullMat, hullMat, hullMat],
-  );
-  cargo.position.set(0, 1.9, 0.4);
-  cargo.rotation.z = -0.05;
-  truck.add(cargo);
+  // =========================================================================
+  // HOHLER, OFFENER LADERAUM (separate Wände, Dach & Boden -> KEINE Rückwand!)
+  // =========================================================================
+  const cargoGroup = new THREE.Group();
+  cargoGroup.rotation.z = -0.04;
+  truck.add(cargoGroup);
 
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(2.7, 2.0, 2.2), hullMat);
-  cab.position.set(0, 1.55, 3.8);
-  cab.rotation.z = -0.05;
-  truck.add(cab);
+  // Laderaumboden (Y = 0.72) & Dach (Y = 3.22)
+  const cargoFloor = new THREE.Mesh(new THREE.BoxGeometry(2.96, 0.2, 5.2), interiorMat);
+  cargoFloor.position.set(0, 0.72, 0.4);
+  const cargoRoof = new THREE.Mesh(new THREE.BoxGeometry(3.02, 0.22, 5.26), bodyWhiteMat);
+  cargoRoof.position.set(0, 3.22, 0.4);
+  // Geripptes Dach-Detail + grüner Zierstreifen
+  const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.08, 4.9), emeraldStripeMat);
+  roofTrim.position.set(0, 3.36, 0.4);
+  cargoGroup.add(cargoFloor, cargoRoof, roofTrim);
 
+  // Linke & rechte Außenwände mit BANK-EXPRESS-Aufdruck (offen nach hinten bei Z = -2.2!)
+  const wallGeo = new THREE.BoxGeometry(0.14, 2.42, 5.2);
+  const leftWall = new THREE.Mesh(wallGeo, [
+    interiorMat,
+    decalMat,
+    bodyWhiteMat,
+    bodyWhiteMat,
+    bodyWhiteMat,
+    bodyWhiteMat,
+  ]);
+  leftWall.position.set(-1.42, 1.98, 0.4);
+
+  const rightWall = new THREE.Mesh(wallGeo, [
+    decalMat,
+    interiorMat,
+    bodyWhiteMat,
+    bodyWhiteMat,
+    bodyWhiteMat,
+    bodyWhiteMat,
+  ]);
+  rightWall.position.set(1.42, 1.98, 0.4);
+
+  // Vordere Trennwand zur Fahrerkabine (Z = +2.94)
+  const bulkhead = new THREE.Mesh(new THREE.BoxGeometry(2.86, 2.42, 0.14), interiorMat);
+  bulkhead.position.set(0, 1.98, 2.94);
+
+  // Stabiler Heck-Türrahmen (links, rechts & oben — Mitte komplett offen!)
+  const frameTop = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.18, 0.18), brassMat);
+  frameTop.position.set(0, 3.16, -2.18);
+  for (const fx of [-1.42, 1.42]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.52, 0.18), brassMat);
+    post.position.set(fx, 1.98, -2.18);
+    cargoGroup.add(post);
+  }
+  cargoGroup.add(leftWall, rightWall, bulkhead, frameTop);
+
+  // Warmes Innenraum-Licht im offenen Laderaum -> lässt den 50-Mrd.-Geldberg richtig leuchten!
+  const bayLight = new THREE.PointLight('#fef9c3', 2.4, 9.5, 1.5);
+  bayLight.position.set(0, 2.85, -1.0);
+  cargoGroup.add(bayLight);
+
+  // =========================================================================
+  // GEFORMTE FAHRERKABINE (Motorhaube, Kühlergrill, Scheinwerfer, Spiegel!)
+  // =========================================================================
+  const cabMain = new THREE.Mesh(new THREE.BoxGeometry(2.74, 2.15, 1.85), bodyWhiteMat);
+  cabMain.position.set(0, 1.82, 3.85);
+  const cabStripe = new THREE.Mesh(new THREE.BoxGeometry(2.78, 0.36, 1.88), emeraldStripeMat);
+  cabStripe.position.set(0, 1.38, 3.85);
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(2.58, 1.15, 1.15), bodyWhiteMat);
+  hood.position.set(0, 1.32, 5.25);
+  hood.rotation.x = 0.08;
+
+  // Verchromter Kühlergrill + vordere Stoßstange + leuchtende Scheinwerfer
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.65, 0.12), rimMat);
+  grille.position.set(0, 1.16, 5.84);
+  const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.32, 0.34), darkMat);
+  frontBumper.position.set(0, 0.68, 5.88);
+  const headlightMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    emissive: '#fef9c3',
+    emissiveIntensity: 2.2,
+  });
+  for (const hx of [-0.98, 0.98]) {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 0.12), headlightMat);
+    hl.position.set(hx, 1.18, 5.84);
+    cargoGroup.add(hl);
+  }
+
+  // Windschutzscheibe & Seitenspiegel
   const windshield = new THREE.Mesh(
-    new THREE.BoxGeometry(2.3, 0.85, 0.12),
+    new THREE.BoxGeometry(2.36, 0.88, 0.12),
     new THREE.MeshPhysicalMaterial({
       color: '#38bdf8',
-      metalness: 0.8,
-      roughness: 0.12,
+      metalness: 0.72,
+      roughness: 0.1,
       transparent: true,
       opacity: 0.78,
     }),
   );
-  windshield.position.set(0, 1.95, 4.91);
-  truck.add(windshield);
+  windshield.position.set(0, 2.24, 4.78);
+  windshield.rotation.x = -0.14;
 
-  // Higher-Poly alloy wheels, bumpers & glowing headlights on the armored truck
+  for (const mx of [-1.52, 1.52]) {
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 0.2), darkMat);
+    mirror.position.set(mx, 2.15, 4.55);
+    cargoGroup.add(mirror);
+  }
+  cargoGroup.add(cabMain, cabStripe, hood, grille, frontBumper, windshield);
+
+  // Alufelgen, Reifen & Heck-Trittstufe
   const wheelGeo = new THREE.CylinderGeometry(0.56, 0.56, 0.44, 24);
-  const rimGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.47, 16);
-  const rimMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.85, roughness: 0.2 });
+  const rimGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.47, 16);
   for (const [wx, wz] of [
-    [-1.45, -1.2],
-    [1.45, -1.2],
-    [-1.45, 3.2],
-    [1.45, 3.2],
+    [-1.45, -1.15],
+    [1.45, -1.15],
+    [-1.45, 4.25],
+    [1.45, 4.25],
   ]) {
     const wheel = new THREE.Mesh(wheelGeo, darkMat);
     wheel.rotation.z = Math.PI / 2;
@@ -1593,79 +1690,85 @@ function buildArmoredTruck() {
     rim.position.set(wx, 0.56, wz);
     truck.add(wheel, rim);
   }
-  const rearBumper = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 2.75, 6, 12), rimMat);
+  const rearBumper = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 2.78, 6, 12), rimMat);
   rearBumper.rotation.z = Math.PI / 2;
-  rearBumper.position.set(0, 0.66, -2.3);
+  rearBumper.position.set(0, 0.56, -2.32);
   truck.add(rearBumper);
 
-  // Rear doors hinged at outer posts so they swing open dramatically on impact during the crash intro!
+  // Gepanzerte Hecktüren (weit aufgerissen -> voller Blick in den geldgefüllten Laderaum!)
   const leftDoorPivot = new THREE.Group();
-  leftDoorPivot.position.set(-1.35, 1.75, -2.18);
+  leftDoorPivot.position.set(-1.38, 1.98, -2.18);
   const rightDoorPivot = new THREE.Group();
-  rightDoorPivot.position.set(1.35, 1.75, -2.18);
+  rightDoorPivot.position.set(1.38, 1.98, -2.18);
 
-  const doorGeo = new THREE.BoxGeometry(1.28, 2.2, 0.16);
-  const leftDoor = new THREE.Mesh(doorGeo, hullMat);
-  leftDoor.position.set(0.64, 0, 0);
-  leftDoorPivot.add(leftDoor);
-  leftDoorPivot.rotation.y = -2.15;
+  const doorGeo = new THREE.BoxGeometry(1.32, 2.32, 0.14);
+  const leftDoor = new THREE.Mesh(doorGeo, bodyWhiteMat);
+  leftDoor.position.set(0.66, 0, 0);
+  const leftDoorStripe = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.34, 0.16), emeraldStripeMat);
+  leftDoorStripe.position.set(0.66, -0.35, 0);
+  leftDoorPivot.add(leftDoor, leftDoorStripe);
+  leftDoorPivot.rotation.y = 1.68;
 
-  const rightDoor = new THREE.Mesh(doorGeo, hullMat);
-  rightDoor.position.set(-0.64, 0, 0);
-  rightDoorPivot.add(rightDoor);
-  rightDoorPivot.rotation.y = 2.15;
+  const rightDoor = new THREE.Mesh(doorGeo, bodyWhiteMat);
+  rightDoor.position.set(-0.66, 0, 0);
+  const rightDoorStripe = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.34, 0.16), emeraldStripeMat);
+  rightDoorStripe.position.set(-0.66, -0.35, 0);
+  rightDoorPivot.add(rightDoor, rightDoorStripe);
+  rightDoorPivot.rotation.y = -1.68;
   truck.add(leftDoorPivot, rightDoorPivot);
 
-  // 36-bundle 50-Mrd. Huebenthaler Cash Mountain (shrinks linearly as the player spends toward 50 Mrd.!)
+  // =========================================================================
+  // 36 GROSSE, DEUTLICH SICHTBARE HUEBENTHALER-GELDPALETTEN IM HOHLEN LADERAUM + BODEN!
+  // =========================================================================
   const cashMat = new THREE.MeshStandardMaterial({
     color: '#22c55e',
     emissive: '#16a34a',
-    emissiveIntensity: 0.36,
-    roughness: 0.38,
+    emissiveIntensity: 0.45,
+    roughness: 0.34,
   });
   const bandMat = new THREE.MeshStandardMaterial({
-    color: '#d4a843',
-    emissive: '#854d0e',
-    emissiveIntensity: 0.25,
-    roughness: 0.3,
+    color: '#facc15',
+    emissive: '#a16207',
+    emissiveIntensity: 0.35,
+    roughness: 0.28,
   });
   const cashTopMat = new THREE.MeshStandardMaterial({
     map: makeTruckCashTopTexture(),
-    emissive: '#16a34a',
-    emissiveIntensity: 0.22,
-    roughness: 0.35,
+    emissive: '#22c55e',
+    emissiveIntensity: 0.32,
+    roughness: 0.3,
   });
   const bundleMats = [cashMat, cashMat, cashTopMat, cashMat, cashMat, cashMat];
 
-  // Ordered from deepest inside cargo bay (last to disappear) -> spilling onto floor (first to disappear!)
   const stackSpecs = [];
-  // 24 stacked pallets inside open rear cargo bay (3 layers × 4 cols × 2 depth rows)
-  for (let layer = 0; layer < 3; layer++) {
+  // 24 fette Geldpaletten IM offenen, beleuchteten Laderaum (von tief drinnen bis zur offenen Kante!)
+  for (let layer = 0; layer < 4; layer++) {
     for (let row = 0; row < 2; row++) {
-      for (let col = 0; col < 4; col++) {
+      for (let col = 0; col < 3; col++) {
         stackSpecs.push([
-          -0.9 + col * 0.6,
-          0.92 + layer * 0.3,
-          -1.45 - row * 0.55,
-          (col + layer) * 0.12,
+          -0.82 + col * 0.82,
+          1.0 + layer * 0.44,
+          -0.25 - row * 1.15,
+          (col - 1) * 0.08 + (layer % 2) * 0.05,
+          true, // große Palette im Laderaum
         ]);
       }
     }
   }
-  // 12 spilling bundles on the concourse floor right behind the open doors
+  // 12 herausgepurzelte Bündel weit sichtbar auf dem Mall-Boden hinter dem offenen Heck!
   const floorSpill = [
-    [-0.7, 0.2, -2.75, 0.3],
-    [0.05, 0.2, -2.7, -0.2],
-    [0.75, 0.2, -2.8, 0.45],
-    [-0.35, 0.48, -2.85, 0.15],
-    [0.35, 0.48, -2.85, -0.3],
-    [0.0, 0.74, -2.85, 0.5],
-    [-0.85, 0.18, -3.25, -0.5],
-    [-0.2, 0.2, -3.3, 0.25],
-    [0.52, 0.18, -3.28, -0.15],
-    [-0.45, 0.18, -3.72, 0.7],
-    [0.25, 0.18, -3.68, -0.4],
-    [0.0, 0.44, -3.38, 0.1],
+    [-0.9, 0.24, -2.75, 0.32, false],
+    [0.05, 0.24, -2.68, -0.18, false],
+    [0.92, 0.24, -2.82, 0.44, false],
+    [-0.45, 0.58, -2.85, 0.14, false],
+    [0.45, 0.58, -2.85, -0.28, false],
+    [0.0, 0.9, -2.85, 0.48, false],
+    [-1.05, 0.22, -3.45, -0.45, false],
+    [-0.22, 0.24, -3.55, 0.22, false],
+    [0.68, 0.22, -3.48, -0.16, false],
+    [-0.6, 0.22, -4.15, 0.65, false],
+    [0.35, 0.22, -4.1, -0.38, false],
+    [0.0, 0.54, -3.65, 0.12, false],
   ];
   for (const s of floorSpill) stackSpecs.push(s);
 
@@ -1673,28 +1776,33 @@ function buildArmoredTruck() {
   const cashPileGroup = new THREE.Group();
   truck.add(cashPileGroup);
 
-  for (const [cx, cy, cz, rotY] of stackSpecs) {
+  const bigPalletGeo = new THREE.BoxGeometry(0.72, 0.4, 0.92);
+  const bigStrapGeo = new THREE.BoxGeometry(0.11, 0.42, 0.94);
+  const spillGeo = new THREE.BoxGeometry(0.62, 0.32, 0.44);
+  const spillStrapGeo = new THREE.BoxGeometry(0.1, 0.34, 0.46);
+
+  for (const [cx, cy, cz, rotY, isBig] of stackSpecs) {
     const unit = new THREE.Group();
     unit.position.set(cx, cy, cz);
     unit.rotation.y = rotY;
-    const bundle = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.26, 0.36), bundleMats);
-    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.28, 0.38), bandMat);
-    strap.position.x = -0.14;
+    const bundle = new THREE.Mesh(isBig ? bigPalletGeo : spillGeo, bundleMats);
+    const strap = new THREE.Mesh(isBig ? bigStrapGeo : spillStrapGeo, bandMat);
+    strap.position.x = -0.16;
     unit.add(bundle, strap);
     cashPileGroup.add(unit);
     cashBundles.push(unit);
   }
 
-  // Flashing amber roof warning beacons
+  // Blinkende Warnleuchten auf dem Dach
   const beaconMat = new THREE.MeshStandardMaterial({
     color: '#f59e0b',
     emissive: '#f59e0b',
-    emissiveIntensity: 1.9,
+    emissiveIntensity: 2.0,
   });
   const beaconL = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 12), beaconMat);
-  beaconL.position.set(-0.9, 3.35, -1.6);
+  beaconL.position.set(-0.95, 3.55, -1.65);
   const beaconR = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 12), beaconMat);
-  beaconR.position.set(0.9, 3.35, -1.6);
+  beaconR.position.set(0.95, 3.55, -1.65);
   truck.add(beaconL, beaconR);
 
   const signTex = makeSignTexture(
@@ -1705,8 +1813,8 @@ function buildArmoredTruck() {
     '50 MRD.',
     { prefix: '50 Mrd.', suffix: '– [E] Bargeld holen' },
   );
-  const sign = makeDoubleSidedSign(4.0, 1.25, signTex);
-  sign.position.set(0, 4.18, -2.35);
+  const sign = makeDoubleSidedSign(4.2, 1.25, signTex);
+  sign.position.set(0, 4.42, -2.35);
   truck.add(sign);
 
   enableShadows(truck, true, true);
@@ -2413,6 +2521,466 @@ function buildChandelier(zPos) {
   return group;
 }
 
+/**
+ * 7 individuell handdesignte Markenschilder für die 7 Läden (jeder Laden mit eigener
+ * Architektur-Typografie, Farbpalette, Vektor-Emblem & echtem ue-Logo)!
+ */
+function makeShopBrandSignTexture(shop) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 896;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+
+  function render() {
+    const W = 896;
+    const H = 256;
+    ctx.clearRect(0, 0, W, H);
+
+    if (shop.id === 'kiosk') {
+      // Fröhliche Retro-Markisen-Optik: Creme + rot-weiße Markise oben + Spezi-Sunset-Streifen!
+      ctx.fillStyle = '#faf3e0';
+      ctx.fillRect(0, 0, W, H);
+      for (let x = 0; x < W; x += 56) {
+        ctx.fillStyle = (x / 56) % 2 === 0 ? '#dc2626' : '#fef9c3';
+        ctx.fillRect(x, 0, 56, 38);
+      }
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(8, 8, W - 16, H - 16);
+
+      // Kleines Spezi-Dosen-Emblem links
+      drawSpeziSunsetWaves(ctx, 42, 62, 68, 126);
+      ctx.strokeStyle = '#1c1330';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(42, 62, 68, 126);
+
+      ctx.fillStyle = '#0c4a6e';
+      ctx.font = '900 58px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('KIOSK & SÜSSIGKEITEN', 485, 114, 690);
+
+      drawCenteredTextWithUE(
+        ctx,
+        `SNACKS & SPEZI  •  ${formatAmountNumber(shop.baseSpendRate)}`,
+        '/Sek. • EG',
+        485,
+        192,
+        '800 30px system-ui, sans-serif',
+        '#c2410c',
+        44,
+        26,
+      );
+    } else if (shop.id === 'sneaker') {
+      // Urban Streetwear-Brand: Mattschwarz + knalliges Signal-Orange + schräge Speed-Streifen!
+      ctx.fillStyle = '#18181b';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#ea580c';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(220, 0);
+      ctx.lineTo(155, H);
+      ctx.lineTo(0, H);
+      ctx.closePath();
+      ctx.fill();
+
+      // Stilisierter Sneaker-Umriss in Weiß links
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(34, 152);
+      ctx.lineTo(66, 98);
+      ctx.lineTo(96, 122);
+      ctx.lineTo(148, 134);
+      ctx.quadraticCurveTo(164, 148, 154, 162);
+      ctx.lineTo(34, 162);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#18181b';
+      ctx.fillRect(34, 162, 122, 10);
+
+      ctx.strokeStyle = '#fb923c';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(8, 8, W - 16, H - 16);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'italic 900 62px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('SNEAKER-STORE', 525, 108, 620);
+
+      drawCenteredTextWithUE(
+        ctx,
+        `LIMITED DROPS  •  ${formatAmountNumber(shop.baseSpendRate)}`,
+        '/Sek. • EG',
+        525,
+        186,
+        '800 30px system-ui, sans-serif',
+        '#fb923c',
+        44,
+        26,
+      );
+    } else if (shop.id === 'electronics') {
+      // Sleeker Tech-Flagship-Look: Tiefblau-Metall + leuchtende Schaltkreis-Linien + Chip-Icon
+      const grad = ctx.createLinearGradient(0, 0, W, H);
+      grad.addColorStop(0, '#0f172a');
+      grad.addColorStop(1, '#1e3a8a');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 4;
+      for (const cy of [42, 214]) {
+        ctx.beginPath();
+        ctx.moveTo(28, cy);
+        ctx.lineTo(150, cy);
+        ctx.lineTo(175, cy + (cy < 100 ? 18 : -18));
+        ctx.stroke();
+      }
+      // Tech-Chip-Emblem links
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(52, 82, 86, 86);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(72, 102, 46, 46);
+
+      ctx.strokeStyle = '#60a5fa';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(8, 8, W - 16, H - 16);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '900 58px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('ELEKTRONIK-MARKT', 520, 108, 650);
+
+      drawCenteredTextWithUE(
+        ctx,
+        `8K & HIGH-END  •  ${formatAmountNumber(shop.baseSpendRate)}`,
+        '/Sek. • EG',
+        520,
+        186,
+        '800 30px system-ui, sans-serif',
+        '#7dd3fc',
+        44,
+        26,
+      );
+    } else if (shop.id === 'gucci') {
+      // Pariser Haute-Couture-Schild: Mattschwarz + gebürstetes Gold + ikonischer Grün-Rot-Grün-Webstreifen!
+      ctx.fillStyle = '#0e0e0d';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#14532d';
+      ctx.fillRect(0, 18, W, 14);
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillRect(0, 32, W, 16);
+      ctx.fillStyle = '#14532d';
+      ctx.fillRect(0, 48, W, 14);
+
+      ctx.strokeStyle = '#d4a843';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(10, 10, W - 20, H - 20);
+      ctx.lineWidth = 2;
+      ctx.strokeRect(24, 24, W - 48, H - 48);
+
+      ctx.fillStyle = '#f5d77f';
+      ctx.font = '700 62px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('G U C C I   B O U T I Q U E', 448, 126, 790);
+
+      drawCenteredTextWithUE(
+        ctx,
+        `HAUTE COUTURE  •  ${formatAmountNumber(shop.baseSpendRate)}`,
+        '/Sek. • EG',
+        448,
+        198,
+        '700 28px Georgia, serif',
+        '#d4a843',
+        42,
+        25,
+      );
+    } else if (shop.id === 'supercar') {
+      // Italienischer Motorsport-Showroom: Rosso Corsa Rot + Carbon-Winkel + Zielflagge!
+      ctx.fillStyle = '#111113';
+      ctx.fillRect(0, 0, W, H);
+      const grad = ctx.createLinearGradient(0, 0, W, 0);
+      grad.addColorStop(0, '#991b1b');
+      grad.addColorStop(0.55, '#dc2626');
+      grad.addColorStop(1, '#18181b');
+      ctx.fillStyle = grad;
+      ctx.fillRect(10, 10, W - 20, H - 20);
+
+      // Zielflaggen-Karo rechts
+      for (let r = 0; r < 6; r++) {
+        for (let c = 0; c < 3; c++) {
+          ctx.fillStyle = (r + c) % 2 === 0 ? '#ffffff' : '#18181b';
+          ctx.fillRect(W - 122 + c * 34, 24 + r * 34, 34, 34);
+        }
+      }
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(10, 10, W - 20, H - 20);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'italic 900 54px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('SUPERSPORTWAGEN', 392, 102, 690);
+
+      drawCenteredTextWithUE(
+        ctx,
+        `HYPERCAR SHOWROOM  •  ${formatAmountNumber(shop.baseSpendRate)}`,
+        '/Sek. • OG',
+        392,
+        184,
+        '800 29px system-ui, sans-serif',
+        '#fde047',
+        44,
+        26,
+      );
+    } else if (shop.id === 'island') {
+      // Tropisches Luxus-Resort: Lagunen-Türkis + goldene Sonne + Palmen-Silhouette
+      const grad = ctx.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, '#0f766e');
+      grad.addColorStop(0.65, '#14b8a6');
+      grad.addColorStop(1, '#f59e0b');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Goldene Sonne links
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(105, 128, 56, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#fef3c7';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(10, 10, W - 20, H - 20);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 58px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('PRIVATINSEL-MAKLER', 502, 104, 670);
+
+      drawCenteredTextWithUE(
+        ctx,
+        `SÜDSEE-ATOLLE  •  ${formatAmountNumber(shop.baseSpendRate)}`,
+        '/Sek. • OG',
+        502,
+        184,
+        '800 30px system-ui, sans-serif',
+        '#042f2e',
+        44,
+        26,
+      );
+    } else {
+      // Tier 7 – Raumfahrt-Kiosk: Weltraum-Indigo + Sternenfeld + gold-violette Orbital-Ringe!
+      const grad = ctx.createLinearGradient(0, 0, W, H);
+      grad.addColorStop(0, '#0f0a2a');
+      grad.addColorStop(0.5, '#2e1065');
+      grad.addColorStop(1, '#1e1b4b');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Funkelnde Sterne
+      ctx.fillStyle = '#fef9c3';
+      for (let i = 0; i < 42; i++) {
+        const sx = ((i * 137) % (W - 60)) + 30;
+        const sy = ((i * 73) % (H - 50)) + 25;
+        ctx.fillRect(sx, sy, i % 3 === 0 ? 4 : 2, i % 3 === 0 ? 4 : 2);
+      }
+
+      // Orbital-Emblem links
+      ctx.strokeStyle = '#d4a843';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.ellipse(106, 128, 66, 26, -0.4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#c084fc';
+      ctx.beginPath();
+      ctx.arc(106, 128, 28, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(10, 10, W - 20, H - 20);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 60px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('RAUMFAHRT-KIOSK', 515, 106, 650);
+
+      drawCenteredTextWithUE(
+        ctx,
+        `ORBIT & RAKETEN  •  ${formatAmountNumber(shop.baseSpendRate)}`,
+        '/Sek. • OG',
+        515,
+        186,
+        '800 30px system-ui, sans-serif',
+        '#fde047',
+        44,
+        26,
+      );
+    }
+
+    tex.needsUpdate = true;
+  }
+
+  render();
+  onUELogoReady(render);
+  return tex;
+}
+
+function makeCrackedGlassTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = 'rgba(186, 230, 253, 0.24)';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Realistische Spinnennetz-Glasrisse um die Einschlagsstelle
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+  ctx.lineWidth = 3;
+  const cx = 390;
+  const cy = 340;
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + 0.12;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    const midR = 110 + (i % 3) * 40;
+    const endR = 260 + (i % 4) * 55;
+    ctx.lineTo(cx + Math.cos(a) * midR, cy + Math.sin(a) * midR);
+    ctx.lineTo(cx + Math.cos(a + 0.08) * endR, cy + Math.sin(a + 0.08) * endR);
+    ctx.stroke();
+  }
+  ctx.lineWidth = 2;
+  for (const r of [60, 125, 200]) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Baut die komplette vordere Mall-Glasfassade:
+ * - Intakte Scheiben rechts & oben + Aluminiumpfosten
+ * - Zustand `intactPane` (für das Crash-Intro vor dem Aufprall!)
+ * - Zustand `brokenImpactGroup` (zackiges Einschlagsloch, dreieckige Restscherben im Rahmen,
+ *   gesprungene Nachbarscheibe & geknickter Stahlpfosten genau dort, wo der Van durchgekracht ist!)
+ */
+function buildShatteredEntranceFacade(glassMat, trimMat) {
+  const group = new THREE.Group();
+  const z = 11.2;
+
+  // Oberer Stahlträger
+  const frontHeader = new THREE.Mesh(new THREE.BoxGeometry(29, 3.8, 0.6), trimMat);
+  frontHeader.position.set(0, 11.9, z);
+  group.add(frontHeader);
+
+  // Intakte Scheibe ganz links (-14.0..-10.2) & rechts (+2.4..+14.0) + oberhalb des Einschlags (-10.2..-2.2, y: 4.8..10.0)
+  const crackedTex = makeCrackedGlassTexture();
+  const crackedGlassMat = new THREE.MeshPhysicalMaterial({
+    map: crackedTex,
+    transparent: true,
+    opacity: 0.72,
+    roughness: 0.12,
+    metalness: 0.15,
+    side: THREE.DoubleSide,
+  });
+
+  const farLeftPane = new THREE.Mesh(new THREE.BoxGeometry(3.8, 10, 0.22), crackedGlassMat);
+  farLeftPane.position.set(-12.1, 5, z);
+  const rightPane = new THREE.Mesh(new THREE.BoxGeometry(11.6, 10, 0.22), glassMat);
+  rightPane.position.set(8.2, 5, z);
+  const centerUpperPane = new THREE.Mesh(new THREE.BoxGeometry(12.6, 5.2, 0.22), crackedGlassMat);
+  centerUpperPane.position.set(-3.9, 7.4, z);
+  group.add(farLeftPane, rightPane, centerUpperPane);
+
+  // Intakte Vertikal-Pfosten (außerhalb des Einschlags)
+  for (const px of [-10.2, 2.4, 8.2]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 10, 0.34), trimMat);
+    post.position.set(px, 5, z);
+    group.add(post);
+  }
+  const midTransom = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.22, 0.32), trimMat);
+  midTransom.position.set(-3.9, 4.8, z);
+  group.add(midTransom);
+
+  // 1) Intakte Scheibe über dem Einschlagsloch (nur sichtbar VOR dem Durchbruch im Intro!)
+  const intactImpactPane = new THREE.Mesh(new THREE.BoxGeometry(8.2, 4.8, 0.22), glassMat);
+  intactImpactPane.position.set(-6.1, 2.4, z);
+  intactImpactPane.visible = false;
+  group.add(intactImpactPane);
+
+  // 2) Zersprungene Einschlagsstelle (-10.2..-2.0, y: 0..4.8) mit zackigen Rest-Glasspitzen & verbogenem Pfosten!
+  const brokenGroup = new THREE.Group();
+  const shardGlassMat = new THREE.MeshPhysicalMaterial({
+    color: '#e0f2fe',
+    transparent: true,
+    opacity: 0.62,
+    roughness: 0.06,
+    metalness: 0.25,
+    side: THREE.DoubleSide,
+  });
+
+  // Zackige dreieckige Glas-Reste rund um das Einschlagsloch im Rahmen
+  const jaggedTeeth = [
+    // Obere hängende Zacken entlang y = 4.75
+    [[-10.1, 4.75], [-8.8, 4.75], [-9.6, 3.35]],
+    [[-8.8, 4.75], [-7.1, 4.75], [-7.9, 3.85]],
+    [[-7.1, 4.75], [-5.2, 4.75], [-6.1, 4.1]],
+    [[-5.2, 4.75], [-3.4, 4.75], [-4.1, 3.6]],
+    [[-3.4, 4.75], [-2.0, 4.75], [-2.4, 2.95]],
+    // Linke Zacken am Pfosten x = -10.1
+    [[-10.1, 3.6], [-10.1, 1.9], [-9.1, 2.65]],
+    [[-10.1, 1.9], [-10.1, 0.2], [-8.9, 0.85]],
+    // Rechte Zacken am Rand x = -2.0
+    [[-2.0, 3.2], [-2.0, 1.5], [-2.95, 2.15]],
+    [[-2.0, 1.5], [-2.0, 0.1], [-2.85, 0.65]],
+  ];
+
+  for (const [[x1, y1], [x2, y2], [x3, y3]] of jaggedTeeth) {
+    const shape = new THREE.Shape();
+    shape.moveTo(x1, y1);
+    shape.lineTo(x2, y2);
+    shape.lineTo(x3, y3);
+    shape.closePath();
+    const tooth = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(shape, { depth: 0.08, bevelEnabled: false }),
+      shardGlassMat,
+    );
+    tooth.position.z = z - 0.04;
+    brokenGroup.add(tooth);
+  }
+
+  // Vom Laster nach innen weggeknickter Aluminium-Rahmenpfosten!
+  const bentPost = new THREE.Mesh(new THREE.BoxGeometry(0.24, 4.8, 0.32), trimMat);
+  bentPost.position.set(-5.8, 2.1, z - 0.85);
+  bentPost.rotation.x = -0.38;
+  bentPost.rotation.z = 0.24;
+  brokenGroup.add(bentPost);
+
+  group.add(brokenGroup);
+
+  function setShattered(isBroken) {
+    brokenGroup.visible = Boolean(isBroken);
+    intactImpactPane.visible = !isBroken;
+  }
+
+  setShattered(true);
+  return { group, setShattered };
+}
+
 function createCashParticleSystem(scene) {
   const MAX_PARTICLES = 180;
   const geo = new THREE.BoxGeometry(0.28, 0.03, 0.14);
@@ -2627,14 +3195,9 @@ export function buildMallWorld(scene) {
     }
   }
 
-  // Front entrance glass facade (wider 29 m mall front!)
-  const frontGlassLeft = new THREE.Mesh(new THREE.BoxGeometry(8.5, 10, 0.25), glassMat);
-  frontGlassLeft.position.set(-9.5, 5, 11.2);
-  const frontGlassRight = new THREE.Mesh(new THREE.BoxGeometry(8.5, 10, 0.25), glassMat);
-  frontGlassRight.position.set(9.5, 5, 11.2);
-  const frontHeader = new THREE.Mesh(new THREE.BoxGeometry(29, 3.8, 0.6), trimMat);
-  frontHeader.position.set(0, 11.9, 11.2);
-  mallGroup.add(frontGlassLeft, frontGlassRight, frontHeader);
+  // Front entrance glass facade — komplett mit zersprungener Einschlagsstelle!
+  const entranceFacade = buildShatteredEntranceFacade(glassMat, trimMat);
+  mallGroup.add(entranceFacade.group);
 
   // Semi-transparent skylight canopy
   const skylightRoof = new THREE.Mesh(
@@ -3160,23 +3723,22 @@ export function buildMallWorld(scene) {
       facadeGroup.add(post);
     }
 
-    const signTex = makeSignTexture(
-      shop.name,
-      '',
-      shop.color,
-      shop.id === 'gucci' ? '#121210' : '#143326',
-      `TIER ${shop.tier}`,
-      {
-        prefix: `Basis: ${formatAmountNumber(shop.baseSpendRate)}`,
-        suffix: `/Sek. • ${shop.floorLabel}`,
-      },
+    // Individuell gestaltetes 3D-Markenschild in echtem Leuchtkasten-Rahmen!
+    const signTex = makeShopBrandSignTexture(shop);
+    const signWidth = isBack ? 9.8 : isGroundFloor ? 7.0 : 7.4;
+    const signHeight = isGroundFloor ? 1.38 : 2.05;
+    const signCenterY = isGroundFloor ? alcoveHeight + 0.74 : alcoveHeight + 0.88;
+
+    const signBox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, signHeight + 0.14, signWidth + 0.16),
+      new THREE.MeshStandardMaterial({ color: '#18181b', metalness: 0.72, roughness: 0.25 }),
     );
-    const signWidth = isBack ? 9.4 : isGroundFloor ? 6.6 : 7.0;
-    const signHeight = isGroundFloor ? 1.32 : 2.0;
-    const signCenterY = isGroundFloor ? alcoveHeight + 0.72 : alcoveHeight + 0.85;
+    signBox.position.set(0.02, signCenterY, 0);
+    facadeGroup.add(signBox);
+
     const signMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(signWidth, signHeight),
-      new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ map: signTex, side: THREE.FrontSide }),
     );
     signMesh.rotation.y = -Math.PI / 2;
     signMesh.position.set(-0.12, signCenterY, 0);
@@ -3289,13 +3851,60 @@ export function buildMallWorld(scene) {
     truck.position.set(tx, 0, tz);
     truck.rotation.y = rotY;
 
-    // Hecktüren fliegen erst beim Aufprall dramatisch auf!
+    // Hecktüren fliegen erst beim Aufprall dramatisch auf + Glasscheibe zerspringt exakt bei t = 0.62!
     const doorT = THREE.MathUtils.clamp((t - 0.65) / 0.35, 0, 1);
-    truck.userData.leftDoorPivot.rotation.y = -2.15 * doorT;
-    truck.userData.rightDoorPivot.rotation.y = 2.15 * doorT;
-    truck.userData.cashPileGroup.visible = t >= 0.7;
+    truck.userData.leftDoorPivot.rotation.y = -2.28 * doorT;
+    truck.userData.rightDoorPivot.rotation.y = 2.28 * doorT;
+    truck.userData.cashPileGroup.visible = t >= 0.68;
     truck.userData.sign.visible = t >= 0.92;
     crashShards.visible = t >= 0.62;
+    entranceFacade.setShattered(t >= 0.62);
+  }
+
+  // Dynamisches 3D-Glassplitter-Partikelsystem für den Crash-Durchbruch im Intro!
+  const glassShardsPool = [];
+  const shardFlyGeo = new THREE.TetrahedronGeometry(0.18, 0);
+  const shardFlyMat = new THREE.MeshPhysicalMaterial({
+    color: '#e0f2fe',
+    transparent: true,
+    opacity: 0.78,
+    roughness: 0.08,
+    metalness: 0.3,
+  });
+  for (let i = 0; i < 42; i++) {
+    const m = new THREE.Mesh(shardFlyGeo, shardFlyMat);
+    m.visible = false;
+    scene.add(m);
+    glassShardsPool.push({
+      mesh: m,
+      vel: new THREE.Vector3(),
+      spin: new THREE.Vector3(),
+      life: 0,
+    });
+  }
+
+  function spawnGlassBurst(origin = new THREE.Vector3(-5.8, 2.2, 10.8)) {
+    for (const s of glassShardsPool) {
+      s.mesh.position.copy(origin).add(
+        new THREE.Vector3(
+          (Math.random() - 0.5) * 4.5,
+          (Math.random() - 0.5) * 2.8,
+          (Math.random() - 0.5) * 0.6,
+        ),
+      );
+      s.vel.set(
+        (Math.random() - 0.5) * 8.5,
+        2.5 + Math.random() * 5.5,
+        -6.5 - Math.random() * 9.5,
+      );
+      s.spin.set(
+        (Math.random() - 0.5) * 16,
+        (Math.random() - 0.5) * 16,
+        (Math.random() - 0.5) * 16,
+      );
+      s.life = 1.6 + Math.random() * 0.9;
+      s.mesh.visible = true;
+    }
   }
 
   /**
@@ -3492,6 +4101,27 @@ export function buildMallWorld(scene) {
       }
     }
 
+    // Fliegende 3D-Glassplitter beim Intro-Crash animieren
+    for (const s of glassShardsPool) {
+      if (s.life <= 0) continue;
+      s.life -= dt;
+      if (s.life <= 0) {
+        s.mesh.visible = false;
+        continue;
+      }
+      s.vel.y -= 13.5 * dt;
+      s.mesh.position.addScaledVector(s.vel, dt);
+      if (s.mesh.position.y < 0.08) {
+        s.mesh.position.y = 0.08;
+        s.vel.y *= -0.28;
+        s.vel.x *= 0.75;
+        s.vel.z *= 0.75;
+      }
+      s.mesh.rotation.x += s.spin.x * dt;
+      s.mesh.rotation.y += s.spin.y * dt;
+      s.mesh.rotation.z += s.spin.z * dt;
+    }
+
     cashParticles.update(dt);
   }
 
@@ -3502,6 +4132,7 @@ export function buildMallWorld(scene) {
     resetShopVisuals,
     setShadowsEnabled,
     setTruckCrashProgress,
+    spawnGlassBurst,
     updateTruckCashVisual,
     spawnGoldCase,
     clearGoldCase,

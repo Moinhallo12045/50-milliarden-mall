@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  UE_MERCH_DROPS,
   animateCharacterWalk,
   buildStylizedCharacter,
   relaxCharacterLimbs,
@@ -180,11 +181,11 @@ export function createBotManager(scene) {
     while (bots.length < targetCount) {
       const idx = bots.length;
       const color = BOT_COLORS[idx % BOT_COLORS.length];
-      const name = botNames[idx] ?? DEFAULT_BOT_NAMES[idx] ?? `Bot ${idx + 1}`;
+      const name = idx === 0 ? LOCKED_FIRST_BOT_NAME : (botNames[idx] ?? DEFAULT_BOT_NAMES[idx] ?? `Bot ${idx + 1}`);
+      const drop = UE_MERCH_DROPS[idx % UE_MERCH_DROPS.length];
       const mesh = buildStylizedCharacter({
-        shirtColor: color,
-        hatColor: color,
-        pantsColor: '#1e293b',
+        merchDrop: drop,
+        wearUECap: true,
         shoeColor: '#f8fafc',
         carryCash: true,
       });
@@ -339,7 +340,7 @@ export function createBotManager(scene) {
             onBotBubble(
               new THREE.Vector3(bot.mesh.position.x, bot.mesh.position.y + 2.55, bot.mesh.position.z),
               `Thomas: ${line}`,
-              '#fde047',
+              null,
             );
           }
           continue;

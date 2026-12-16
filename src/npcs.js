@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  UE_MERCH_DROPS,
   animateCharacterWalk,
   buildStylizedCharacter,
   relaxCharacterLimbs,
@@ -198,10 +199,24 @@ export function createNPCManager(scene) {
   const npcGroup = new THREE.Group();
   scene.add(npcGroup);
 
-  // 1. Shopkeepers (7)
+  // 1. Shopkeepers (7) — Option 3B: ALLE Verkäufer tragen schwarzes ue-Cap & echte ue-clothing-Merch-Drops!
   const shopkeepers = new Map();
+  const shopMerchIndex = {
+    kiosk: 8, // Spezi Sunset Drop
+    sneaker: 4, // ue racing team
+    electronics: 1, // 19degrees Marine
+    gucci: 0, // 868 Black Hoodie
+    supercar: 6, // Write The Future
+    island: 7, // uetopia Cream
+    space: 2,
+  };
   for (const spec of SHOPKEEPER_SPECS) {
-    const mesh = buildStylizedCharacter(spec);
+    const drop = UE_MERCH_DROPS[shopMerchIndex[spec.shopId] ?? 0];
+    const mesh = buildStylizedCharacter({
+      ...spec,
+      merchDrop: spec.isAstronaut ? null : drop,
+      wearUECap: !spec.isAstronaut,
+    });
     mesh.position.set(spec.x, spec.y, spec.z);
     mesh.rotation.y = spec.rotY;
     npcGroup.add(mesh);
@@ -213,20 +228,20 @@ export function createNPCManager(scene) {
     });
   }
 
-  // 2. Ambient Mall Visitors (14 across EG & OG)
+  // 2. Ambient Mall Visitors (14) — alle mit schwarzem ue-Cap & bunter ue-clothing-Kollektion!
   const visitors = [];
   for (let i = 0; i < 14; i++) {
     const route = VISITOR_PATHS[i % VISITOR_PATHS.length];
     const startIdx = (i * 2) % route.points.length;
     const [sx, sz] = route.points[startIdx];
     const jitter = ((i % 3) - 1) * 0.38;
+    const drop = UE_MERCH_DROPS[i % UE_MERCH_DROPS.length];
 
     const mesh = buildStylizedCharacter({
-      shirtColor: OUTFIT_COLORS[i % OUTFIT_COLORS.length],
-      pantsColor: i % 2 === 0 ? '#1e293b' : '#334155',
+      merchDrop: drop,
       skinColor: SKIN_TONES[i % SKIN_TONES.length],
       hairColor: HAIR_COLORS[i % HAIR_COLORS.length],
-      hatColor: i % 3 === 0 ? OUTFIT_COLORS[(i + 3) % OUTFIT_COLORS.length] : null,
+      wearUECap: true,
       hasBag: i % 2 === 0,
       bagColor: BAG_COLORS[i % BAG_COLORS.length],
     });
@@ -354,7 +369,8 @@ export function createNPCManager(scene) {
           v.reactionCooldown = 14;
           globalBubbleCooldown = 4.2;
           const line = REACTION_LINES[Math.floor(Math.random() * REACTION_LINES.length)];
-          onBubble(new THREE.Vector3(pos.x, pos.y + 2.25, pos.z), line, '#f8fafc', true);
+          // null = nutze immer kontraststarke Theme-Farbe für 100 % lesbare Sprechblasen!
+          onBubble(new THREE.Vector3(pos.x, pos.y + 2.25, pos.z), line, null, true);
         }
       }
     }
@@ -384,7 +400,7 @@ export function createNPCManager(scene) {
         onBubble(
           new THREE.Vector3(off.mesh.position.x, 2.35, off.mesh.position.z),
           line,
-          '#fda4af',
+          '#ef4444',
           true,
         );
       }

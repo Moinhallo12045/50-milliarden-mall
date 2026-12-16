@@ -2,6 +2,21 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.1 – 2026-12-16
+
+### Neu
+- **Edler Banknoten-Darkmode (Standard) + Theme-Umschalter:** Tiefes Tannengrün-Anthrazit, warme Elfenbein-Schrift und Messing-Gold sind jetzt Standard – in den Einstellungen frei umschaltbar zwischen **Dunkel**, **Hell** und **System** (`prefers-color-scheme`).
+- **Credits-Modal mit echtem KI-Token-Verbrauch:** Neues Credits-Fenster im Haupt- und Pause-Menü mit Projekt-Credits und der echten kumulativen Token-Auswertung der gesamten Entwicklung.
+- **Schwarzes `ue`-Cap & echte `ue clothing`-Streetwear für alle NPCs:** Besucher, Mitläufer-Bots und Laden-Verkäufer tragen jetzt schwarze `ue`-Caps (mit gesticktem weißem `ue`-Logo sauber oberhalb der Augen) und 9 verschiedene `ueclothing.de`-inspirierte Streetwear-Drops (*86830*, *19degrees*, *uenlimited*, *ue racing team*, *Mother Earth*, *Write The Future*, *uetopia*, *Göttertrunk*) inkl. 3D-Hoodie-Kapuzen und Front-/Backprints.
+- **7 individuell gestaltete 3D-Markenschilder:** Jeder Laden hat jetzt ein eigenes, handdesigntes Markenschild im 3D-Leuchtkasten (Retro-Markise beim Kiosk, Streetwear-Sneaker-Brand, Schaltkreis-Tech-Design, Pariser Gucci-Webstreifen, italienischer Motorsport-Showroom, tropisches Resort & Weltraum-Orbital-Emblem).
+- **Kino-Crash-Intro & zersprungene Glasfront:** Die Glasfront am Eingang bleibt vor dem Aufprall intakt und zerspringt exakt beim Durchbruch des Transporters mit **42 fliegenden 3D-Glassplittern**, Aufprall-Camera-Shake, zackigen Glasspitzen im verbogenen Rahmen und Spinnennetz-Rissen auf den Nachbarscheiben.
+
+### Behoben & Verbessert
+- **Detaillierter hohler Transporter & klar sichtbarer Geldberg:** Heller silber-weißer Banktransporter mit smaragdgrünem Streifen, geformter Kabine (Motorhaube, Kühlergrill, Scheinwerfer, Spiegel) und **hohlem, beleuchtetem Laderaum**, in dem die 36 großen Huebenthaler-Geldpaletten jetzt sofort sichtbar bis unters Dach gestapelt sind und weit in die Halle purzeln.
+- **Nahtlose Knie- & Gelenk-Animation:** Runde Gelenkkugeln an Hüften, Knien und Ellbogen sowie überlappende Kapseln schließen die sichtbaren Knie-Lücken beim Laufen vollständig.
+- **Kappen-Sitz & lesbare Sprechblasen:** Caps sitzen sauber oberhalb der Augen; NPC- und Thomas-Sprechblasen nutzen jetzt immer kontraststarke Theme-Farben.
+- **Schlankeres, luftiges HUD:** Kompaktere, halbtransparente HUD-Karten und kontextabhängige Schnell-Kauf-Chips (nur sichtbar am Terminal oder mit *Smartphone-Banking*).
+
 ## 3.0 – 2026-12-16
 
 ### Neu

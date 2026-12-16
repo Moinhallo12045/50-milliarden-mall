@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -18,7 +18,7 @@
         <div class="loading-emblem">
           <div id="loading-kk-icon" class="loading-kk-spin"></div>
         </div>
-        <div class="loading-kicker">KAUFHAUS-EDITION 3.0</div>
+        <div class="loading-kicker">KAUFHAUS-EDITION 3.1</div>
         <h1 class="loading-title">50-Milliarden-Mall</h1>
         <p id="loading-status" class="loading-status">Mall-Türen werden aufgeschlossen…</p>
         <div class="loading-bar-track">
@@ -189,7 +189,7 @@
       <div class="mainmenu-panel banknote-frame">
         <div class="menu-brand-header">
           <div class="menu-kicker-row">
-            <span class="edition-seal">EDITION 3.0</span>
+            <span class="edition-seal">EDITION 3.1</span>
             <span class="kicker-text">3D INCREMENTAL</span>
           </div>
           <h1 class="menu-title">50-Milliarden-Mall</h1>
@@ -220,6 +220,9 @@
           </button>
           <button id="btn-title-intro" class="btn btn-ivory btn-menu" type="button">
             Crash-Intro ansehen
+          </button>
+          <button id="btn-title-credits" class="btn btn-ivory btn-menu" type="button">
+            Credits &amp; Token-Statistik
           </button>
           <div class="menu-footer-row">
             <button id="btn-title-reset" class="btn btn-crimson-ghost btn-sm" type="button">
@@ -326,6 +329,24 @@
                 <strong id="setting-sens-val">100 %</strong>
               </div>
               <input id="setting-sens" type="range" min="40" max="250" step="5" value="100" />
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-label-row">
+                <span>Farbschema (Theme)</span>
+                <strong id="setting-theme-val">Dunkel</strong>
+              </div>
+              <div class="theme-segmented" role="group" aria-label="Farbschema wählen">
+                <button class="btn btn-ivory btn-sm theme-opt-btn" data-theme-opt="dark" type="button">
+                  🌙 Dunkel
+                </button>
+                <button class="btn btn-ivory btn-sm theme-opt-btn" data-theme-opt="light" type="button">
+                  ☀️ Hell
+                </button>
+                <button class="btn btn-ivory btn-sm theme-opt-btn" data-theme-opt="system" type="button">
+                  💻 System
+                </button>
+              </div>
             </div>
 
             <div class="setting-buttons-stack">
@@ -454,6 +475,7 @@
             Einstellungen &amp; Bot-Namen
           </button>
           <button id="btn-pause-howto" class="btn btn-ivory" type="button">How to Play</button>
+          <button id="btn-pause-credits" class="btn btn-ivory" type="button">Credits &amp; Tokens</button>
           <button id="btn-early-prestige" class="btn btn-brass" type="button">
             Run jetzt beenden &amp; Kronkorken einlösen
           </button>
@@ -547,6 +569,59 @@
           <button id="btn-next-run" class="btn btn-emerald btn-lg" type="button">
             Run #2 starten
           </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         CREDITS & TOKEN-STATISTIK MODAL
+    ====================================================================== -->
+    <div id="overlay-credits" class="overlay overlay-top hidden">
+      <div class="modal modal-wide banknote-frame">
+        <div class="modal-top-bar">
+          <div>
+            <span class="tag tag-brass">CREDITS &amp; ENTWICKLUNG</span>
+            <h2>50-Milliarden-Mall – Credits &amp; Token-Verbrauch</h2>
+          </div>
+          <button id="btn-close-credits" class="btn btn-emerald" type="button">Schließen</button>
+        </div>
+
+        <div class="credits-grid">
+          <div class="credits-box">
+            <h3>Konzept &amp; Projekt</h3>
+            <ul class="credits-list">
+              <li><strong>Idee, Game-Direction &amp; Testing:</strong> Moinhallo12045 (Rune)</li>
+              <li><strong>Community-Inspiration:</strong> Huebi, <em>ue</em>, ueclothing.de, Spezi &amp; Thomas</li>
+              <li><strong>KI-Entwicklung:</strong> Google Antigravity (Gemini + Subagenten)</li>
+              <li><strong>Tech-Stack:</strong> Three.js, Vite, Electron, Web Audio API &amp; GitHub Pages</li>
+            </ul>
+          </div>
+          <div class="credits-box">
+            <h3>Verbrauchte KI-Tokens (Gesamte Entwicklung)</h3>
+            <p class="muted-text small-note">
+              Echte kumulative Auswertung aller KI-Schritte (Hauptagent + Browser-/Icon-Subagenten)
+              von Version 1.0 bis Version 3.1:
+            </p>
+            <div class="token-stats-grid">
+              <div class="stat-tile">
+                <span>Neue Input-Tokens</span>
+                <strong id="credits-tokens-input">0</strong>
+              </div>
+              <div class="stat-tile">
+                <span>Output-Tokens (Code)</span>
+                <strong id="credits-tokens-output">0</strong>
+              </div>
+              <div class="stat-tile">
+                <span>Cache-Read-Tokens</span>
+                <strong id="credits-tokens-cache">0</strong>
+              </div>
+              <div class="stat-tile">
+                <span>Gesamt verarbeitet</span>
+                <strong id="credits-tokens-total" class="emerald-text">0</strong>
+              </div>
+            </div>
+            <div id="credits-tokens-meta" class="credits-meta-note"></div>
+          </div>
         </div>
       </div>
     </div>

@@ -96,6 +96,7 @@ let titleOrbitTime = 0;
 let nextGoldCaseSpawnIn = 12;
 let cutsceneTimer = 0;
 let crashCueTriggered = false;
+let crashShakeTimer = 0;
 let recentShopEvent = null; // { shop, timer }
 
 const spendHistory = [];
@@ -243,7 +244,7 @@ function flushSpendPopup(force = false) {
     const pos = layout.counterTarget.clone().add(
       new THREE.Vector3((Math.random() - 0.5) * 1.1, 0.75, (Math.random() - 0.5) * 1.1),
     );
-    ui.spawnFloatingText(pos, `+${formatAmountNumber(spendPopupAccum)}`, '#14422f', false, true);
+    ui.spawnFloatingText(pos, `+${formatAmountNumber(spendPopupAccum)}`, null, false, true);
   }
   spendPopupAccum = 0;
   spendPopupTimer = 0;
@@ -313,6 +314,7 @@ function startRun({ forceIntro = false } = {}) {
   if (shouldPlayIntro) {
     cutsceneTimer = 0;
     crashCueTriggered = false;
+    crashShakeTimer = 0;
     world.setTruckCrashProgress(0);
     gameState.setPhase('intro');
     player.setHandVisible(false);
@@ -502,6 +504,11 @@ function handleSensitivityChange(sens) {
   player.setMouseSensitivity(savedSens);
 }
 
+function handleThemeChange(nextTheme) {
+  gameState.setTheme(nextTheme);
+  ui.applyTheme(gameState.meta.theme);
+}
+
 function toggleGraphics() {
   const high = gameState.toggleHighQuality();
   applyGraphicsQuality();
@@ -544,6 +551,7 @@ function resetSave() {
   audio.setMuted(false);
   audio.setVolume(gameState.meta.volume);
   player.setMouseSensitivity(gameState.meta.mouseSensitivity);
+  ui.applyTheme(gameState.meta.theme);
   applyGraphicsQuality();
   bots.syncCount(0, gameState.meta.botNames);
   world.resetShopVisuals();
@@ -581,6 +589,7 @@ const ui = createUIController({
   onToggleMute: toggleMute,
   onVolumeChange: handleVolumeChange,
   onSensitivityChange: handleSensitivityChange,
+  onThemeChange: handleThemeChange,
   onToggleGraphics: toggleGraphics,
   onEarlyPrestige: triggerEarlyPrestige,
   onContinueEndless: continueEndless,
@@ -693,6 +702,13 @@ window.addEventListener('blur', () => {
 window.addEventListener('keydown', (e) => {
   const tag = document.activeElement?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA') {
+    return;
+  }
+
+  if (ui.isCreditsOpen()) {
+    if (e.code === 'Escape' && !e.repeat) {
+      ui.closeCredits();
+    }
     return;
   }
 
@@ -885,53 +901,65 @@ function updateIntroCutscene(dt) {
   cutsceneTimer += dt;
   const t = cutsceneTimer;
 
-  // Phase 1 (0..2.25s): Transporter rast über die Straße und kracht durch die Glasfront!
-  const crashT = THREE.MathUtils.clamp(t / 2.25, 0, 1);
+  // Phase 1 (0..2.35s): Transporter rast über die Straße & kracht mit Glassplitter-Explosion + Camera-Shake durch die Glasfront!
+  const crashT = THREE.MathUtils.clamp(t / 2.35, 0, 1);
   world.setTruckCrashProgress(crashT);
 
   if (!crashCueTriggered && crashT >= 0.62) {
     crashCueTriggered = true;
+    crashShakeTimer = 0.45;
     audio.playGlassCrash();
+    world.spawnGlassBurst(new THREE.Vector3(-5.8, 2.2, 10.9));
     world.cashParticles.spawn(
-      new THREE.Vector3(-4.5, 1.8, 8.8),
-      new THREE.Vector3(-1.0, 2.2, 1.5),
+      new THREE.Vector3(-5.2, 2.0, 8.6),
+      new THREE.Vector3(-1.2, 2.5, 1.2),
       0,
-      26,
+      32,
     );
-    ui.setCutsceneCaption('KRACH!! 50 Milliarden Huebenthaler fliegen quer durch den Eingang!');
+    ui.setCutsceneCaption('KRACH!! Die Glasfront zerspringt – 50 Milliarden Huebenthaler liegen frei!');
   }
 
-  if (t < 2.35) {
-    const p = smoothstep(t / 2.35);
-    camPosA.set(7.5, 3.3, 22.5);
-    camPosB.set(4.2, 2.8, 12.2);
+  if (t < 2.45) {
+    // Niedrige Action-Kamerafahrt von außen schräg auf den heranrasenden Van & das zerspringende Glas
+    const p = smoothstep(t / 2.45);
+    camPosA.set(5.4, 1.9, 20.5);
+    camPosB.set(2.8, 2.2, 12.6);
     camera.position.lerpVectors(camPosA, camPosB, p);
-    const truckLookZ = THREE.MathUtils.lerp(24.0, 6.2, crashT);
-    const truckLookX = THREE.MathUtils.lerp(-1.5, -5.8, crashT);
-    camera.lookAt(truckLookX, 1.8, truckLookZ);
-  } else if (t < 3.75) {
-    ui.setCutsceneCaption('Gib alles aus, bevor die Polizei eintrifft!');
-    const p = smoothstep((t - 2.35) / 1.4);
-    camPosA.set(4.2, 2.8, 12.2);
-    camPosB.set(1.2, 3.2, 3.2);
+    const truckLookZ = THREE.MathUtils.lerp(24.5, 6.4, crashT);
+    const truckLookX = THREE.MathUtils.lerp(-1.6, -6.0, crashT);
+    camera.lookAt(truckLookX, 1.85, truckLookZ);
+  } else if (t < 3.85) {
+    // Fließender Schwenk durch die zersprungene Fassade am offenen Geld-Laderaum vorbei in die Mall!
+    ui.setCutsceneCaption('Schnapp dir das Geld und gib alles aus, bevor die Polizei eintrifft!');
+    const p = smoothstep((t - 2.45) / 1.4);
+    camPosA.set(2.8, 2.2, 12.6);
+    camPosB.set(0.9, 2.8, 3.0);
     camera.position.lerpVectors(camPosA, camPosB, p);
-    camLookA.set(-5.8, 1.8, 6.2);
-    camLookB.set(0, 2.5, -24);
+    camLookA.set(-5.8, 1.85, 6.2);
+    camLookB.set(0, 2.6, -24);
     camLookCur.lerpVectors(camLookA, camLookB, p);
     camera.lookAt(camLookCur);
   } else {
-    ui.setCutsceneCaption('LOS GEHT’S – Huebenthaler schnappen & ausgeben!');
-    const p = smoothstep((t - 3.75) / (INTRO_DURATION - 3.75));
-    camPosA.set(1.2, 3.2, 3.2);
+    ui.setCutsceneCaption('LOS GEHT’S – ab in die 50-Milliarden-Mall!');
+    const p = smoothstep((t - 3.85) / (INTRO_DURATION - 3.85));
+    camPosA.set(0.9, 2.8, 3.0);
     camPosB.set(WORLD_CONFIG.spawn.x, 1.68, WORLD_CONFIG.spawn.z);
     camera.position.lerpVectors(camPosA, camPosB, p);
-    camLookA.set(0, 2.5, -24);
+    camLookA.set(0, 2.6, -24);
     camLookB.set(-1.4, 1.4, -12);
     camLookCur.lerpVectors(camLookA, camLookB, p);
     camera.lookAt(camLookCur);
   }
 
-  // Im Intro KEINE Polizei draußen (timeRemaining hoch!)
+  // Dynamischer Aufprall-Camera-Shake für 0,45 s direkt beim Glasdurchbruch!
+  if (crashShakeTimer > 0) {
+    crashShakeTimer = Math.max(0, crashShakeTimer - dt);
+    const amp = (crashShakeTimer / 0.45) * 0.24;
+    camera.position.x += (Math.random() - 0.5) * amp;
+    camera.position.y += (Math.random() - 0.5) * amp;
+  }
+
+  // Im Intro KEINE Polizei draußen
   world.update(dt, 150, null, { upgradeAffordable: false });
   npcs.update(dt, { playerPos: null, timeRemaining: 150, onBubble: null });
 
@@ -1137,7 +1165,7 @@ function tick() {
               ui.spawnFloatingText(
                 originVec.clone().add(new THREE.Vector3(0, 1.0, 0)),
                 `+${formatAmountNumber(popupAmount)}`,
-                '#15803d',
+                null,
                 false,
                 true,
               );
