@@ -22,9 +22,9 @@ export const WORLD_CONFIG = {
   elevatorObstacle: { minX: -1.08, maxX: 1.08, minZ: -20.85, maxZ: -18.45 },
   beltUnloadZone: { x: 0, y: 0, z: -4.2, radius: 2.15 },
   elevatorUnloadZone: { x: 0, y: 0, z: -16.4, radius: 2.35 },
-  // Sauber getrennte Zonen (über 2,9 m freier Abstand zwischen Transporter- und Terminal-Ring!)
+  // Sauber getrennte Zonen (Terminal-Display zeigt Richtung Rolltreppen/Mittelgang, > 3,2 m Abstand zum Van!)
   terminalObstacle: { minX: 6.55, maxX: 7.85, minZ: 4.5, maxZ: 5.7 },
-  terminalZone: { x: 5.8, y: 0, z: 4.1, radius: 2.35 },
+  terminalZone: { x: 6.1, y: 0, z: 3.9, radius: 2.35 },
   spawn: { x: 1.6, y: 0, z: 7.4, yaw: 0.14, pitch: -0.04 },
   pickupZone: {
     x: -2.5,
@@ -1808,20 +1808,8 @@ function buildArmoredTruck() {
   beaconR.position.set(0.95, 3.55, -1.65);
   truck.add(beaconL, beaconR);
 
-  const signTex = makeSignTexture(
-    'GELDTRANSPORTER',
-    'Bargeld aufnehmen',
-    '#4ade80',
-    '#143326',
-    '50 MRD.',
-    { prefix: '50 Mrd.', suffix: '– [E] Bargeld holen' },
-  );
-  const sign = makeDoubleSidedSign(4.2, 1.25, signTex);
-  sign.position.set(0, 4.42, -2.35);
-  truck.add(sign);
-
   enableShadows(truck, true, true);
-  truck.userData = { beaconMat, leftDoorPivot, rightDoorPivot, cashBundles, cashPileGroup, sign };
+  truck.userData = { beaconMat, leftDoorPivot, rightDoorPivot, cashBundles, cashPileGroup };
   return truck;
 }
 
@@ -2350,9 +2338,9 @@ function makeTerminalScreenTexture() {
 
 function buildUpgradeTerminal() {
   const group = new THREE.Group();
-  // Cleanly positioned well to the right of the Armored Truck (zero zone overlap!)
+  // Rechts neben dem Transporter, mit Front-Display sauber Richtung Rolltreppen & Mittelgang gedreht!
   group.position.set(7.2, 0, 5.1);
-  group.rotation.y = -0.68;
+  group.rotation.y = -2.44;
 
   const bodyMat = new THREE.MeshStandardMaterial({
     color: '#14422f',
@@ -2525,8 +2513,8 @@ function buildChandelier(zPos) {
 }
 
 /**
- * 7 individuell handdesignte Markenschilder für die 7 Läden (jeder Laden mit eigener
- * Architektur-Typografie, Farbpalette, Vektor-Emblem & echtem ue-Logo)!
+ * 7 individuell handdesignte, reine Laden-Markenschilder OHNE Spiel-Infos (/Sek., EG/OG, Tier):
+ * Jeder Laden trägt sein eigenes authentisches Kaufhaus-Logo, Farbsystem & Markendesign!
  */
 function makeShopBrandSignTexture(shop) {
   const canvas = document.createElement('canvas');
@@ -2537,304 +2525,351 @@ function makeShopBrandSignTexture(shop) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
 
-  function render() {
-    const W = 896;
-    const H = 256;
-    ctx.clearRect(0, 0, W, H);
+  const W = 896;
+  const H = 256;
+  ctx.clearRect(0, 0, W, H);
 
-    if (shop.id === 'kiosk') {
-      // Fröhliche Retro-Markisen-Optik: Creme + rot-weiße Markise oben + Spezi-Sunset-Streifen!
-      ctx.fillStyle = '#faf3e0';
-      ctx.fillRect(0, 0, W, H);
-      for (let x = 0; x < W; x += 56) {
-        ctx.fillStyle = (x / 56) % 2 === 0 ? '#dc2626' : '#fef9c3';
-        ctx.fillRect(x, 0, 56, 38);
-      }
-      ctx.strokeStyle = '#0284c7';
-      ctx.lineWidth = 10;
-      ctx.strokeRect(8, 8, W - 16, H - 16);
-
-      // Kleines Spezi-Dosen-Emblem links
-      drawSpeziSunsetWaves(ctx, 42, 62, 68, 126);
-      ctx.strokeStyle = '#1c1330';
-      ctx.lineWidth = 5;
-      ctx.strokeRect(42, 62, 68, 126);
-
-      ctx.fillStyle = '#0c4a6e';
-      ctx.font = '900 58px Georgia, serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('KIOSK & SÜSSIGKEITEN', 485, 114, 690);
-
-      drawCenteredTextWithUE(
-        ctx,
-        `SNACKS & SPEZI  •  ${formatAmountNumber(shop.baseSpendRate)}`,
-        '/Sek. • EG',
-        485,
-        192,
-        '800 30px system-ui, sans-serif',
-        '#c2410c',
-        44,
-        26,
-      );
-    } else if (shop.id === 'sneaker') {
-      // Urban Streetwear-Brand: Mattschwarz + knalliges Signal-Orange + schräge Speed-Streifen!
-      ctx.fillStyle = '#18181b';
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = '#ea580c';
+  if (shop.id === 'kiosk') {
+    // 1. Kiosk & Süßigkeiten: Retro-Markise + Spezi-Sunset-Dose links + Lollipop-Emblem rechts
+    ctx.fillStyle = '#faf3e0';
+    ctx.fillRect(0, 0, W, H);
+    for (let x = 0; x < W; x += 56) {
+      ctx.fillStyle = (x / 56) % 2 === 0 ? '#dc2626' : '#fef9c3';
+      ctx.fillRect(x, 0, 56, 40);
       ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(220, 0);
-      ctx.lineTo(155, H);
-      ctx.lineTo(0, H);
-      ctx.closePath();
+      ctx.arc(x + 28, 40, 28, 0, Math.PI);
       ctx.fill();
+    }
+    ctx.strokeStyle = '#0284c7';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(8, 8, W - 16, H - 16);
 
-      // Stilisierter Sneaker-Umriss in Weiß links
-      ctx.fillStyle = '#ffffff';
+    // Retro-Spezi-Emblem links
+    drawSpeziSunsetWaves(ctx, 42, 74, 68, 126);
+    ctx.strokeStyle = '#1c1330';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(42, 74, 68, 126);
+
+    // Lollipop-Icon rechts
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(818, 154);
+    ctx.lineTo(818, 210);
+    ctx.stroke();
+    ctx.fillStyle = '#ec4899';
+    ctx.beginPath();
+    ctx.arc(818, 122, 34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fef9c3';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(818, 122, 20, 0, Math.PI * 1.5);
+    ctx.stroke();
+
+    ctx.fillStyle = '#0c4a6e';
+    ctx.font = '900 62px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('KIOSK & SÜSSIGKEITEN', 456, 128, 635);
+
+    ctx.fillStyle = '#c2410c';
+    ctx.font = '800 26px system-ui, sans-serif';
+    ctx.fillText('SNACKS  •  LIMONADE  •  GÖTTERTRUNK', 456, 198);
+  } else if (shop.id === 'sneaker') {
+    // 2. Sneaker-Store: Urban Streetwear Mattschwarz + Signal-Orange Slash + High-Top-Icon
+    ctx.fillStyle = '#141417';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#ea580c';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(230, 0);
+    ctx.lineTo(162, H);
+    ctx.lineTo(0, H);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#fb923c';
+    ctx.beginPath();
+    ctx.moveTo(246, 0);
+    ctx.lineTo(266, 0);
+    ctx.lineTo(198, H);
+    ctx.lineTo(178, H);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(32, 160);
+    ctx.lineTo(54, 86);
+    ctx.lineTo(94, 86);
+    ctx.lineTo(106, 122);
+    ctx.lineTo(156, 134);
+    ctx.quadraticCurveTo(174, 148, 162, 166);
+    ctx.lineTo(32, 166);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#141417';
+    ctx.fillRect(32, 166, 132, 12);
+
+    ctx.strokeStyle = '#fb923c';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(8, 8, W - 16, H - 16);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'italic 900 72px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('SNEAKER-STORE', 542, 114, 595);
+
+    ctx.fillStyle = '#fb923c';
+    ctx.font = '800 27px system-ui, sans-serif';
+    ctx.fillText('LIMITED DROPS  •  STREETWEAR', 542, 188);
+  } else if (shop.id === 'electronics') {
+    // 3. Elektronik-Markt: Tiefblau-Metall + leuchtende PCB-Leiterbahnen + Prozessor-Emblem
+    const grad = ctx.createLinearGradient(0, 0, W, H);
+    grad.addColorStop(0, '#091124');
+    grad.addColorStop(0.55, '#172554');
+    grad.addColorStop(1, '#1e3a8a');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+    ctx.lineWidth = 4;
+    for (const cy of [44, 212]) {
       ctx.beginPath();
-      ctx.moveTo(34, 152);
-      ctx.lineTo(66, 98);
-      ctx.lineTo(96, 122);
-      ctx.lineTo(148, 134);
-      ctx.quadraticCurveTo(164, 148, 154, 162);
-      ctx.lineTo(34, 162);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#18181b';
-      ctx.fillRect(34, 162, 122, 10);
-
-      ctx.strokeStyle = '#fb923c';
-      ctx.lineWidth = 8;
-      ctx.strokeRect(8, 8, W - 16, H - 16);
-
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'italic 900 62px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('SNEAKER-STORE', 525, 108, 620);
-
-      drawCenteredTextWithUE(
-        ctx,
-        `LIMITED DROPS  •  ${formatAmountNumber(shop.baseSpendRate)}`,
-        '/Sek. • EG',
-        525,
-        186,
-        '800 30px system-ui, sans-serif',
-        '#fb923c',
-        44,
-        26,
-      );
-    } else if (shop.id === 'electronics') {
-      // Sleeker Tech-Flagship-Look: Tiefblau-Metall + leuchtende Schaltkreis-Linien + Chip-Icon
-      const grad = ctx.createLinearGradient(0, 0, W, H);
-      grad.addColorStop(0, '#0f172a');
-      grad.addColorStop(1, '#1e3a8a');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, W, H);
-
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 4;
-      for (const cy of [42, 214]) {
-        ctx.beginPath();
-        ctx.moveTo(28, cy);
-        ctx.lineTo(150, cy);
-        ctx.lineTo(175, cy + (cy < 100 ? 18 : -18));
-        ctx.stroke();
-      }
-      // Tech-Chip-Emblem links
-      ctx.strokeStyle = '#7dd3fc';
-      ctx.lineWidth = 6;
-      ctx.strokeRect(52, 82, 86, 86);
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(72, 102, 46, 46);
-
-      ctx.strokeStyle = '#60a5fa';
-      ctx.lineWidth = 8;
-      ctx.strokeRect(8, 8, W - 16, H - 16);
-
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = '900 58px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('ELEKTRONIK-MARKT', 520, 108, 650);
-
-      drawCenteredTextWithUE(
-        ctx,
-        `8K & HIGH-END  •  ${formatAmountNumber(shop.baseSpendRate)}`,
-        '/Sek. • EG',
-        520,
-        186,
-        '800 30px system-ui, sans-serif',
-        '#7dd3fc',
-        44,
-        26,
-      );
-    } else if (shop.id === 'gucci') {
-      // Pariser Haute-Couture-Schild: Mattschwarz + gebürstetes Gold + ikonischer Grün-Rot-Grün-Webstreifen!
-      ctx.fillStyle = '#0e0e0d';
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = '#14532d';
-      ctx.fillRect(0, 18, W, 14);
-      ctx.fillStyle = '#b91c1c';
-      ctx.fillRect(0, 32, W, 16);
-      ctx.fillStyle = '#14532d';
-      ctx.fillRect(0, 48, W, 14);
-
-      ctx.strokeStyle = '#d4a843';
-      ctx.lineWidth = 8;
-      ctx.strokeRect(10, 10, W - 20, H - 20);
-      ctx.lineWidth = 2;
-      ctx.strokeRect(24, 24, W - 48, H - 48);
-
-      ctx.fillStyle = '#f5d77f';
-      ctx.font = '700 62px Georgia, serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('G U C C I   B O U T I Q U E', 448, 126, 790);
-
-      drawCenteredTextWithUE(
-        ctx,
-        `HAUTE COUTURE  •  ${formatAmountNumber(shop.baseSpendRate)}`,
-        '/Sek. • EG',
-        448,
-        198,
-        '700 28px Georgia, serif',
-        '#d4a843',
-        42,
-        25,
-      );
-    } else if (shop.id === 'supercar') {
-      // Italienischer Motorsport-Showroom: Rosso Corsa Rot + Carbon-Winkel + Zielflagge!
-      ctx.fillStyle = '#111113';
-      ctx.fillRect(0, 0, W, H);
-      const grad = ctx.createLinearGradient(0, 0, W, 0);
-      grad.addColorStop(0, '#991b1b');
-      grad.addColorStop(0.55, '#dc2626');
-      grad.addColorStop(1, '#18181b');
-      ctx.fillStyle = grad;
-      ctx.fillRect(10, 10, W - 20, H - 20);
-
-      // Zielflaggen-Karo rechts
-      for (let r = 0; r < 6; r++) {
-        for (let c = 0; c < 3; c++) {
-          ctx.fillStyle = (r + c) % 2 === 0 ? '#ffffff' : '#18181b';
-          ctx.fillRect(W - 122 + c * 34, 24 + r * 34, 34, 34);
-        }
-      }
-      ctx.strokeStyle = '#f8fafc';
-      ctx.lineWidth = 6;
-      ctx.strokeRect(10, 10, W - 20, H - 20);
-
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'italic 900 54px Georgia, serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('SUPERSPORTWAGEN', 392, 102, 690);
-
-      drawCenteredTextWithUE(
-        ctx,
-        `HYPERCAR SHOWROOM  •  ${formatAmountNumber(shop.baseSpendRate)}`,
-        '/Sek. • OG',
-        392,
-        184,
-        '800 29px system-ui, sans-serif',
-        '#fde047',
-        44,
-        26,
-      );
-    } else if (shop.id === 'island') {
-      // Tropisches Luxus-Resort: Lagunen-Türkis + goldene Sonne + Palmen-Silhouette
-      const grad = ctx.createLinearGradient(0, 0, 0, H);
-      grad.addColorStop(0, '#0f766e');
-      grad.addColorStop(0.65, '#14b8a6');
-      grad.addColorStop(1, '#f59e0b');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, W, H);
-
-      // Goldene Sonne links
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.arc(105, 128, 56, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.strokeStyle = '#fef3c7';
-      ctx.lineWidth = 8;
-      ctx.strokeRect(10, 10, W - 20, H - 20);
-
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '900 58px Georgia, serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('PRIVATINSEL-MAKLER', 502, 104, 670);
-
-      drawCenteredTextWithUE(
-        ctx,
-        `SÜDSEE-ATOLLE  •  ${formatAmountNumber(shop.baseSpendRate)}`,
-        '/Sek. • OG',
-        502,
-        184,
-        '800 30px system-ui, sans-serif',
-        '#042f2e',
-        44,
-        26,
-      );
-    } else {
-      // Tier 7 – Raumfahrt-Kiosk: Weltraum-Indigo + Sternenfeld + gold-violette Orbital-Ringe!
-      const grad = ctx.createLinearGradient(0, 0, W, H);
-      grad.addColorStop(0, '#0f0a2a');
-      grad.addColorStop(0.5, '#2e1065');
-      grad.addColorStop(1, '#1e1b4b');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, W, H);
-
-      // Funkelnde Sterne
-      ctx.fillStyle = '#fef9c3';
-      for (let i = 0; i < 42; i++) {
-        const sx = ((i * 137) % (W - 60)) + 30;
-        const sy = ((i * 73) % (H - 50)) + 25;
-        ctx.fillRect(sx, sy, i % 3 === 0 ? 4 : 2, i % 3 === 0 ? 4 : 2);
-      }
-
-      // Orbital-Emblem links
-      ctx.strokeStyle = '#d4a843';
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.ellipse(106, 128, 66, 26, -0.4, 0, Math.PI * 2);
+      ctx.moveTo(26, cy);
+      ctx.lineTo(158, cy);
+      ctx.lineTo(186, cy + (cy < 100 ? 22 : -22));
       ctx.stroke();
-      ctx.fillStyle = '#c084fc';
       ctx.beginPath();
-      ctx.arc(106, 128, 28, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.strokeStyle = '#c084fc';
-      ctx.lineWidth = 8;
-      ctx.strokeRect(10, 10, W - 20, H - 20);
-
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '900 60px Georgia, serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('RAUMFAHRT-KIOSK', 515, 106, 650);
-
-      drawCenteredTextWithUE(
-        ctx,
-        `ORBIT & RAKETEN  •  ${formatAmountNumber(shop.baseSpendRate)}`,
-        '/Sek. • OG',
-        515,
-        186,
-        '800 30px system-ui, sans-serif',
-        '#fde047',
-        44,
-        26,
-      );
+      ctx.moveTo(W - 26, cy);
+      ctx.lineTo(W - 110, cy);
+      ctx.lineTo(W - 134, cy + (cy < 100 ? 18 : -18));
+      ctx.stroke();
     }
 
-    tex.needsUpdate = true;
+    ctx.strokeStyle = '#7dd3fc';
+    ctx.lineWidth = 5;
+    for (let p = 0; p < 4; p++) {
+      const py = 92 + p * 22;
+      ctx.beginPath();
+      ctx.moveTo(34, py);
+      ctx.lineTo(54, py);
+      ctx.moveTo(140, py);
+      ctx.lineTo(160, py);
+      ctx.stroke();
+    }
+    ctx.strokeRect(54, 80, 86, 86);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(74, 100, 46, 46);
+    ctx.fillStyle = '#091124';
+    ctx.fillRect(86, 112, 22, 22);
+
+    ctx.strokeStyle = '#60a5fa';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(8, 8, W - 16, H - 16);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '900 62px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('ELEKTRONIK-MARKT', 524, 114, 630);
+
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = '800 26px system-ui, sans-serif';
+    ctx.fillText('HIGH-END TECH  •  AUDIO  •  8K', 524, 188);
+  } else if (shop.id === 'gucci') {
+    // 4. Gucci-Boutique: Pariser Haute-Couture Mattschwarz + Gold-Doppelrahmen + Grün-Rot-Grün-Webstreifen
+    ctx.fillStyle = '#0b0b0a';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#14532d';
+    ctx.fillRect(24, 24, W - 48, 13);
+    ctx.fillStyle = '#b91c1c';
+    ctx.fillRect(24, 37, W - 48, 16);
+    ctx.fillStyle = '#14532d';
+    ctx.fillRect(24, 53, W - 48, 13);
+
+    ctx.strokeStyle = '#d4a843';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(10, 10, W - 20, H - 20);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(24, 24, W - 48, H - 48);
+
+    ctx.fillStyle = '#f5d77f';
+    for (const dx of [74, W - 74]) {
+      ctx.beginPath();
+      ctx.moveTo(dx, 132);
+      ctx.lineTo(dx + 14, 146);
+      ctx.lineTo(dx, 160);
+      ctx.lineTo(dx - 14, 146);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.fillStyle = '#f5d77f';
+    ctx.font = '700 72px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('G U C C I', 448, 138, 660);
+
+    ctx.fillStyle = '#d4a843';
+    ctx.font = '700 25px Georgia, serif';
+    ctx.fillText('B O U T I Q U E   •   M I L A N O', 448, 202);
+  } else if (shop.id === 'supercar') {
+    // 5. Supersportwagen-Showroom: Rosso Corsa Rot + Carbon-Finish + Zielflagge + GT-Wappen
+    ctx.fillStyle = '#111113';
+    ctx.fillRect(0, 0, W, H);
+    const grad = ctx.createLinearGradient(0, 0, W, 0);
+    grad.addColorStop(0, '#7f1d1d');
+    grad.addColorStop(0.52, '#dc2626');
+    grad.addColorStop(1, '#18181b');
+    ctx.fillStyle = grad;
+    ctx.fillRect(10, 10, W - 20, H - 20);
+
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.moveTo(48, 62);
+    ctx.lineTo(126, 62);
+    ctx.lineTo(126, 148);
+    ctx.quadraticCurveTo(87, 198, 48, 148);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(48, 62, 26, 16);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(74, 62, 26, 16);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(100, 62, 26, 16);
+    ctx.fillStyle = '#111113';
+    ctx.font = 'italic 900 34px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('GT', 87, 128);
+
+    for (let r = 0; r < 6; r++) {
+      for (let c = 0; c < 3; c++) {
+        ctx.fillStyle = (r + c) % 2 === 0 ? '#ffffff' : '#18181b';
+        ctx.fillRect(W - 122 + c * 34, 24 + r * 34, 34, 34);
+      }
+    }
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(10, 10, W - 20, H - 20);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'italic 900 58px Georgia, serif';
+    ctx.fillText('SUPERSPORTWAGEN', 446, 108, 600);
+
+    ctx.fillStyle = '#fde047';
+    ctx.font = '800 26px system-ui, sans-serif';
+    ctx.fillText('HYPERCAR SHOWROOM  •  MODENA', 446, 184);
+  } else if (shop.id === 'island') {
+    // 6. Privatinsel-Makler: Lagunen-Türkis -> Goldener Sonnenuntergang + Sonne + Palmen-Silhouette
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, '#0f766e');
+    grad.addColorStop(0.62, '#14b8a6');
+    grad.addColorStop(1, '#f59e0b');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(108, 122, 54, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#042f2e';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(96, 206);
+    ctx.quadraticCurveTo(116, 148, 126, 114);
+    ctx.stroke();
+    ctx.fillStyle = '#065f46';
+    for (const ang of [-2.4, -1.7, -0.7, 0.1]) {
+      ctx.beginPath();
+      ctx.ellipse(
+        126 + Math.cos(ang) * 26,
+        114 + Math.sin(ang) * 18,
+        28,
+        8,
+        ang,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+    }
+
+    ctx.strokeStyle = '#fef3c7';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(10, 10, W - 20, H - 20);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 60px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('PRIVATINSEL-MAKLER', 514, 110, 640);
+
+    ctx.fillStyle = '#042f2e';
+    ctx.font = '800 26px system-ui, sans-serif';
+    ctx.fillText('EXKLUSIVE SÜDSEE-ATOLLE  •  RESORTS', 514, 186);
+  } else {
+    // 7. Raumfahrt-Kiosk: Weltraum-Indigo + Sternenfeld + gold-violetter Saturn-Ring + Rakete
+    const grad = ctx.createLinearGradient(0, 0, W, H);
+    grad.addColorStop(0, '#0a061e');
+    grad.addColorStop(0.5, '#2e1065');
+    grad.addColorStop(1, '#1e1b4b');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = '#fef9c3';
+    for (let i = 0; i < 48; i++) {
+      const sx = ((i * 137) % (W - 60)) + 30;
+      const sy = ((i * 73) % (H - 50)) + 25;
+      ctx.fillRect(sx, sy, i % 3 === 0 ? 4 : 2, i % 3 === 0 ? 4 : 2);
+    }
+
+    ctx.strokeStyle = '#d4a843';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.ellipse(110, 128, 70, 26, -0.38, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#c084fc';
+    ctx.beginPath();
+    ctx.arc(110, 128, 30, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.moveTo(816, 78);
+    ctx.lineTo(834, 128);
+    ctx.lineTo(834, 174);
+    ctx.lineTo(798, 174);
+    ctx.lineTo(798, 128);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.moveTo(806, 176);
+    ctx.lineTo(816, 204);
+    ctx.lineTo(826, 176);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = '#c084fc';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(10, 10, W - 20, H - 20);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 62px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('RAUMFAHRT-KIOSK', 474, 110, 595);
+
+    ctx.fillStyle = '#fde047';
+    ctx.font = '800 26px system-ui, sans-serif';
+    ctx.fillText('ORBITAL FLIGHTS  •  GALAXY TRAVEL', 474, 186);
   }
 
-  render();
-  onUELogoReady(render);
+  tex.needsUpdate = true;
   return tex;
 }
 
@@ -2903,14 +2938,42 @@ function buildShatteredEntranceFacade(glassMat, trimMat) {
 
   const farLeftPane = new THREE.Mesh(new THREE.BoxGeometry(3.8, 10, 0.22), crackedGlassMat);
   farLeftPane.position.set(-12.1, 5, z);
-  const rightPane = new THREE.Mesh(new THREE.BoxGeometry(11.6, 10, 0.22), glassMat);
-  rightPane.position.set(8.2, 5, z);
   const centerUpperPane = new THREE.Mesh(new THREE.BoxGeometry(12.6, 5.2, 0.22), crackedGlassMat);
   centerUpperPane.position.set(-3.9, 7.4, z);
-  group.add(farLeftPane, rightPane, centerUpperPane);
 
-  // Intakte Vertikal-Pfosten (außerhalb des Einschlags)
-  for (const px of [-10.2, 2.4, 8.2]) {
+  // Rechte Fassade mit echten, geöffneten automatischen Eingangs-Schiebetüren (x = 8.4..11.6, y = 0..3.8) für Besucher!
+  const rightMidPane = new THREE.Mesh(new THREE.BoxGeometry(6.0, 10, 0.22), glassMat);
+  rightMidPane.position.set(5.4, 5, z);
+  const rightEdgePane = new THREE.Mesh(new THREE.BoxGeometry(2.4, 10, 0.22), glassMat);
+  rightEdgePane.position.set(12.8, 5, z);
+  const entranceUpperPane = new THREE.Mesh(new THREE.BoxGeometry(3.2, 6.2, 0.22), glassMat);
+  entranceUpperPane.position.set(10.0, 6.9, z);
+  const doorHeader = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.24, 0.36), trimMat);
+  doorHeader.position.set(10.0, 3.85, z);
+  const slidingDoorMat = new THREE.MeshPhysicalMaterial({
+    color: '#e0f2fe',
+    transparent: true,
+    opacity: 0.45,
+    roughness: 0.08,
+    metalness: 0.2,
+    side: THREE.DoubleSide,
+  });
+  for (const dx of [7.65, 12.35]) {
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.5, 3.7, 0.08), slidingDoorMat);
+    leaf.position.set(dx, 1.85, z + 0.14);
+    const leafFrame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.7, 0.12), trimMat);
+    leafFrame.position.set(dx < 10 ? 8.38 : 11.62, 1.85, z + 0.14);
+    group.add(leaf, leafFrame);
+  }
+  const welcomeMat = new THREE.Mesh(
+    new THREE.BoxGeometry(3.1, 0.03, 2.2),
+    new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.92 }),
+  );
+  welcomeMat.position.set(10.0, 0.015, z);
+  group.add(farLeftPane, centerUpperPane, rightMidPane, rightEdgePane, entranceUpperPane, doorHeader, welcomeMat);
+
+  // Intakte Vertikal-Pfosten (außerhalb des Einschlags + Türrahmen links/rechts der Eingangstür)
+  for (const px of [-10.2, 2.4, 8.4, 11.6]) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 10, 0.34), trimMat);
     post.position.set(px, 5, z);
     group.add(post);
@@ -3499,17 +3562,6 @@ export function buildMallWorld(scene) {
   buildRealEscalator(WORLD_CONFIG.leftRampX.min, WORLD_CONFIG.leftRampX.max, 'down');
   buildRealEscalator(WORLD_CONFIG.rightRampX.min, WORLD_CONFIG.rightRampX.max, 'up');
 
-  const upperGuideTex = makeSignTexture(
-    'OBERGESCHOSS • LUXUS-ETAGE',
-    'Tier 5 Sportwagen  •  Tier 6 Privatinsel  •  Tier 7 Raumfahrt',
-    '#d4a843',
-    '#143326',
-    '↑ OG',
-  );
-  const upperGuideSign = makeDoubleSidedSign(10.2, 2.2, upperGuideTex);
-  upperGuideSign.position.set(0, WORLD_CONFIG.floor2Y + 2.9, -20.6);
-  mallGroup.add(upperGuideSign);
-
   // =========================================================================
   // GEHEIMKAMMER HINTER DEM DURCHLAUFBAREN „HUEBENTHALER“-POSTER + SPEZI-DEKO
   // =========================================================================
@@ -3581,24 +3633,6 @@ export function buildMallWorld(scene) {
 
   const fountain = buildAtriumFountain();
   mallGroup.add(fountain);
-
-  const steleTex = makeDirectorySteleTexture();
-  const steleScreenMat = new THREE.MeshBasicMaterial({ map: steleTex });
-  for (const [sx, sz, rotY] of [
-    [-12.1, -2.5, Math.PI / 2],
-    [12.1, -2.5, -Math.PI / 2],
-  ]) {
-    const stele = new THREE.Group();
-    stele.position.set(sx, 0, sz);
-    stele.rotation.y = rotY;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.55, 0.24), trimMat);
-    body.position.y = 1.28;
-    body.castShadow = true;
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 2.05), steleScreenMat);
-    face.position.set(0, 1.38, 0.13);
-    stele.add(body, face);
-    mallGroup.add(stele);
-  }
 
   const potMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.35, metalness: 0.35 });
   const woodMat = new THREE.MeshStandardMaterial({ color: '#8a5a2b', roughness: 0.55 });
@@ -3880,7 +3914,6 @@ export function buildMallWorld(scene) {
     truck.userData.rightDoorPivot.rotation.y = -1.68 * doorT;
     const shattered = t >= TRUCK_CRASH_IMPACT_T;
     truck.userData.cashPileGroup.visible = t >= TRUCK_CRASH_IMPACT_T + 0.08;
-    truck.userData.sign.visible = t >= 0.9;
     crashShards.visible = shattered;
     entranceFacade.setShattered(shattered);
     return { x: tx, z: tz, shattered };

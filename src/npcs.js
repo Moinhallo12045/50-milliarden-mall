@@ -115,85 +115,259 @@ const SHOPKEEPER_SPECS = [
   },
 ];
 
-// Kollisionsfreie Patrouillenrouten in der breiteren Mall – KEIN Segment schneidet Rolltreppen (±2.6..±5.6, z:-1.6..-22.4), Aufzug oder Brunnen!
-const VISITOR_PATHS = [
-  // EG Rechte Promenade (bleibt strikt bei X >= 7.6, weit weg von rechter Rolltreppe X <= 5.6!)
-  {
-    y: 0,
-    speed: 1.85,
-    points: [
-      [8.6, 2.0],
-      [8.6, -24.5],
-      [8.6, -47.0],
-      [6.4, -47.0],
-      [6.4, -26.0],
-      [7.8, -22.5],
-      [7.8, 2.0],
-    ],
+// =========================================================================
+// KOLLISIONSFREIES WEGPUNKT-NETZ MIT RUNDEN KURVEN & EIN-/AUSGANG
+// (KEIN Segment schneidet Rolltreppen ±2.6..±5.6/z:-1.6..-22.4, Aufzug,
+//  Brunnen, Terminal oder Transporter!)
+// =========================================================================
+const EG_GRAPH = {
+  nodes: {
+    // Draußen: Gehweg & Vorplatz
+    out_east: { x: 18.8, z: 16.0, isExit: true },
+    out_door: { x: 10.0, z: 15.2 },
+    out_west: { x: 2.2, z: 16.2 },
+    out_far_west: { x: -15.0, z: 16.4, isExit: true },
+
+    // Geöffnete Glas-Schiebetüren rechts in der Fassade (x = 8.4..11.6, z = 11.2)
+    door: { x: 10.0, z: 11.2, strictLane: true },
+    foyer_east: { x: 9.8, z: 7.4 },
+    foyer_mid: { x: 9.6, z: 1.2 },
+    foyer_center: { x: 1.8, z: 0.4 },
+    west_front: { x: -8.8, z: -0.3 },
+
+    // Ost-Promenade & Läden (X ≈ 9.0, sicher rechts der Rolltreppe X <= 5.6)
+    east_kiosk: { x: 9.6, z: -8.0, shopStop: true, bagColor: '#0284c7', faceX: 13.0, faceZ: -8.0 },
+    east_mid: { x: 8.8, z: -19.5 },
+    east_elec: { x: 9.6, z: -30.0, shopStop: true, bagColor: '#2563eb', faceX: 13.0, faceZ: -30.0 },
+    east_north: { x: 8.8, z: -44.2 },
+
+    // Nord-Promenade hinter dem Brunnen
+    north_center: { x: 0.0, z: -45.5 },
+
+    // West-Promenade & Läden (X ≈ -9.0, sicher links der Rolltreppe X >= -5.6)
+    west_north: { x: -8.8, z: -44.2 },
+    west_gucci: { x: -9.6, z: -41.5, shopStop: true, bagColor: '#d4a843', faceX: -13.0, faceZ: -41.5 },
+    west_mid: { x: -8.8, z: -28.0 },
+    west_sneaker: { x: -9.6, z: -18.0, shopStop: true, bagColor: '#ea580c', faceX: -13.0, faceZ: -18.0 },
+    west_south: { x: -8.8, z: -3.5 },
+
+    // Brunnen-Platz im Zentrum (weit weg von Brunnen ±2.3 / z:-32.2..-36.8 & Rolltreppen)
+    fountain_se: { x: 4.6, z: -26.8, browseStop: true, faceX: 0, faceZ: -34.5 },
+    fountain_ne: { x: 4.6, z: -40.6, browseStop: true, faceX: 0, faceZ: -34.5 },
+    fountain_nw: { x: -4.6, z: -40.6, browseStop: true, faceX: 0, faceZ: -34.5 },
+    fountain_sw: { x: -4.6, z: -26.8, browseStop: true, faceX: 0, faceZ: -34.5 },
   },
-  // EG Linke Promenade (bleibt strikt bei X <= -7.6, weit weg von linker Rolltreppe X >= -5.6!)
-  {
-    y: 0,
-    speed: 1.75,
-    points: [
-      [-8.6, -3.5],
-      [-8.6, -24.5],
-      [-8.6, -47.0],
-      [-6.4, -47.0],
-      [-6.4, -26.0],
-      [-7.8, -22.5],
-      [-7.8, -3.5],
-    ],
+  edges: [
+    ['out_east', 'out_door'],
+    ['out_door', 'out_west'],
+    ['out_west', 'out_far_west'],
+    ['out_door', 'door'],
+    ['door', 'foyer_east'],
+    ['foyer_east', 'foyer_mid'],
+    ['foyer_mid', 'foyer_center'],
+    ['foyer_center', 'west_front'],
+    ['west_front', 'west_south'],
+    ['west_south', 'west_sneaker'],
+    ['west_sneaker', 'west_mid'],
+    ['west_mid', 'west_gucci'],
+    ['west_gucci', 'west_north'],
+    ['west_north', 'north_center'],
+    ['north_center', 'east_north'],
+    ['east_north', 'east_elec'],
+    ['east_elec', 'east_mid'],
+    ['east_mid', 'east_kiosk'],
+    ['east_kiosk', 'foyer_mid'],
+    // Querverbindungen über den zentralen Brunnenplatz für echte Routen-Vielfalt!
+    ['east_mid', 'fountain_se'],
+    ['east_elec', 'fountain_se'],
+    ['east_elec', 'fountain_ne'],
+    ['east_north', 'fountain_ne'],
+    ['north_center', 'fountain_ne'],
+    ['north_center', 'fountain_nw'],
+    ['west_gucci', 'fountain_nw'],
+    ['west_mid', 'fountain_sw'],
+    ['west_sneaker', 'fountain_sw'],
+    ['fountain_se', 'fountain_ne'],
+    ['fountain_ne', 'fountain_nw'],
+    ['fountain_nw', 'fountain_sw'],
+    ['fountain_sw', 'fountain_se'],
+  ],
+  exits: ['out_east', 'out_far_west'],
+  destinations: ['east_kiosk', 'west_sneaker', 'east_elec', 'west_gucci', 'fountain_se', 'fountain_nw'],
+};
+
+const OG_GRAPH = {
+  nodes: {
+    og_se: { x: 9.2, z: -24.2 },
+    og_supercar: { x: 9.6, z: -32.0, shopStop: true, bagColor: '#dc2626', faceX: 13.0, faceZ: -32.0 },
+    og_ne: { x: 9.0, z: -45.6 },
+    og_space: { x: 0.0, z: -48.0, shopStop: true, bagColor: '#a855f7', faceX: 0.0, faceZ: -52.5 },
+    og_nw: { x: -9.0, z: -45.6 },
+    og_island: { x: -9.6, z: -38.0, shopStop: true, bagColor: '#14b8a6', faceX: -13.0, faceZ: -38.0 },
+    og_sw: { x: -9.2, z: -24.2 },
+    og_bridge: { x: 0.0, z: -23.6, browseStop: true, faceX: 0.0, faceZ: -34.5 },
   },
-  // EG Atrium- & Brunnen-Schleife (bleibt strikt südlich/nördlich um Brunnen & zwischen Aufzug und Rolltreppen bei X = ±1.75!)
-  {
-    y: 0,
-    speed: 1.65,
-    points: [
-      [1.75, -1.0],
-      [1.75, -24.5],
-      [3.8, -29.5],
-      [3.8, -39.5],
-      [-3.8, -39.5],
-      [-3.8, -29.5],
-      [-1.75, -24.5],
-      [-1.75, -1.0],
-    ],
-  },
-  // EG Süd-Promenade vor den Rolltreppen (Z >= 0.2, weit weg vom Terminal X=7.2 & Van X=-6.5)
-  {
-    y: 0,
-    speed: 1.55,
-    points: [
-      [3.4, 2.2],
-      [1.4, 5.2],
-      [1.4, 0.2],
-      [3.4, 0.2],
-    ],
-  },
-  // OG Breite Galerie-Runde (X = ±9.2)
-  {
-    y: WORLD_CONFIG.floor2Y,
-    speed: 1.75,
-    points: [
-      [9.2, -23.4],
-      [9.2, -47.0],
-      [-9.2, -47.0],
-      [-9.2, -23.4],
-    ],
-  },
-  // OG VIP-Deck Gegenrunde (X = ±8.2)
-  {
-    y: WORLD_CONFIG.floor2Y,
-    speed: 1.65,
-    points: [
-      [-8.2, -23.4],
-      [-8.2, -48.5],
-      [8.2, -48.5],
-      [8.2, -23.4],
-    ],
-  },
-];
+  edges: [
+    ['og_se', 'og_supercar'],
+    ['og_supercar', 'og_ne'],
+    ['og_ne', 'og_space'],
+    ['og_space', 'og_nw'],
+    ['og_nw', 'og_island'],
+    ['og_island', 'og_sw'],
+    ['og_sw', 'og_bridge'],
+    ['og_bridge', 'og_se'],
+  ],
+  destinations: ['og_supercar', 'og_island', 'og_space', 'og_bridge'],
+};
+
+function buildAdjacency(graph) {
+  const adj = {};
+  for (const id of Object.keys(graph.nodes)) {
+    adj[id] = [];
+  }
+  for (const [a, b] of graph.edges) {
+    const na = graph.nodes[a];
+    const nb = graph.nodes[b];
+    const dist = Math.hypot(nb.x - na.x, nb.z - na.z);
+    adj[a].push({ to: b, dist });
+    adj[b].push({ to: a, dist });
+  }
+  return adj;
+}
+
+const EG_ADJ = buildAdjacency(EG_GRAPH);
+const OG_ADJ = buildAdjacency(OG_GRAPH);
+
+/**
+ * Findet einen kollisionsfreien Pfad im Graphen mit leicht randomisierten Kantengewichten,
+ * damit Besucher zwischen denselben Zielen nicht immer exakt dieselbe Route laufen!
+ */
+function findVariedPath(graph, adj, startId, goalId) {
+  if (startId === goalId) return [startId];
+  const dist = { [startId]: 0 };
+  const prev = {};
+  const visited = new Set();
+  const queue = [{ id: startId, cost: 0 }];
+
+  while (queue.length > 0) {
+    queue.sort((a, b) => a.cost - b.cost);
+    const cur = queue.shift();
+    if (visited.has(cur.id)) continue;
+    visited.add(cur.id);
+    if (cur.id === goalId) break;
+
+    for (const edge of adj[cur.id]) {
+      if (visited.has(edge.to)) continue;
+      // Zufällige Variation (0.72×..1.45×) erzeugt natürliche Abwechslung zwischen Ost-, West- & Brunnen-Routen!
+      const jitterCost = edge.dist * (0.72 + Math.random() * 0.73);
+      const nextCost = cur.cost + jitterCost;
+      if (dist[edge.to] === undefined || nextCost < dist[edge.to]) {
+        dist[edge.to] = nextCost;
+        prev[edge.to] = cur.id;
+        queue.push({ id: edge.to, cost: nextCost });
+      }
+    }
+  }
+
+  if (prev[goalId] === undefined) return [startId];
+  const path = [];
+  let cur = goalId;
+  while (cur !== undefined) {
+    path.push(cur);
+    cur = prev[cur];
+  }
+  path.reverse();
+  return path;
+}
+
+/**
+ * Rundet jede Kurve entlang der Wegpunkte mit weichen quadratischen Bézier-Bögen ab,
+ * sodass NPCs geschmeidig um Ecken biegen statt ruckartig im 90°-Winkel umzuklappen!
+ */
+function buildRoundedWaypoints(nodeIds, graph, laneOffset, cornerRadius = 1.65, stepsPerCorner = 6) {
+  const raw = nodeIds.map((id) => {
+    const n = graph.nodes[id];
+    const off = n.strictLane ? laneOffset * 0.35 : laneOffset;
+    return {
+      id,
+      x: n.x + off,
+      z: n.z + off * 0.45,
+      node: n,
+    };
+  });
+
+  if (raw.length <= 2) {
+    return raw.map((pt, idx) => ({
+      x: pt.x,
+      z: pt.z,
+      stopMeta: idx === raw.length - 1 ? pt.node : null,
+    }));
+  }
+
+  const out = [{ x: raw[0].x, z: raw[0].z, stopMeta: null }];
+
+  for (let i = 1; i < raw.length - 1; i++) {
+    const pPrev = raw[i - 1];
+    const pCurr = raw[i];
+    const pNext = raw[i + 1];
+
+    const vInX = pCurr.x - pPrev.x;
+    const vInZ = pCurr.z - pPrev.z;
+    const lenIn = Math.hypot(vInX, vInZ);
+    const vOutX = pNext.x - pCurr.x;
+    const vOutZ = pNext.z - pCurr.z;
+    const lenOut = Math.hypot(vOutX, vOutZ);
+
+    if (lenIn < 0.25 || lenOut < 0.25) {
+      out.push({ x: pCurr.x, z: pCurr.z, stopMeta: pCurr.node.shopStop || pCurr.node.browseStop ? pCurr.node : null });
+      continue;
+    }
+
+    const uxIn = vInX / lenIn;
+    const uzIn = vInZ / lenIn;
+    const uxOut = vOutX / lenOut;
+    const uzOut = vOutZ / lenOut;
+    const dot = uxIn * uxOut + uzIn * uzOut;
+
+    // Falls der Besucher hier kurz anhält (Laden/Brunnen) oder geradeaus weitergeht: Punkt direkt ansteuern
+    const isStop = Boolean(pCurr.node.shopStop || pCurr.node.browseStop);
+    if (dot > 0.96 || isStop) {
+      out.push({ x: pCurr.x, z: pCurr.z, stopMeta: isStop ? pCurr.node : null });
+      continue;
+    }
+
+    // Weiche runde Ecke per quadratischer Bézier-Kurve (A -> Kontrollpunkt pCurr -> B)
+    const d = Math.min(cornerRadius, lenIn * 0.4, lenOut * 0.4);
+    const ax = pCurr.x - uxIn * d;
+    const az = pCurr.z - uzIn * d;
+    const bx = pCurr.x + uxOut * d;
+    const bz = pCurr.z + uzOut * d;
+
+    for (let s = 0; s <= stepsPerCorner; s++) {
+      const t = s / stepsPerCorner;
+      const omt = 1 - t;
+      const qx = omt * omt * ax + 2 * omt * t * pCurr.x + t * t * bx;
+      const qz = omt * omt * az + 2 * omt * t * pCurr.z + t * t * bz;
+      out.push({ x: qx, z: qz, stopMeta: null });
+    }
+  }
+
+  const last = raw[raw.length - 1];
+  out.push({
+    x: last.x,
+    z: last.z,
+    stopMeta: last.node.shopStop || last.node.browseStop ? last.node : null,
+  });
+  return out;
+}
+
+function lerpAngle(current, target, maxStep) {
+  let diff = target - current;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  if (Math.abs(diff) <= maxStep) return target;
+  return current + Math.sign(diff) * maxStep;
+}
 
 export function createNPCManager(scene) {
   const npcGroup = new THREE.Group();
@@ -228,36 +402,130 @@ export function createNPCManager(scene) {
     });
   }
 
-  // 2. Ambient Mall Visitors (14) — alle mit schwarzem ue-Cap & bunter ue-clothing-Kollektion!
+  // 2. Ambient Mall Visitors (16: 12 EG mit Ein-/Ausgang & dynamischen Tüten + 4 OG)
+  //    Alle tragen schwarze ue-Caps & bunte ue-clothing-Kollektion!
   const visitors = [];
-  for (let i = 0; i < 14; i++) {
-    const route = VISITOR_PATHS[i % VISITOR_PATHS.length];
-    const startIdx = (i * 2) % route.points.length;
-    const [sx, sz] = route.points[startIdx];
-    const jitter = ((i % 3) - 1) * 0.38;
+
+  function pickRandomDistinct(list, count, avoidId = null) {
+    const pool = list.filter((x) => x !== avoidId);
+    const chosen = [];
+    while (chosen.length < count && pool.length > 0) {
+      const idx = Math.floor(Math.random() * pool.length);
+      chosen.push(pool.splice(idx, 1)[0]);
+    }
+    return chosen;
+  }
+
+  function planVisitorTrip(v, isInitial = false) {
+    if (v.isUpper) {
+      const startNode = v.lastNodeId || OG_GRAPH.destinations[Math.floor(Math.random() * OG_GRAPH.destinations.length)];
+      const stops = pickRandomDistinct(OG_GRAPH.destinations, 2, startNode);
+      let fullNodeIds = [startNode];
+      let cur = startNode;
+      for (const target of stops) {
+        const seg = findVariedPath(OG_GRAPH, OG_ADJ, cur, target);
+        fullNodeIds = fullNodeIds.concat(seg.slice(1));
+        cur = target;
+      }
+      v.lastNodeId = cur;
+      v.waypoints = buildRoundedWaypoints(fullNodeIds, OG_GRAPH, v.laneOffset, 1.8, 6);
+      // OG-Besucher starten ~50 % mit Tüte und bekommen beim nächsten Shop garantiert eine Tüte!
+      if (isInitial) {
+        const hasInitialBag = Math.random() < 0.55;
+        v.hasBag = hasInitialBag;
+        v.mesh.userData.setBag(hasInitialBag, BAG_COLORS[Math.floor(Math.random() * BAG_COLORS.length)]);
+      }
+    } else {
+      // EG-Besucher: Kommen von draußen durch die Eingangstüren, besuchen 2–3 zufällige Läden/Brunnen & gehen wieder raus!
+      const entryExit = EG_GRAPH.exits[Math.floor(Math.random() * EG_GRAPH.exits.length)];
+      const leaveExit =
+        Math.random() < 0.65
+          ? EG_GRAPH.exits.find((e) => e !== entryExit) || entryExit
+          : entryExit;
+      const stopCount = 2 + (Math.random() < 0.45 ? 1 : 0);
+      const stops = pickRandomDistinct(EG_GRAPH.destinations, stopCount);
+      // Mindestens 1 echter Laden-Stop, damit Besucher ohne Tüte eine Einkaufstüte bekommen!
+      const shopNodes = ['east_kiosk', 'west_sneaker', 'east_elec', 'west_gucci'];
+      if (!stops.some((s) => shopNodes.includes(s))) {
+        stops[0] = shopNodes[Math.floor(Math.random() * shopNodes.length)];
+      }
+
+      let fullNodeIds = [entryExit];
+      let cur = entryExit;
+      for (const target of stops) {
+        const seg = findVariedPath(EG_GRAPH, EG_ADJ, cur, target);
+        fullNodeIds = fullNodeIds.concat(seg.slice(1));
+        cur = target;
+      }
+      const exitSeg = findVariedPath(EG_GRAPH, EG_ADJ, cur, leaveExit);
+      fullNodeIds = fullNodeIds.concat(exitSeg.slice(1));
+
+      v.lastNodeId = leaveExit;
+      v.waypoints = buildRoundedWaypoints(fullNodeIds, EG_GRAPH, v.laneOffset, 1.75, 6);
+
+      // ~45 % kommen BEREITS mit Einkaufstüte rein (und gehen mit Tüte wieder raus),
+      // ~55 % kommen ohne Tüte rein, shoppen an einem Laden und gehen MIT Tüte wieder raus!
+      const arrivesWithBag = Math.random() < 0.45;
+      v.hasBag = arrivesWithBag;
+      const startBagColor = BAG_COLORS[Math.floor(Math.random() * BAG_COLORS.length)];
+      v.mesh.userData.setBag(arrivesWithBag, startBagColor);
+    }
+
+    if (isInitial && v.waypoints.length > 2) {
+      // Direkt zum Start lebendig über die gesamte Mall & den Eingang verteilen!
+      const startWp = Math.floor(Math.random() * (v.waypoints.length - 1));
+      const p0 = v.waypoints[startWp];
+      const p1 = v.waypoints[startWp + 1];
+      v.mesh.position.set(p0.x, v.floorY, p0.z);
+      v.mesh.rotation.y = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+      v.wpIndex = startWp + 1;
+      // Falls bereits hinter einem Laden-Stopp gestartet: trägt schon seine Einkaufstüte!
+      if (!v.hasBag && startWp > v.waypoints.length * 0.42) {
+        v.hasBag = true;
+        v.mesh.userData.setBag(true, BAG_COLORS[Math.floor(Math.random() * BAG_COLORS.length)]);
+      }
+    } else {
+      const p0 = v.waypoints[0];
+      const p1 = v.waypoints[1] || p0;
+      v.mesh.position.set(p0.x, v.floorY, p0.z);
+      v.mesh.rotation.y = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+      v.wpIndex = 1;
+    }
+  }
+
+  for (let i = 0; i < 16; i++) {
+    const isUpper = i >= 12;
     const drop = UE_MERCH_DROPS[i % UE_MERCH_DROPS.length];
+    const laneOffset = ((i % 5) - 2) * 0.28;
 
     const mesh = buildStylizedCharacter({
       merchDrop: drop,
       skinColor: SKIN_TONES[i % SKIN_TONES.length],
       hairColor: HAIR_COLORS[i % HAIR_COLORS.length],
       wearUECap: true,
-      hasBag: i % 2 === 0,
+      hasBag: false,
+      allowDynamicBag: true,
       bagColor: BAG_COLORS[i % BAG_COLORS.length],
     });
-    mesh.position.set(sx + jitter, route.y, sz + jitter);
     npcGroup.add(mesh);
 
-    visitors.push({
+    const visitor = {
       mesh,
-      route,
-      wpIndex: (startIdx + 1) % route.points.length,
-      jitter,
-      speed: route.speed * (0.88 + (i % 4) * 0.08),
+      isUpper,
+      floorY: isUpper ? WORLD_CONFIG.floor2Y : 0,
+      laneOffset,
+      waypoints: [],
+      wpIndex: 1,
+      lastNodeId: null,
+      hasBag: false,
+      speed: (isUpper ? 1.65 : 1.78) * (0.86 + (i % 5) * 0.07),
       pauseTimer: 0,
-      walkPhase: i * 1.1,
+      pauseLookYaw: null,
+      walkPhase: i * 1.15,
       reactionCooldown: 3 + (i % 5) * 2.5,
-    });
+    };
+    planVisitorTrip(visitor, true);
+    visitors.push(visitor);
   }
 
   // 3. Polizisten (2) — erscheinen ERST ab timeRemaining <= 16 s mit dem Streifenwagen!
@@ -324,34 +592,53 @@ export function createNPCManager(scene) {
       }
     }
 
-    // Animate Browsing Visitors with proper Hip + Knee walk cycle!
+    // Animate Browsing Visitors along smooth rounded paths with dynamic shopping bags!
     for (const v of visitors) {
       const pos = v.mesh.position;
       v.reactionCooldown = Math.max(0, v.reactionCooldown - dt);
 
       if (v.pauseTimer > 0) {
         v.pauseTimer -= dt;
+        if (v.pauseLookYaw !== null) {
+          v.mesh.rotation.y = lerpAngle(v.mesh.rotation.y, v.pauseLookYaw, dt * 5.2);
+        }
         relaxCharacterLimbs(v.mesh, { holdingCash: false });
         continue;
       }
 
-      const [txRaw, tzRaw] = v.route.points[v.wpIndex];
-      const tx = txRaw + v.jitter;
-      const tz = tzRaw + v.jitter;
-      const dx = tx - pos.x;
-      const dz = tz - pos.z;
+      if (v.wpIndex >= v.waypoints.length) {
+        planVisitorTrip(v, false);
+        continue;
+      }
+
+      const wp = v.waypoints[v.wpIndex];
+      const dx = wp.x - pos.x;
+      const dz = wp.z - pos.z;
       const dist = Math.hypot(dx, dz);
 
-      if (dist < 0.35) {
-        v.wpIndex = (v.wpIndex + 1) % v.route.points.length;
-        if (Math.random() < 0.3) {
-          v.pauseTimer = 1.0 + Math.random() * 1.4;
+      if (dist < 0.28) {
+        v.wpIndex += 1;
+        if (wp.stopMeta) {
+          // Kurz am Laden oder Brunnen verweilen & am Laden eine farblich passende Einkaufstüte mitnehmen!
+          if (wp.stopMeta.shopStop) {
+            v.pauseTimer = 1.4 + Math.random() * 1.8;
+            v.pauseLookYaw = Math.atan2(wp.stopMeta.faceX - pos.x, wp.stopMeta.faceZ - pos.z);
+            v.hasBag = true;
+            v.mesh.userData.setBag(true, wp.stopMeta.bagColor || BAG_COLORS[0]);
+          } else if (wp.stopMeta.browseStop && Math.random() < 0.55) {
+            v.pauseTimer = 1.0 + Math.random() * 1.3;
+            v.pauseLookYaw = Math.atan2(wp.stopMeta.faceX - pos.x, wp.stopMeta.faceZ - pos.z);
+          }
+        }
+        if (v.wpIndex >= v.waypoints.length) {
+          planVisitorTrip(v, false);
         }
       } else {
         const step = Math.min(dist, v.speed * dt);
         pos.x += (dx / dist) * step;
         pos.z += (dz / dist) * step;
-        v.mesh.rotation.y = Math.atan2(dx, dz);
+        const targetYaw = Math.atan2(dx, dz);
+        v.mesh.rotation.y = lerpAngle(v.mesh.rotation.y, targetYaw, dt * 7.5);
 
         v.walkPhase += dt * v.speed * 3.1;
         animateCharacterWalk(v.mesh, v.walkPhase, { holdingCash: false, intensity: 0.92 });

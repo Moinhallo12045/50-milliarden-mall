@@ -1,10 +1,10 @@
 {
   "name": "50-milliarden-mall",
-  "version": "3.1.2",
+  "version": "3.2.0",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
-  "author": "Rune Kamprolf <176918285+Moinhallo12045@users.noreply.github.com>",
+  "author": "Moinhallo12045 <176918285+Moinhallo12045@users.noreply.github.com>",
   "homepage": "https://github.com/Moinhallo12045/50-milliarden-mall",
   "repository": {
     "type": "git",

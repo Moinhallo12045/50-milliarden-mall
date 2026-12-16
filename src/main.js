@@ -611,11 +611,14 @@ ui.syncPhase();
   const tips = [
     'Gerücht aus der Mall: Hinter dem großen Huebenthaler-Poster im Erdgeschoss soll noch eine alte Maschine stehen…',
     'Tipp: Bot #1 ist immer Thomas – rechne damit, dass er zwischendurch eine kleine Spezi-Pause macht!',
+    'Tipp: Fließbänder (Lv. 1) & Geld-Aufzug (Lv. 2) sind Teilautomatik – erst ab Lv. 3 läuft alles vollautomatisch ab Van!',
     'Tipp: Im Kronkorken-Skilltree kannst du Start-Level für alle 5 Run-Upgrades dauerhaft freischalten.',
+    'Tipp: Nutze rechts die Hoch-Rolltreppe für einen Tempo-Boost ins Luxus-Obergeschoss!',
   ];
-  // Zeige den geheimen Poster-Hinweis bevorzugt beim Start!
-  const selectedTip = Math.random() < 0.72 ? tips[0] : tips[Math.floor(Math.random() * tips.length)];
-  ui.setLoadingProgress(28, '50 Milliarden Huebenthaler werden verladen…', selectedTip);
+  // Zeige den geheimen Poster-Hinweis bevorzugt beim Start & rotiere alle Tipps auch auf dem Start-Screen!
+  const initialIdx = Math.random() < 0.72 ? 0 : Math.floor(Math.random() * tips.length);
+  ui.setTitleTips(tips, initialIdx);
+  ui.setLoadingProgress(28, '50 Milliarden Huebenthaler werden verladen…', tips[initialIdx]);
   window.setTimeout(() => {
     ui.setLoadingProgress(68, 'Echte 3D-Rolltreppen & Spezi-Automaten werden hochgefahren…');
   }, 320);

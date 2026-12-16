@@ -213,6 +213,7 @@ export function buildStylizedCharacter({
   isAstronaut = false,
   isPolice = false,
   hasBag = false,
+  allowDynamicBag = false,
   bagColor = '#d4a843',
   carryCash = false,
 }) {
@@ -477,6 +478,9 @@ export function buildStylizedCharacter({
   const isLongSleeve = Boolean(activeDrop?.isHoodie || isAstronaut || isPolice);
   const forearmMat = isLongSleeve ? sleeveMat : skinMat;
 
+  let bagGroup = null;
+  let bagBodyMat = null;
+
   function buildArm(sideX, attachBag = false) {
     const shoulderPivot = new THREE.Group();
     shoulderPivot.position.set(sideX, 1.34, 0);
@@ -501,19 +505,24 @@ export function buildStylizedCharacter({
     elbowPivot.add(hand);
 
     if (attachBag) {
-      const bagGroup = new THREE.Group();
+      bagGroup = new THREE.Group();
       bagGroup.position.set(0.04, -0.31, 0.03);
-      const bagBody = new THREE.Mesh(
-        new THREE.BoxGeometry(0.28, 0.34, 0.14),
-        new THREE.MeshStandardMaterial({ color: bagColor, roughness: 0.42 }),
-      );
+      bagBodyMat = new THREE.MeshStandardMaterial({ color: bagColor, roughness: 0.4 });
+      const bagBody = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.36, 0.15), bagBodyMat);
       bagBody.position.y = -0.22;
+      // Eleganter oberer Tüten-Umschlag + Henkel
+      const bagCuff = new THREE.Mesh(
+        new THREE.BoxGeometry(0.315, 0.055, 0.162),
+        new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.45 }),
+      );
+      bagCuff.position.y = -0.055;
       const handle = new THREE.Mesh(
-        new THREE.TorusGeometry(0.07, 0.015, 6, 14, Math.PI),
+        new THREE.TorusGeometry(0.074, 0.015, 6, 14, Math.PI),
         new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.4 }),
       );
-      handle.position.y = -0.05;
-      bagGroup.add(bagBody, handle);
+      handle.position.y = -0.03;
+      bagGroup.add(bagBody, bagCuff, handle);
+      bagGroup.visible = Boolean(hasBag);
       elbowPivot.add(bagGroup);
     }
 
@@ -522,7 +531,7 @@ export function buildStylizedCharacter({
   }
 
   const leftArm = buildArm(-0.26, false);
-  const rightArm = buildArm(0.26, hasBag);
+  const rightArm = buildArm(0.26, hasBag || allowDynamicBag);
 
   let cashStack = null;
   let cashMat = null;
@@ -560,6 +569,15 @@ export function buildStylizedCharacter({
     rightArm,
     cashStack,
     cashMat,
+    bagGroup,
+    bagBodyMat,
+    setBag(visible, colorHex = null) {
+      if (!bagGroup) return;
+      bagGroup.visible = Boolean(visible);
+      if (colorHex && bagBodyMat) {
+        bagBodyMat.color.set(colorHex);
+      }
+    },
   };
   return root;
 }

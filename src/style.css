@@ -1057,6 +1057,38 @@ kbd {
   margin-top: 4px;
 }
 
+.title-tip-plaque {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 13px;
+  border-radius: 9px;
+  background: var(--paper-alt);
+  border: 1px solid var(--border-brass);
+  border-left: 4px solid var(--brass);
+  cursor: pointer;
+  transition: border-color 0.16s ease, transform 0.12s ease, background 0.16s ease;
+}
+
+.title-tip-plaque:hover {
+  border-color: var(--brass-bright);
+  transform: translateY(-1px);
+}
+
+.title-tip-badge {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.11em;
+  color: var(--brass-bright);
+}
+
+.title-tip-text {
+  font-size: 12.2px;
+  line-height: 1.42;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
 .menu-controls-hint {
   display: flex;
   flex-wrap: wrap;

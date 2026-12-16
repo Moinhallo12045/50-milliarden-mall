@@ -358,18 +358,10 @@ export function createAutomationSystem(scene) {
   backLowerPane.position.set(0, WORLD_CONFIG.floor2Y / 2, -shaftD / 2);
   elevatorGroup.add(backLowerPane);
 
-  // Crown cap & sign
+  // Crown cap (clean ohne zusätzliches Schild!)
   const crown = new THREE.Mesh(new THREE.BoxGeometry(shaftW + 0.25, 0.32, shaftD + 0.25), goldMat);
   crown.position.y = shaftH;
   elevatorGroup.add(crown);
-
-  const signTex = makeElevatorSignTexture();
-  const frontSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.15, 0.62),
-    new THREE.MeshBasicMaterial({ map: signTex }),
-  );
-  frontSign.position.set(0, 3.05, shaftD / 2 + 0.04);
-  elevatorGroup.add(frontSign);
 
   // Status LED strips along front shaft posts (dim when standby, bright gold/cyan when active!)
   const shaftLedMat = new THREE.MeshStandardMaterial({
@@ -542,7 +534,7 @@ export function createAutomationSystem(scene) {
   beltInner.rotation.x = -Math.PI / 2;
   beltInner.position.y = 0.05;
 
-  // Kompakter Einwurf-Trichter-Rahmen & gut lesbares Schild über dem Band-Start (ohne Durchgang zu blockieren!)
+  // Kompakter Einwurf-Trichter-Rahmen (clean ohne zusätzliches Schild!)
   const hopperFrameMat = new THREE.MeshStandardMaterial({
     color: '#143326',
     metalness: 0.45,
@@ -553,16 +545,7 @@ export function createAutomationSystem(scene) {
   const hopperRim = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.08, 1.12), goldMat);
   hopperRim.position.set(0, 0.3, 0);
 
-  const beltSignTex = makeBeltHubSignTexture();
-  const beltSignMat = new THREE.MeshBasicMaterial({ map: beltSignTex, side: THREE.DoubleSide });
-  const beltSign = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 0.5), beltSignMat);
-  beltSign.position.set(0, 2.55, 0);
-  const beltPostL = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.4, 10), chromeMat);
-  beltPostL.position.set(-0.92, 1.2, 0);
-  const beltPostR = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.4, 10), chromeMat);
-  beltPostR.position.set(0.92, 1.2, 0);
-
-  beltHubGroup.add(beltOuter, beltFill, beltInner, hopperBase, hopperRim, beltSign, beltPostL, beltPostR);
+  beltHubGroup.add(beltOuter, beltFill, beltInner, hopperBase, hopperRim);
   root.add(beltHubGroup);
 
   // =========================================================================

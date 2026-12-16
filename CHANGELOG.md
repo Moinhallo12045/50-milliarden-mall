@@ -2,6 +2,15 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.2 – 2026-12-16
+
+### Neu & Verbessert
+- **7 reine Custom-Markenschilder ohne Spiel-Infos & aufgeräumte Mall:** Alle 7 Läden tragen jetzt überarbeitete, individuelle Kaufhaus-Markenschilder ohne `/Sek.`- oder Etagen-Infos (Kiosk mit Retro-Markise & Lollipop, Sneaker-Store mit High-Top-Icon, Elektronik-Markt mit PCB-Chip, Pariser Gucci-Plakette, GT-Supersportwagen-Wappen, Südsee-Palmen-Insel & Raumfahrt-Saturn/Rakete). Alle übrigen Info- und Wegweiser-Schilder (Geldtransporter-Schild, Obergeschoss-Wegweiser, Mall-Verzeichnis-Stelen sowie Geld-Aufzug- und Band-Einwurf-Schilder) wurden entfernt – erhalten bleiben nur die 7 Markenschilder, das geheime Huebenthaler-Poster und die Gesperrt-Banner.
+- **Upgrade-Terminal Richtung Rolltreppen ausgerichtet:** Das 3D-Upgrade-Terminal neben dem Van zeigt mit seinem Bildschirm jetzt sauber Richtung Rolltreppen und Mittelgang (inkl. passend vorgelagerter Terminal-Zone).
+- **Rotierende Tipps auf dem Start-Screen:** Die Mall-Tipps vom Ladebildschirm (inkl. dem Gerücht über das geheime Poster, Thomas-Pausen, Teil- vs. Vollautomatik & Rolltreppen-Boost) erscheinen jetzt auch direkt im Hauptmenü, wechseln automatisch und lassen sich per Klick weiterschalten.
+- **Lebendige NPC-Routen mit runden Kurven, Ein-/Ausgang & dynamischen Einkaufstüten:** Rechts in der Eingangs-Glasfront gibt es jetzt geöffnete automatische Schiebetüren. Die 16 Mall-Besucher nutzen ein kollisionsfreies Wegpunkt-Netz mit weichen quadratischen Bézier-Kurven statt eckiger 90°-Knicke, laufen abwechslungsreiche Routen von draußen herein und wieder hinaus, kommen teils bereits mit Tüte oder holen sich an den Läden farblich passende Einkaufstüten ab und verlassen die Mall mit Tüte.
+- **Datenschutz / Credits:** Klarnamen aus Credits und Paket-Metadaten vollständig entfernt (nur noch `Moinhallo12045`).
+
 ## 3.1.2 – 2026-12-16
 
 ### Behoben & Verbessert

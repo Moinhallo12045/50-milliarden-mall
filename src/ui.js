@@ -249,6 +249,8 @@ export function createUIController({
     overlayTitle: document.getElementById('overlay-title'),
     titlePbBanner: document.getElementById('title-pb-banner'),
     titleSaveSummary: document.getElementById('title-save-summary'),
+    titleTipBox: document.getElementById('title-tip-box'),
+    titleTipText: document.getElementById('title-tip-text'),
     btnStartGame: document.getElementById('btn-start-game'),
     btnTitlePrestige: document.getElementById('btn-title-prestige'),
     btnTitleSettings: document.getElementById('btn-title-settings'),
@@ -412,6 +414,45 @@ export function createUIController({
       node.remove();
     }, 3400);
   }
+
+  let titleTipsList = [];
+  let titleTipIdx = 0;
+  let titleTipIntervalId = null;
+
+  function renderCurrentTitleTip() {
+    if (!el.titleTipText || titleTipsList.length === 0) return;
+    el.titleTipText.textContent = titleTipsList[titleTipIdx % titleTipsList.length];
+  }
+
+  function advanceTitleTip() {
+    if (titleTipsList.length <= 1) return;
+    titleTipIdx = (titleTipIdx + 1) % titleTipsList.length;
+    renderCurrentTitleTip();
+  }
+
+  function setTitleTips(tips, initialIndex = 0) {
+    titleTipsList = Array.isArray(tips) ? tips.filter(Boolean) : [];
+    titleTipIdx = initialIndex >= 0 && initialIndex < titleTipsList.length ? initialIndex : 0;
+    renderCurrentTitleTip();
+    if (titleTipIntervalId) {
+      window.clearInterval(titleTipIntervalId);
+    }
+    if (titleTipsList.length > 1) {
+      titleTipIntervalId = window.setInterval(() => {
+        if (gameState.phase === 'title') {
+          advanceTitleTip();
+        }
+      }, 6500);
+    }
+  }
+
+  el.titleTipBox?.addEventListener('click', () => advanceTitleTip());
+  el.titleTipBox?.addEventListener('keydown', (e) => {
+    if (e.code === 'Enter' || e.code === 'Space') {
+      e.preventDefault();
+      advanceTitleTip();
+    }
+  });
 
   function setLoadingProgress(pct, statusText, tipText = null) {
     el.loadingBarFill.style.width = `${Math.min(100, Math.max(0, pct))}%`;
@@ -1516,6 +1557,7 @@ export function createUIController({
     updateHUD,
     showToast,
     setLoadingProgress,
+    setTitleTips,
     hideLoadingScreen,
     setCutsceneCaption,
     setLockHintVisible,
