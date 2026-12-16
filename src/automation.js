@@ -303,13 +303,12 @@ export function createAutomationSystem(scene) {
     emissive: '#a16207',
     emissiveIntensity: 0.35,
   });
-  const shaftGlassMat = new THREE.MeshPhysicalMaterial({
+  const shaftGlassMat = new THREE.MeshStandardMaterial({
     color: '#bae6fd',
     transparent: true,
     opacity: 0.24,
-    roughness: 0.06,
-    metalness: 0.15,
-    clearcoat: 0.9,
+    roughness: 0.08,
+    metalness: 0.25,
     side: THREE.DoubleSide,
   });
 
@@ -613,14 +612,14 @@ export function createAutomationSystem(scene) {
   fullAutoGroup.visible = false;
   root.add(fullAutoGroup);
 
-  const tubeMat = new THREE.MeshPhysicalMaterial({
+  const tubeMat = new THREE.MeshStandardMaterial({
     color: '#fef08a',
     emissive: '#d4a843',
     emissiveIntensity: 0.42,
     transparent: true,
     opacity: 0.34,
-    roughness: 0.08,
-    metalness: 0.2,
+    roughness: 0.1,
+    metalness: 0.25,
   });
 
   // Leuchtende Überkopf-Rohrpostbögen vom Geldtransporter quer durch das Atrium nach oben!

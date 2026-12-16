@@ -35,15 +35,17 @@ const canvas = document.getElementById('game-canvas');
 const renderer = new THREE.WebGLRenderer({
   canvas,
   antialias: true,
-  powerPreference: 'high-performance',
+  powerPreference: 'default',
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 // Ausbalancierte Belichtung für sattes, blendfreies Kaufhaus-Tageslicht
 renderer.toneMappingExposure = 0.88;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
 
 const scene = new THREE.Scene();
 
@@ -57,9 +59,13 @@ scene.add(camera);
 
 const composer = new EffectComposer(renderer);
 const renderPass = new RenderPass(scene, camera);
+// Bloom auf halber Auflösung: optisch identischer sanfter Glow bei ~75 % weniger Fragment-Shader-Last!
 const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.2, // dezenter selektiver Bloom ohne Weiß-Überstrahlung
+  new THREE.Vector2(
+    Math.max(1, Math.floor(window.innerWidth * 0.5)),
+    Math.max(1, Math.floor(window.innerHeight * 0.5)),
+  ),
+  0.2,
   0.42,
   0.92,
 );
@@ -98,6 +104,14 @@ let cutsceneTimer = 0;
 let crashCueTriggered = false;
 let crashShakeTimer = 0;
 let recentShopEvent = null; // { shop, timer }
+let staticSceneDirty = true;
+let lastStaticPhase = null;
+let shadowFrameCounter = 0;
+
+function markStaticSceneDirty() {
+  staticSceneDirty = true;
+  renderer.shadowMap.needsUpdate = true;
+}
 
 const spendHistory = [];
 
@@ -157,11 +171,18 @@ function hasAffordableRunUpgrade() {
 
 function applyGraphicsQuality() {
   const high = gameState.meta.highQuality;
+  const dprCap = high ? 1.5 : 1.0;
   renderer.shadowMap.enabled = high;
   world.setShadowsEnabled(high);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 2 : 1.25));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
   renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
   composer.setSize(window.innerWidth, window.innerHeight);
+  bloomPass.setSize(
+    Math.max(1, Math.floor(window.innerWidth * 0.5)),
+    Math.max(1, Math.floor(window.innerHeight * 0.5)),
+  );
+  markStaticSceneDirty();
 }
 
 function syncCaptureMode() {
@@ -516,6 +537,13 @@ function handleSensitivityChange(sens) {
 function handleThemeChange(nextTheme) {
   gameState.setTheme(nextTheme);
   ui.applyTheme(gameState.meta.theme);
+  markStaticSceneDirty();
+}
+
+function handleFpsLimitChange(nextLimit) {
+  const saved = gameState.setFpsLimit(nextLimit);
+  const label = saved === 0 ? 'Unbegrenzt (Display-Hz)' : `${saved} FPS`;
+  ui.showToast(`Bildrate auf ${label} eingestellt`, '#14422f');
 }
 
 function toggleGraphics() {
@@ -523,7 +551,7 @@ function toggleGraphics() {
   applyGraphicsQuality();
   ui.syncPhase();
   ui.showToast(
-    high ? 'Grafik: Hoch (Bloom & Schatten aktiv)' : 'Grafik: Leistung (Max. FPS)',
+    high ? 'Grafik: Hoch (Optimiert: Bloom & Schatten)' : 'Grafik: Leistung (Ultra-Sparsam)',
     '#14422f',
   );
 }
@@ -599,6 +627,7 @@ const ui = createUIController({
   onVolumeChange: handleVolumeChange,
   onSensitivityChange: handleSensitivityChange,
   onThemeChange: handleThemeChange,
+  onFpsLimitChange: handleFpsLimitChange,
   onToggleGraphics: toggleGraphics,
   onEarlyPrestige: triggerEarlyPrestige,
   onContinueEndless: continueEndless,
@@ -872,10 +901,20 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
+  bloomPass.setSize(
+    Math.max(1, Math.floor(window.innerWidth * 0.5)),
+    Math.max(1, Math.floor(window.innerHeight * 0.5)),
+  );
+  markStaticSceneDirty();
 });
 
-function renderFrame() {
+function renderFrame({ forceShadow = false } = {}) {
   if (gameState.meta.highQuality) {
+    shadowFrameCounter += 1;
+    // Schatten alle 2 Frames aktualisieren (30 Hz bei 60 FPS): halbiert Shadow-Pass-Last bei flüssiger Optik!
+    if (forceShadow || shadowFrameCounter % 2 === 0) {
+      renderer.shadowMap.needsUpdate = true;
+    }
     composer.render();
   } else {
     renderer.render(scene, camera);
@@ -927,7 +966,6 @@ function computeEventArrowInfo() {
 // =========================================================================
 // MAIN GAME LOOP & ECHTE CRASH-INTRO-CUTSCENE
 // =========================================================================
-const clock = new THREE.Clock();
 const handWorldPos = new THREE.Vector3();
 const camPosA = new THREE.Vector3();
 const camPosB = new THREE.Vector3();
@@ -1005,11 +1043,59 @@ function updateIntroCutscene(dt) {
   }
 }
 
-function tick() {
-  requestAnimationFrame(tick);
-  const dt = Math.min(clock.getDelta(), 0.05);
+let lastRenderAt = 0;
 
-  if (gameState.phase === 'title') {
+function tick(now = performance.now()) {
+  requestAnimationFrame(tick);
+
+  // Tab/Fenster im Hintergrund -> 0 % GPU- & CPU-Last!
+  if (document.hidden) {
+    lastRenderAt = now;
+    return;
+  }
+
+  const phase = gameState.phase;
+  const anyModalOpen =
+    ui.isSettingsOpen() || ui.isHowtoOpen() || ui.isCreditsOpen() || ui.isFeedbackOpen();
+  const isStaticMenuPhase =
+    phase === 'paused' ||
+    phase === 'upgrades' ||
+    phase === 'slotmachine' ||
+    phase === 'prestige' ||
+    phase === 'victory' ||
+    (phase === 'title' && anyModalOpen);
+
+  if (lastStaticPhase !== phase) {
+    lastStaticPhase = phase;
+    staticSceneDirty = true;
+  }
+
+  // Im Pause-/Upgrade-/Skilltree-/Einstellungs-Menü: nur 1× statisch rendern, danach 0 % GPU-Last!
+  if (isStaticMenuPhase) {
+    if (staticSceneDirty) {
+      staticSceneDirty = false;
+      ui.updateFloatingTexts(0, camera);
+      ui.updateEventArrow(null);
+      syncCaptureMode();
+      renderFrame({ forceShadow: true });
+    }
+    lastRenderAt = now;
+    return;
+  }
+
+  // Smartes FPS-Limit: Hauptmenü-Orbit sanfte 30 FPS; im Spiel nach Nutzer-Einstellung (Standard: 60 FPS)
+  const targetFps = phase === 'title' ? 30 : (gameState.meta.fpsLimit ?? 60);
+  if (targetFps > 0 && lastRenderAt > 0) {
+    const minIntervalMs = 1000 / targetFps - 1.5;
+    if (now - lastRenderAt < minIntervalMs) {
+      return;
+    }
+  }
+
+  const dt = lastRenderAt > 0 ? Math.min((now - lastRenderAt) / 1000, 0.05) : 1 / 60;
+  lastRenderAt = now;
+
+  if (phase === 'title') {
     player.setHandVisible(false);
     titleOrbitTime += dt;
     camera.position.set(
@@ -1024,16 +1110,16 @@ function tick() {
     return;
   }
 
-  if (gameState.phase === 'intro') {
+  if (phase === 'intro') {
     player.setHandVisible(false);
     updateIntroCutscene(dt);
-    renderFrame();
+    renderFrame({ forceShadow: true });
     return;
   }
 
   player.setHandVisible(true);
 
-  if (gameState.phase === 'playing') {
+  if (phase === 'playing') {
     // 1. Timer & Buff-Countdown
     const timerRes = gameState.tickTimer(dt);
     if (timerRes.expired) {

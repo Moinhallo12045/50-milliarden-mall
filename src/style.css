@@ -8,7 +8,7 @@
   --paper: #141d19;
   --paper-alt: #1b2722;
   --paper-deep: #0e1512;
-  --hud-bg: rgba(18, 27, 23, 0.86);
+  --hud-bg: rgba(16, 25, 21, 0.92);
   --emerald: #34b87f;
   --emerald-fill: #154d36;
   --emerald-mid: #1e6b4b;
@@ -39,7 +39,7 @@
   --paper: #f7f3e8;
   --paper-alt: #efe9d8;
   --paper-deep: #e4dcc6;
-  --hud-bg: rgba(247, 243, 232, 0.9);
+  --hud-bg: rgba(247, 243, 232, 0.94);
   --emerald: #14422f;
   --emerald-fill: #14422f;
   --emerald-mid: #1e5e43;
@@ -361,7 +361,7 @@ body.playing-capture * {
   padding: 7px 11px;
   box-shadow: var(--shadow-card);
   color: var(--ink);
-  backdrop-filter: blur(6px);
+  contain: layout style;
 }
 
 .hud-top-left {

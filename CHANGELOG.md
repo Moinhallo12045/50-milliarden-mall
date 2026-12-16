@@ -2,6 +2,16 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.4 – 2026-12-16
+
+### Neu & Performance-Update
+- **Massives GPU-, CPU- & Akku-Performance-Update:**
+  - **Smart-FPS-Limit & neue Einstellungs-Wahl (`30 / 60 / Max`):** `60 FPS` ist jetzt kühler Standard (halbiert die Last auf 120-Hz-ProMotion-MacBooks gegenüber unbegrenztem Rendering); in den Einstellungen jederzeit auf **30 FPS (Akku-Sparmodus)** oder **Unbegrenzt (Display-Hz)** umschaltbar – inkl. verlustfreier Migration bestehender v3.3-Spielstände.
+  - **0-%-GPU-Idle in Menüs & Hintergrund:** Im Pause-, Upgrade-, Slotmachine-, Skilltree- und Einstellungs-Menü sowie bei minimiertem/inaktivem Tab wird der 3D-Render-Loop sauber angehalten statt dauerhaft durchzurechnen; der Hauptmenü-Orbit läuft energiesparend mit `30 FPS`.
+  - **Half-Res-Bloom & Retina-DPR-Optimierung:** `UnrealBloomPass` läuft jetzt auf halber Auflösung (~75 % weniger Bloom-Shader-Last bei identischem weichem Glow), `pixelRatio` ist auf max. `1.5` (Hoch, ~44 % weniger Retina-Pixel) bzw. `1.0` (Leistung) begrenzt.
+  - **Schlankere Schatten, Lichter & Materialien:** `PCFShadowMap` (`1024×1024`, alle 2 Frames aktualisiert im Spiel), Torso-only-Schatten für Charaktere (spart ~700+ Shadow-Draw-Calls), Rolltreppenstufen ohne redundante Einzel-Schatten, komplett deaktivierte Polizei-`PointLight`s vor den letzten 16 Sekunden sowie Umstellung der 16 `MeshPhysicalMaterial`-Clearcoat-Shader auf effiziente `MeshStandardMaterial`s mit IBL-Glanz.
+  - **HUD-DOM-Caching & kein WebGL-Backdrop-Blur:** `updateHUD()`, `setMoney()` und `setKronkorken()` cachen alle Werte und aktualisieren wiederverwendbare Text-/SVG-Nodes nur noch bei echten Änderungen (statt 60–120×/Sek. das DOM und 18-Zacken-SVGs neu zu bauen); `backdrop-filter: blur(6px)` auf HUD-Karten wurde durch performante Banknoten-Transparenz ersetzt.
+
 ## 3.3.2 – 2026-12-16
 
 ### Behoben

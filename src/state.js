@@ -91,6 +91,7 @@ function createDefaultMeta() {
     volume: 0.75,
     mouseSensitivity: 1.0,
     highQuality: true,
+    fpsLimit: 60, // 30 | 60 | 0 (Unbegrenzt) — 60 FPS Standard schont 120-Hz-Laptops massiv
     theme: 'dark', // 'dark' | 'light' | 'system' — Darkmode als Standard!
     introSeen: false,
     botNames: [...DEFAULT_BOT_NAMES],
@@ -182,6 +183,9 @@ function sanitizeMeta(raw) {
   const validTheme = raw.theme === 'light' || raw.theme === 'system' || raw.theme === 'dark'
     ? raw.theme
     : 'dark';
+  const validFpsLimit = raw.fpsLimit === 30 || raw.fpsLimit === 0 || raw.fpsLimit === 60
+    ? raw.fpsLimit
+    : 60;
 
   return {
     version: 3,
@@ -201,6 +205,7 @@ function sanitizeMeta(raw) {
     mouseSensitivity: clamp(raw.mouseSensitivity, 0.4, 2.5, 1.0),
     // Hohe Grafik als Standard (bei Migration von alten Saves ohne v3-Flag ebenfalls auf true heben)
     highQuality: raw.version >= 3 ? Boolean(raw.highQuality) : true,
+    fpsLimit: validFpsLimit,
     theme: validTheme,
     introSeen: Boolean(raw.introSeen),
     botNames: sanitizeBotNames(raw.botNames),
@@ -253,21 +258,28 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
           if (parsed && parsed.format === 'mall50b_v3' && parsed.data && typeof parsed.sig === 'string') {
             const sanitized = sanitizeMeta(parsed.data);
             const expectedSig = computeSaveSignature(sanitized);
-            // Kompatibilität mit v3.0-Ständen (vor Einführung des `theme`-Feldes)
-            let matchesLegacyV30 = false;
-            if (parsed.sig !== expectedSig && parsed.data.theme === undefined) {
-              const withoutTheme = { ...sanitized };
-              delete withoutTheme.theme;
-              matchesLegacyV30 = parsed.sig === computeSaveSignature(withoutTheme);
+            // Kompatibilität mit v3.0–v3.3-Ständen (vor Einführung von `theme` / `fpsLimit`)
+            let matchesLegacyV3 = false;
+            if (parsed.sig !== expectedSig) {
+              if (parsed.data.fpsLimit === undefined) {
+                const withoutFps = { ...sanitized };
+                delete withoutFps.fpsLimit;
+                if (parsed.sig === computeSaveSignature(withoutFps)) {
+                  matchesLegacyV3 = true;
+                } else if (parsed.data.theme === undefined) {
+                  delete withoutFps.theme;
+                  matchesLegacyV3 = parsed.sig === computeSaveSignature(withoutFps);
+                }
+              }
             }
-            if (parsed.sig !== expectedSig && !matchesLegacyV30) {
+            if (parsed.sig !== expectedSig && !matchesLegacyV3) {
               // Manipulation im localStorage erkannt -> sicher zurücksetzen!
               state.tamperDetected = true;
               state.meta = createDefaultMeta();
               save();
             } else {
               state.meta = sanitized;
-              if (matchesLegacyV30) save();
+              if (matchesLegacyV3) save();
             }
           } else if (parsed && typeof parsed === 'object' && !parsed.format) {
             // Saubere Einmal-Migration bestehender v1/v2-Spielstände auf signiertes v3-Format
@@ -681,6 +693,15 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     return state.meta.highQuality;
   }
 
+  function setFpsLimit(nextLimit) {
+    if (nextLimit !== 30 && nextLimit !== 60 && nextLimit !== 0) {
+      return state.meta.fpsLimit;
+    }
+    state.meta.fpsLimit = nextLimit;
+    save();
+    return state.meta.fpsLimit;
+  }
+
   load();
 
   return {
@@ -727,5 +748,6 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     continueEndlessAfterVictory,
     toggleMute,
     toggleHighQuality,
+    setFpsLimit,
   };
 }

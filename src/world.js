@@ -1178,12 +1178,10 @@ function buildShopProps(shopId, accentColor) {
     neonRim.position.y = 0.13;
     spinner.add(neonRim);
 
-    const carPaint = new THREE.MeshPhysicalMaterial({
+    const carPaint = new THREE.MeshStandardMaterial({
       color: '#ef4444',
-      metalness: 0.75,
-      roughness: 0.12,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.06,
+      metalness: 0.78,
+      roughness: 0.14,
       emissive: '#7f1d1d',
       emissiveIntensity: 0.2,
     });
@@ -1216,12 +1214,11 @@ function buildShopProps(shopId, accentColor) {
 
     // Curved tinted cockpit glass canopy
     const canopy = new THREE.Mesh(
-      new THREE.SphereGeometry(0.95, 24, 16),
-      new THREE.MeshPhysicalMaterial({
+      new THREE.SphereGeometry(0.95, 20, 14),
+      new THREE.MeshStandardMaterial({
         color: '#090d16',
         metalness: 0.92,
-        roughness: 0.06,
-        clearcoat: 1,
+        roughness: 0.08,
       }),
     );
     canopy.scale.set(0.84, 0.44, 1.28);
@@ -1385,7 +1382,7 @@ function buildShopProps(shopId, accentColor) {
     hullShape.quadraticCurveTo(-0.26, 0.25, -0.24, -0.58);
     const yachtHull = new THREE.Mesh(
       new THREE.ExtrudeGeometry(hullShape, { depth: 0.2, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03 }),
-      new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.15, clearcoat: 0.9 }),
+      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.16, metalness: 0.2 }),
     );
     yachtHull.rotation.x = Math.PI / 2;
     yachtHull.position.set(-1.42, 0.34, 0.62);
@@ -1424,12 +1421,11 @@ function buildShopProps(shopId, accentColor) {
       new THREE.Vector2(0.0, 6.65),
     ];
     const rocketHull = new THREE.Mesh(
-      new THREE.LatheGeometry(rocketPts, 32),
-      new THREE.MeshPhysicalMaterial({
+      new THREE.LatheGeometry(rocketPts, 28),
+      new THREE.MeshStandardMaterial({
         color: '#f8fafc',
-        metalness: 0.65,
-        roughness: 0.14,
-        clearcoat: 0.95,
+        metalness: 0.68,
+        roughness: 0.16,
       }),
     );
     spinner.add(rocketHull);
@@ -1544,11 +1540,10 @@ function buildArmoredTruck() {
   truck.rotation.y = -0.75;
 
   // Helle, edle Zweifarb-Banktransporter-Karosserie (Silber-Weiß + Smaragdgrün + Messing-Gold) statt schwarzem Kasten!
-  const bodyWhiteMat = new THREE.MeshPhysicalMaterial({
+  const bodyWhiteMat = new THREE.MeshStandardMaterial({
     color: '#e8edf2',
-    metalness: 0.32,
-    roughness: 0.24,
-    clearcoat: 0.65,
+    metalness: 0.38,
+    roughness: 0.22,
   });
   const emeraldStripeMat = new THREE.MeshStandardMaterial({
     color: '#14532d',
@@ -1658,10 +1653,10 @@ function buildArmoredTruck() {
   // Windschutzscheibe & Seitenspiegel
   const windshield = new THREE.Mesh(
     new THREE.BoxGeometry(2.36, 0.88, 0.12),
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: '#38bdf8',
       metalness: 0.72,
-      roughness: 0.1,
+      roughness: 0.12,
       transparent: true,
       opacity: 0.78,
     }),
@@ -1869,12 +1864,12 @@ function buildOutsidePoliceCruiser() {
 function buildCrashShards() {
   const group = new THREE.Group();
   // ONLY smashed glass shards from the armored truck crash — NO police barrier tape or cones!
-  const shardMat = new THREE.MeshPhysicalMaterial({
+  const shardMat = new THREE.MeshStandardMaterial({
     color: '#bae6fd',
     transparent: true,
     opacity: 0.66,
-    roughness: 0.08,
-    metalness: 0.3,
+    roughness: 0.1,
+    metalness: 0.32,
     side: THREE.DoubleSide,
   });
   const shardCoords = [
@@ -2205,10 +2200,10 @@ function buildAtriumFountain() {
   group.position.set(0, 0, -34.5);
 
   // Higher-Poly 32-segment marble fountain with 8 parabolic water spray arcs!
-  const marbleMat = new THREE.MeshPhysicalMaterial({
+  const marbleMat = new THREE.MeshStandardMaterial({
     color: '#f1f5f9',
-    roughness: 0.16,
-    clearcoat: 0.65,
+    roughness: 0.18,
+    metalness: 0.12,
   });
   const basin = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.35, 0.72, 32), marbleMat);
   basin.position.y = 0.36;
@@ -2396,11 +2391,10 @@ function buildGoldCaseBriefcase() {
   const group = new THREE.Group();
   group.visible = false;
 
-  const caseMat = new THREE.MeshPhysicalMaterial({
+  const caseMat = new THREE.MeshStandardMaterial({
     color: '#eab308',
     metalness: 0.9,
     roughness: 0.16,
-    clearcoat: 1.0,
     emissive: '#b45309',
     emissiveIntensity: 0.42,
   });
@@ -2927,12 +2921,12 @@ function buildShatteredEntranceFacade(glassMat, trimMat) {
 
   // Intakte Scheibe ganz links (-14.0..-10.2) & rechts (+2.4..+14.0) + oberhalb des Einschlags (-10.2..-2.2, y: 4.8..10.0)
   const crackedTex = makeCrackedGlassTexture();
-  const crackedGlassMat = new THREE.MeshPhysicalMaterial({
+  const crackedGlassMat = new THREE.MeshStandardMaterial({
     map: crackedTex,
     transparent: true,
     opacity: 0.72,
-    roughness: 0.12,
-    metalness: 0.15,
+    roughness: 0.14,
+    metalness: 0.18,
     side: THREE.DoubleSide,
   });
 
@@ -2950,12 +2944,12 @@ function buildShatteredEntranceFacade(glassMat, trimMat) {
   entranceUpperPane.position.set(10.0, 6.9, z);
   const doorHeader = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.24, 0.36), trimMat);
   doorHeader.position.set(10.0, 3.85, z);
-  const slidingDoorMat = new THREE.MeshPhysicalMaterial({
+  const slidingDoorMat = new THREE.MeshStandardMaterial({
     color: '#e0f2fe',
     transparent: true,
     opacity: 0.45,
-    roughness: 0.08,
-    metalness: 0.2,
+    roughness: 0.1,
+    metalness: 0.22,
     side: THREE.DoubleSide,
   });
   for (const dx of [7.65, 12.35]) {
@@ -2990,12 +2984,12 @@ function buildShatteredEntranceFacade(glassMat, trimMat) {
 
   // 2) Zersprungene Einschlagsstelle (-10.2..-2.0, y: 0..4.8) mit zackigen Rest-Glasspitzen & verbogenem Pfosten!
   const brokenGroup = new THREE.Group();
-  const shardGlassMat = new THREE.MeshPhysicalMaterial({
+  const shardGlassMat = new THREE.MeshStandardMaterial({
     color: '#e0f2fe',
     transparent: true,
     opacity: 0.62,
-    roughness: 0.06,
-    metalness: 0.25,
+    roughness: 0.08,
+    metalness: 0.28,
     side: THREE.DoubleSide,
   });
 
@@ -3147,7 +3141,7 @@ export function buildMallWorld(scene) {
   scene.background = new THREE.Color('#7dbbe6');
   scene.fog = new THREE.Fog('#c8dfef', 56, 148);
 
-  // Ausbalanciertes, edles Kaufhaus-Tageslicht + scharfe 2048px-Schatten
+  // Ausbalanciertes, edles Kaufhaus-Tageslicht + effiziente 1024px-Schatten (75 % weniger Shadow-Pixel!)
   const hemiLight = new THREE.HemisphereLight('#f2efe6', '#7b7468', 0.88);
   hemiLight.position.set(0, 20, -20);
   scene.add(hemiLight);
@@ -3156,15 +3150,15 @@ export function buildMallWorld(scene) {
   sunLight.position.set(16, 30, 14);
   sunLight.target.position.set(0, 0, -24);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.mapSize.set(1024, 1024);
   sunLight.shadow.camera.left = -26;
   sunLight.shadow.camera.right = 26;
   sunLight.shadow.camera.top = 28;
   sunLight.shadow.camera.bottom = -46;
   sunLight.shadow.camera.near = 4;
   sunLight.shadow.camera.far = 85;
-  sunLight.shadow.bias = -0.0004;
-  sunLight.shadow.normalBias = 0.025;
+  sunLight.shadow.bias = -0.0005;
+  sunLight.shadow.normalBias = 0.03;
   scene.add(sunLight, sunLight.target);
 
   const atriumGlow = new THREE.PointLight('#fff6e5', 0.92, 52, 1.45);
@@ -3175,11 +3169,13 @@ export function buildMallWorld(scene) {
   entranceFill.position.set(-1.5, 5.2, 4.5);
   scene.add(entranceFill);
 
-  // Blaulicht bleibt AUS bis die Polizei in den letzten 16 Sekunden anrückt!
+  // Blaulicht bleibt komplett AUS (`visible = false` spart 2 PointLight-Shader-Passes pro Pixel bis 16 s!)
   const policeRedLight = new THREE.PointLight('#ef4444', 0, 32, 1.4);
   policeRedLight.position.set(-4.5, 4.5, 14.5);
+  policeRedLight.visible = false;
   const policeBlueLight = new THREE.PointLight('#3b82f6', 0, 32, 1.4);
   policeBlueLight.position.set(4.5, 4.5, 14.5);
+  policeBlueLight.visible = false;
   scene.add(policeRedLight, policeBlueLight);
 
   // Ziehende Wolken & realistischer Außenbereich vor der Glasfront
@@ -3187,17 +3183,15 @@ export function buildMallWorld(scene) {
   mallGroup.add(daylightClouds);
   mallGroup.add(buildRealisticOutdoors());
 
-  // Edler, warmer Elfenbein-Marmor-Boden (kontrastreich & blendfrei!) – 28 m breit für breite Laufwege!
+  // Edler, warmer Elfenbein-Marmor-Boden (Standard-Shader mit IBL-Glanz statt teurem Clearcoat!)
   const groundTex = makeLuxuryMarbleTexture('#d5cec0', '#e6e0d3', '#9d9585');
   groundTex.repeat.set(12, 28);
   const groundFloor = new THREE.Mesh(
     new THREE.PlaneGeometry(29, 68),
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       map: groundTex,
-      roughness: 0.28,
-      metalness: 0.05,
-      clearcoat: 0.42,
-      clearcoatRoughness: 0.18,
+      roughness: 0.24,
+      metalness: 0.1,
     }),
   );
   groundFloor.rotation.x = -Math.PI / 2;
@@ -3208,13 +3202,12 @@ export function buildMallWorld(scene) {
   const wallMat = new THREE.MeshStandardMaterial({ color: '#ddd6c7', roughness: 0.62 });
   const trimMat = new THREE.MeshStandardMaterial({ color: '#1b2b24', metalness: 0.5, roughness: 0.32 });
   const brassTrimMat = new THREE.MeshStandardMaterial({ color: '#c49a3c', metalness: 0.85, roughness: 0.22 });
-  const glassMat = new THREE.MeshPhysicalMaterial({
+  const glassMat = new THREE.MeshStandardMaterial({
     color: '#cde5f5',
     transparent: true,
     opacity: 0.24,
-    roughness: 0.08,
-    metalness: 0.12,
-    clearcoat: 0.75,
+    roughness: 0.1,
+    metalness: 0.22,
     side: THREE.DoubleSide,
   });
 
@@ -3234,6 +3227,9 @@ export function buildMallWorld(scene) {
     [-1]: [8, -2, -12.5, -24, -35.5, -48.5],
     [1]: [8, -2, -14, -24, -38.5, -48.5],
   };
+  const sharedPillarGeo = new THREE.CylinderGeometry(0.46, 0.5, WORLD_CONFIG.ceilingY, 16);
+  const sharedCapRingGeo = new THREE.CylinderGeometry(0.62, 0.5, 0.34, 16);
+  const sharedStripGeo = new THREE.CapsuleGeometry(0.05, WORLD_CONFIG.ceilingY - 1.8, 4, 8);
   for (const sideSign of [-1, 1]) {
     const outerSideWall = new THREE.Mesh(
       new THREE.BoxGeometry(1.0, WORLD_CONFIG.ceilingY, 72),
@@ -3243,23 +3239,17 @@ export function buildMallWorld(scene) {
     mallGroup.add(outerSideWall);
 
     for (const z of pillarZBySide[sideSign]) {
-      const pillar = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.46, 0.5, WORLD_CONFIG.ceilingY, 20),
-        trimMat,
-      );
+      const pillar = new THREE.Mesh(sharedPillarGeo, trimMat);
       pillar.position.set(sideSign * 13.1, WORLD_CONFIG.ceilingY / 2, z);
       pillar.castShadow = true;
       pillar.receiveShadow = true;
       mallGroup.add(pillar);
 
-      const capRing = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.5, 0.34, 20), brassTrimMat);
+      const capRing = new THREE.Mesh(sharedCapRingGeo, brassTrimMat);
       capRing.position.set(sideSign * 13.1, 0.17, z);
       mallGroup.add(capRing);
 
-      const strip = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.05, WORLD_CONFIG.ceilingY - 1.8, 6, 10),
-        columnGlowMat,
-      );
+      const strip = new THREE.Mesh(sharedStripGeo, columnGlowMat);
       strip.position.set(sideSign * 12.62, WORLD_CONFIG.ceilingY / 2, z);
       mallGroup.add(strip);
     }
@@ -3283,9 +3273,10 @@ export function buildMallWorld(scene) {
   skylightRoof.position.set(0, WORLD_CONFIG.ceilingY, -22);
   mallGroup.add(skylightRoof);
 
-  const archGeo = new THREE.TorusGeometry(13.4, 0.26, 8, 32, Math.PI);
+  const archGeo = new THREE.TorusGeometry(13.4, 0.26, 8, 24, Math.PI);
+  const sharedBeamGeo = new THREE.BoxGeometry(27.5, 0.45, 0.45);
   for (let z = 8; z >= -52; z -= 10) {
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(27.5, 0.45, 0.45), trimMat);
+    const beam = new THREE.Mesh(sharedBeamGeo, trimMat);
     beam.position.set(0, WORLD_CONFIG.ceilingY - 0.3, z);
     beam.castShadow = true;
     mallGroup.add(beam);
@@ -3315,12 +3306,10 @@ export function buildMallWorld(scene) {
     tex.repeat.set(Math.max(1, w / 2.4), Math.max(1, d / 2.4));
     const mesh = new THREE.Mesh(
       new THREE.BoxGeometry(w, slabThickness, d),
-      new THREE.MeshPhysicalMaterial({
+      new THREE.MeshStandardMaterial({
         map: tex,
-        roughness: 0.26,
-        metalness: 0.06,
-        clearcoat: 0.4,
-        clearcoatRoughness: 0.18,
+        roughness: 0.24,
+        metalness: 0.1,
       }),
     );
     mesh.position.set((xMin + xMax) / 2, slabY, (zMin + zMax) / 2);
@@ -3470,7 +3459,8 @@ export function buildMallWorld(scene) {
     const steps = [];
     for (let i = 0; i < stepCount; i++) {
       const mesh = new THREE.Mesh(stepGeo, stepMats);
-      mesh.castShadow = true;
+      // Gehäuse darunter wirft bereits den Rolltreppen-Schatten – spart 48×6 Shadow-Draw-Calls!
+      mesh.castShadow = false;
       mesh.receiveShadow = true;
       mallGroup.add(mesh);
       steps.push(mesh);
@@ -3922,12 +3912,12 @@ export function buildMallWorld(scene) {
   // Dynamisches 3D-Glassplitter-Partikelsystem für den Crash-Durchbruch im Intro!
   const glassShardsPool = [];
   const shardFlyGeo = new THREE.TetrahedronGeometry(0.18, 0);
-  const shardFlyMat = new THREE.MeshPhysicalMaterial({
+  const shardFlyMat = new THREE.MeshStandardMaterial({
     color: '#e0f2fe',
     transparent: true,
     opacity: 0.78,
-    roughness: 0.08,
-    metalness: 0.3,
+    roughness: 0.1,
+    metalness: 0.32,
   });
   for (let i = 0; i < 42; i++) {
     const m = new THREE.Mesh(shardFlyGeo, shardFlyMat);
@@ -4026,6 +4016,10 @@ export function buildMallWorld(scene) {
     sunLight.castShadow = Boolean(enabled);
   }
 
+  const TERMINAL_COLOR_READY = new THREE.Color('#22c55e');
+  const TERMINAL_COLOR_IDLE = new THREE.Color('#d4a843');
+  let lastTerminalReady = null;
+
   function update(dt, timeRemaining, activeZoneId, { upgradeAffordable = false } = {}) {
     animTime += dt;
 
@@ -4060,6 +4054,8 @@ export function buildMallWorld(scene) {
     // Ab timeRemaining <= 16 s rollt der Streifenwagen mit Blaulicht über die Straße vor den Eingang an!
     const policeArriving = timeRemaining <= 16;
     cruiser.visible = policeArriving;
+    policeRedLight.visible = policeArriving;
+    policeBlueLight.visible = policeArriving;
     if (policeArriving) {
       const arrivalProgress = THREE.MathUtils.clamp((16 - timeRemaining) / 14, 0, 1);
       const eased = 1 - Math.pow(1 - arrivalProgress, 2.2);
@@ -4090,15 +4086,19 @@ export function buildMallWorld(scene) {
     const termActive = activeZoneId === 'terminal';
     const pulse = 0.5 + 0.5 * Math.sin(animTime * (upgradeAffordable ? 7.5 : 2.5));
     terminalRing.userData.dashedRing.rotation.z += dt * (upgradeAffordable ? 3.4 : 0.9);
-    terminalRing.userData.outerRing.material.color.set(upgradeAffordable ? '#22c55e' : '#d4a843');
-    terminalRing.userData.innerFill.material.color.set(upgradeAffordable ? '#22c55e' : '#d4a843');
+    if (lastTerminalReady !== upgradeAffordable) {
+      lastTerminalReady = upgradeAffordable;
+      const col = upgradeAffordable ? TERMINAL_COLOR_READY : TERMINAL_COLOR_IDLE;
+      terminalRing.userData.outerRing.material.color.copy(col);
+      terminalRing.userData.innerFill.material.color.copy(col);
+      upgradeTerminal.userData.beaconMat.color.copy(col);
+      upgradeTerminal.userData.beaconMat.emissive.copy(col);
+    }
     terminalRing.userData.innerFill.material.opacity = termActive
       ? 0.42
       : upgradeAffordable
         ? 0.18 + pulse * 0.22
         : 0.12;
-    upgradeTerminal.userData.beaconMat.color.set(upgradeAffordable ? '#22c55e' : '#d4a843');
-    upgradeTerminal.userData.beaconMat.emissive.set(upgradeAffordable ? '#22c55e' : '#d4a843');
     upgradeTerminal.userData.beaconMat.emissiveIntensity = upgradeAffordable
       ? 1.0 + pulse * 1.2
       : 0.65;

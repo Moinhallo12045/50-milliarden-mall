@@ -151,20 +151,64 @@ function createUESymbolSpan() {
   return span;
 }
 
+function setTextCached(el, text) {
+  const next = String(text);
+  const key = `T:${next}`;
+  if (el.__hudCacheKey === key) return;
+  el.__hudCacheKey = key;
+  el.__moneyNodes = null;
+  el.__kkTextNode = null;
+  el.textContent = next;
+}
+
+function setWidthPctCached(el, pct) {
+  const rounded = Math.max(0, Math.min(100, Math.round(pct * 5) / 5));
+  if (el.__hudWidthPct === rounded) return;
+  el.__hudWidthPct = rounded;
+  el.style.width = `${rounded}%`;
+}
+
 function setMoney(el, amount, { prefix = '', suffix = '' } = {}) {
+  const formatted = formatAmountNumber(amount);
+  const key = `M:${prefix}|${formatted}|${suffix}`;
+  if (el.__hudCacheKey === key) return;
+  el.__hudCacheKey = key;
+  el.__kkTextNode = null;
+
+  // Wiederverwendbare Text-Nodes vermeiden DOM-Neubau & Layout-Thrashing in jedem Frame!
+  if (el.__moneyNodes) {
+    el.__moneyNodes.prefix.nodeValue = prefix;
+    el.__moneyNodes.val.nodeValue = formatted;
+    el.__moneyNodes.suffix.nodeValue = suffix;
+    return;
+  }
+
   el.textContent = '';
-  if (prefix) el.appendChild(document.createTextNode(prefix));
-  el.appendChild(document.createTextNode(formatAmountNumber(amount)));
-  el.appendChild(createUESymbolSpan());
-  if (suffix) el.appendChild(document.createTextNode(suffix));
+  const prefixNode = document.createTextNode(prefix);
+  const valNode = document.createTextNode(formatted);
+  const symNode = createUESymbolSpan();
+  const suffixNode = document.createTextNode(suffix);
+  el.append(prefixNode, valNode, symNode, suffixNode);
+  el.__moneyNodes = { prefix: prefixNode, val: valNode, suffix: suffixNode };
 }
 
 function setKronkorken(el, amount, { prefix = '', suffix = '' } = {}) {
+  const formatted = `${prefix}${formatInteger(amount)}${suffix}`;
+  const key = `K:${formatted}`;
+  if (el.__hudCacheKey === key) return;
+  el.__hudCacheKey = key;
+  el.__moneyNodes = null;
+
+  if (el.__kkTextNode) {
+    el.__kkTextNode.nodeValue = formatted;
+    return;
+  }
+
   el.textContent = '';
-  el.appendChild(createKronkorkenSVG());
-  el.appendChild(
-    document.createTextNode(`${prefix}${formatInteger(amount)}${suffix}`),
-  );
+  const svg = createKronkorkenSVG();
+  const textNode = document.createTextNode(formatted);
+  el.append(svg, textNode);
+  el.__kkTextNode = textNode;
 }
 
 export function createUIController({
@@ -184,6 +228,7 @@ export function createUIController({
   onVolumeChange,
   onSensitivityChange,
   onThemeChange,
+  onFpsLimitChange,
   onToggleGraphics,
   onEarlyPrestige,
   onContinueEndless,
@@ -311,6 +356,7 @@ export function createUIController({
     settingSens: document.getElementById('setting-sens'),
     settingSensVal: document.getElementById('setting-sens-val'),
     settingThemeVal: document.getElementById('setting-theme-val'),
+    settingFpsVal: document.getElementById('setting-fps-val'),
     btnSettingsMute: document.getElementById('btn-settings-mute'),
     btnSettingsGraphics: document.getElementById('btn-settings-graphics'),
     settingsBotNamesList: document.getElementById('settings-bot-names-list'),
@@ -777,6 +823,14 @@ export function createUIController({
     });
   }
 
+  for (const btn of document.querySelectorAll('.fps-opt-btn')) {
+    btn.addEventListener('click', () => {
+      const nextFps = Number(btn.dataset.fpsOpt);
+      onFpsLimitChange?.(nextFps);
+      renderSettingsModal();
+    });
+  }
+
   // Geheime Slotmachine Buttons
   el.btnCloseSlot.addEventListener('click', onCloseSlotmachine);
   for (const btn of document.querySelectorAll('.slot-bet-btn')) {
@@ -865,14 +919,25 @@ export function createUIController({
     el.settingSensVal.textContent = `${sensPct} %`;
     el.btnSettingsMute.textContent = meta.muted ? 'Sound: Aus' : 'Sound: An';
     el.btnSettingsGraphics.textContent = meta.highQuality
-      ? 'Grafik: Hoch (Bloom & Schatten)'
-      : 'Grafik: Leistung (Max. FPS)';
+      ? 'Grafik: Hoch (Optimiert: Bloom & Schatten)'
+      : 'Grafik: Leistung (Ultra-Sparsam)';
 
     const themeLabels = { dark: 'Dunkel', light: 'Hell', system: 'System' };
     const curTheme = meta.theme || 'dark';
     el.settingThemeVal.textContent = themeLabels[curTheme] ?? 'Dunkel';
     for (const btn of document.querySelectorAll('.theme-opt-btn')) {
       const active = btn.dataset.themeOpt === curTheme;
+      btn.classList.toggle('btn-emerald', active);
+      btn.classList.toggle('btn-ivory', !active);
+    }
+
+    const curFps = meta.fpsLimit === 30 || meta.fpsLimit === 0 ? meta.fpsLimit : 60;
+    if (el.settingFpsVal) {
+      el.settingFpsVal.textContent =
+        curFps === 0 ? 'Unbegrenzt (Display-Hz)' : curFps === 30 ? '30 FPS (Akku-Sparmodus)' : '60 FPS (Empfohlen)';
+    }
+    for (const btn of document.querySelectorAll('.fps-opt-btn')) {
+      const active = Number(btn.dataset.fpsOpt) === curFps;
       btn.classList.toggle('btn-emerald', active);
       btn.classList.toggle('btn-ivory', !active);
     }
@@ -1419,7 +1484,7 @@ export function createUIController({
     const urgent = phase === 'playing' && run.timeRemaining <= 15;
     const showVignette = urgent || phase === 'prestige';
     el.vignette.classList.toggle('hidden', !showVignette);
-    el.timer.textContent = formatTimer(run.timeRemaining);
+    setTextCached(el.timer, formatTimer(run.timeRemaining));
     el.timer.classList.toggle('danger', urgent);
     el.endlessTag.classList.toggle('hidden', !run.endlessContinued);
 
@@ -1431,18 +1496,18 @@ export function createUIController({
     // Aktive Boost-Banner
     el.buffGoldCase.classList.toggle('hidden', run.goldCaseTimer <= 0);
     if (run.goldCaseTimer > 0) {
-      el.buffGoldCase.textContent = `💼 GOLDKOFFER 5× TEMPO • ${run.goldCaseTimer.toFixed(1)}s`;
+      setTextCached(el.buffGoldCase, `💼 GOLDKOFFER 5× TEMPO • ${run.goldCaseTimer.toFixed(1)}s`);
     }
     el.buffTurbo.classList.toggle('hidden', run.turboActiveTimer <= 0);
     if (run.turboActiveTimer > 0) {
-      el.buffTurbo.textContent = `⚡ TURBO 3× KASSE • ${run.turboActiveTimer.toFixed(1)}s`;
+      setTextCached(el.buffTurbo, `⚡ TURBO 3× KASSE • ${run.turboActiveTimer.toFixed(1)}s`);
     }
 
     // Oben Links
-    el.runBadge.textContent = `RUN #${meta.runNumber}`;
-    el.floorBadge.textContent = floor === 2 ? 'OG (1. Stock)' : 'EG';
+    setTextCached(el.runBadge, `RUN #${meta.runNumber}`);
+    setTextCached(el.floorBadge, floor === 2 ? 'OG (1. Stock)' : 'EG');
     const botCount = meta.permUpgrades.bots ?? 0;
-    el.botsBadge.textContent = `${botCount} ${botCount === 1 ? 'Bot' : 'Bots'}`;
+    setTextCached(el.botsBadge, `${botCount} ${botCount === 1 ? 'Bot' : 'Bots'}`);
 
     const bestShop = getHighestUnlockedShop(run.runSpent);
     const bestRate = getShopSpendRate(bestShop, run.runUpgrades, buffs, meta.permUpgrades);
@@ -1454,9 +1519,9 @@ export function createUIController({
     const autoStats = getAutomationStats(meta.permUpgrades, run.runUpgrades, run.runSpent, buffs);
     el.autoBadge.classList.toggle('active', autoStats.beltsActive);
     if (!autoStats.beltsActive) {
-      el.autoBadge.textContent = `${autoStats.stageLabel} ([4] Maschinen)`;
+      setTextCached(el.autoBadge, `${autoStats.stageLabel} ([4] Maschinen)`);
     } else if (!autoStats.fullAutoActive) {
-      el.autoBadge.textContent = `${autoStats.stageLabel} • Einwurf`;
+      setTextCached(el.autoBadge, `${autoStats.stageLabel} • Einwurf`);
     } else {
       setMoney(el.autoBadge, autoStats.throughputPerSec, {
         prefix: `${autoStats.stageLabel} • `,
@@ -1471,45 +1536,68 @@ export function createUIController({
       run.runSpent <= 0
         ? 0
         : Math.max(goalPct, Math.min(99, (Math.log10(Math.max(1, run.runSpent)) / Math.log10(GOAL_AMOUNT)) * 100));
-    el.goalLabel.textContent = '';
     if (run.endlessContinued) {
-      el.goalLabel.textContent = `50 Mrd. geschafft! (${goalPct.toFixed(0)} %)`;
+      setTextCached(el.goalLabel, `50 Mrd. geschafft! (${goalPct.toFixed(0)} %)`);
     } else {
-      el.goalLabel.append(
-        document.createTextNode('Ziel: 50,00 Mrd.'),
-        createUESymbolSpan(),
-        document.createTextNode(` (${goalPct >= 0.1 ? `${goalPct.toFixed(1)} %` : '<0,1 %'})`),
-      );
+      const pctText = goalPct >= 0.1 ? `${goalPct.toFixed(1)} %` : '<0,1 %';
+      const goalKey = `G:${pctText}`;
+      if (el.goalLabel.__hudCacheKey !== goalKey) {
+        el.goalLabel.__hudCacheKey = goalKey;
+        if (el.goalLabel.__goalPctNode) {
+          el.goalLabel.__goalPctNode.nodeValue = ` (${pctText})`;
+        } else {
+          el.goalLabel.textContent = '';
+          const pctNode = document.createTextNode(` (${pctText})`);
+          el.goalLabel.append(
+            document.createTextNode('Ziel: 50,00 Mrd.'),
+            createUESymbolSpan(),
+            pctNode,
+          );
+          el.goalLabel.__goalPctNode = pctNode;
+        }
+      }
     }
-    el.goalFill.style.width = `${Math.min(100, visualGoalPct)}%`;
+    setWidthPctCached(el.goalFill, visualGoalPct);
 
     const nextShop = getNextLockedShop(run.runSpent);
     if (nextShop) {
       const prevThreshold = bestShop.unlockThreshold;
       const span = Math.max(1, nextShop.unlockThreshold - prevThreshold);
       const pct = Math.max(0, Math.min(100, ((run.runSpent - prevThreshold) / span) * 100));
-      el.nextShopName.textContent = `Nächster Laden: ${nextShop.name} (${nextShop.floorLabel})`;
-      el.nextShopValue.textContent = '';
-      el.nextShopValue.append(
-        document.createTextNode(`${formatAmountNumber(run.runSpent)} / ${formatAmountNumber(nextShop.unlockThreshold)}`),
-        createUESymbolSpan(),
-      );
-      el.nextShopFill.style.width = `${pct}%`;
+      setTextCached(el.nextShopName, `Nächster Laden: ${nextShop.name} (${nextShop.floorLabel})`);
+      const nextText = `${formatAmountNumber(run.runSpent)} / ${formatAmountNumber(nextShop.unlockThreshold)}`;
+      const nextKey = `NS:${nextText}`;
+      if (el.nextShopValue.__hudCacheKey !== nextKey) {
+        el.nextShopValue.__hudCacheKey = nextKey;
+        if (el.nextShopValue.__nsTextNode) {
+          el.nextShopValue.__nsTextNode.nodeValue = nextText;
+        } else {
+          el.nextShopValue.textContent = '';
+          const tNode = document.createTextNode(nextText);
+          el.nextShopValue.append(tNode, createUESymbolSpan());
+          el.nextShopValue.__nsTextNode = tNode;
+        }
+      }
+      setWidthPctCached(el.nextShopFill, pct);
     } else {
-      el.nextShopName.textContent = 'Alle 7 Läden freigeschaltet!';
-      el.nextShopValue.textContent = 'Raumfahrt-Kiosk (OG) aktiv';
-      el.nextShopFill.style.width = '100%';
+      setTextCached(el.nextShopName, 'Alle 7 Läden freigeschaltet!');
+      el.nextShopValue.__nsTextNode = null;
+      setTextCached(el.nextShopValue, 'Raumfahrt-Kiosk (OG) aktiv');
+      setWidthPctCached(el.nextShopFill, 100);
     }
 
     // Oben Rechts: Banking & 5 Schnell-Kauf-Chips
     const inTerminal = activeZone?.type === 'terminal';
     const canUpgradeNow = hasMobile || inTerminal;
     el.bankingMode.classList.toggle('mobile', canUpgradeNow);
-    el.bankingMode.textContent = hasMobile
-      ? '📱 Mobile-Banking'
-      : inTerminal
-        ? '🖥️ Terminal aktiv'
-        : '🖥️ Terminal am Van';
+    setTextCached(
+      el.bankingMode,
+      hasMobile
+        ? '📱 Mobile-Banking'
+        : inTerminal
+          ? '🖥️ Terminal aktiv'
+          : '🖥️ Terminal am Van',
+    );
 
     // Option 2A (Schlankes HUD): Zeige die 5 Schnell-Kauf-Chips NUR am Terminal oder mit Mobile-Banking!
     if (el.quickBuyRow) {
@@ -1532,21 +1620,23 @@ export function createUIController({
       const canBuy = !isMax && run.cashback + 1e-6 >= cost;
       if (canBuy) anyAffordable = true;
 
-      chip.classList.toggle('affordable', canBuy && canUpgradeNow);
-      chip.classList.toggle('maxed', isMax || !canUpgradeNow);
-      const costEl = chip.querySelector('.qb-cost');
-      if (isMax) {
-        costEl.textContent = 'MAX';
-      } else {
-        setMoney(costEl, cost);
+      if (canUpgradeNow) {
+        chip.classList.toggle('affordable', canBuy);
+        chip.classList.toggle('maxed', isMax);
+        const costEl = chip.__costEl || (chip.__costEl = chip.querySelector('.qb-cost'));
+        if (isMax) {
+          setTextCached(costEl, 'MAX');
+        } else {
+          setMoney(costEl, cost);
+        }
       }
     }
 
     // Unten Links: Bargeld & Aufhebe-Rate
-    el.billBadge.textContent = getBillStyle(meta.permUpgrades.billSize).name;
+    setTextCached(el.billBadge, getBillStyle(meta.permUpgrades.billSize).name);
     setMoney(el.carried, run.carriedCash);
     setMoney(el.capacity, maxCap);
-    el.carryFill.style.width = `${fillRatio * 100}%`;
+    setWidthPctCached(el.carryFill, fillRatio * 100);
     const pickupRate = getPickupRate(meta.permUpgrades, run.runUpgrades);
     setMoney(el.pickupRateLine, pickupRate, { prefix: 'Aufhebe-Tempo: ', suffix: '/s' });
 
@@ -1554,26 +1644,26 @@ export function createUIController({
     el.turboWidget.classList.toggle('hidden', !hasTurbo);
     if (hasTurbo) {
       if (run.turboActiveTimer > 0) {
-        el.turboStatus.textContent = `AKTIV ${run.turboActiveTimer.toFixed(1)}s`;
+        setTextCached(el.turboStatus, `AKTIV ${run.turboActiveTimer.toFixed(1)}s`);
         el.turboStatus.className = 'turbo-status active';
-        el.turboFill.style.width = `${(run.turboActiveTimer / 6) * 100}%`;
+        setWidthPctCached(el.turboFill, (run.turboActiveTimer / 6) * 100);
       } else if (run.turboCooldown > 0) {
-        el.turboStatus.textContent = `LÄDT ${run.turboCooldown.toFixed(1)}s`;
+        setTextCached(el.turboStatus, `LÄDT ${run.turboCooldown.toFixed(1)}s`);
         el.turboStatus.className = 'turbo-status cooldown';
-        el.turboFill.style.width = `${Math.max(0, 100 - (run.turboCooldown / TURBO_COOLDOWN) * 100)}%`;
+        setWidthPctCached(el.turboFill, Math.max(0, 100 - (run.turboCooldown / TURBO_COOLDOWN) * 100));
       } else {
-        el.turboStatus.textContent = 'BEREIT [Q]';
+        setTextCached(el.turboStatus, 'BEREIT [Q]');
         el.turboStatus.className = 'turbo-status';
-        el.turboFill.style.width = '100%';
+        setWidthPctCached(el.turboFill, 100);
       }
     }
 
     // Unten Rechts: Cashback & Kronkorken
     setMoney(el.cashback, run.cashback);
     el.upgradeReady.classList.toggle('hidden', !anyAffordable);
-    el.upgradeReady.textContent = hasMobile ? 'Upgrades bereit! [U]' : 'Ab zum Terminal!';
+    setTextCached(el.upgradeReady, hasMobile ? 'Upgrades bereit! [U]' : 'Ab zum Terminal!');
     setKronkorken(el.kronkorken, meta.kronkorken);
-    el.kronkorkenPreview.textContent = `+${formatInteger(calculateKronkorken(run.runSpent))} im Run`;
+    setTextCached(el.kronkorkenPreview, `+${formatInteger(calculateKronkorken(run.runSpent))} im Run`);
 
     // Mitte: Kontext-Prompt
     el.crosshair.classList.toggle('active', Boolean(activeAction));
@@ -1586,22 +1676,25 @@ export function createUIController({
     if (activeZone.type === 'pickup') {
       el.prompt.classList.remove('locked');
       if (run.carriedCash >= maxCap - 0.01) {
-        el.promptText.textContent = 'Hände voll! Ab zum Laden!';
+        setTextCached(el.promptText, 'Hände voll! Ab zum Laden!');
         setMoney(el.promptSub, maxCap, { suffix: ' bereit zum Ausgeben' });
         el.promptBarWrap.classList.add('hidden');
       } else {
-        el.promptText.textContent = hasAutoE
-          ? '🧲 Geld-Staubsauger nimmt automatisch auf…'
-          : activeAction === 'pickup'
-            ? 'Nehme Huebenthaler auf…'
-            : '[F] gedrückt halten – Huebenthaler aufnehmen';
+        setTextCached(
+          el.promptText,
+          hasAutoE
+            ? '🧲 Geld-Staubsauger nimmt automatisch auf…'
+            : activeAction === 'pickup'
+              ? 'Nehme Huebenthaler auf…'
+              : '[F] gedrückt halten – Huebenthaler aufnehmen',
+        );
         setMoney(el.promptSub, pickupRate, { prefix: 'Tempo: ', suffix: '/Sek.' });
         el.promptBarWrap.classList.remove('hidden');
-        el.promptBar.style.width = `${fillRatio * 100}%`;
+        setWidthPctCached(el.promptBar, fillRatio * 100);
       }
     } else if (activeZone.type === 'terminal') {
       el.prompt.classList.remove('locked');
-      el.promptText.textContent = '🖥️ [F] / [Tab] / [U] – Upgrade-Terminal öffnen';
+      setTextCached(el.promptText, '🖥️ [F] / [Tab] / [U] – Upgrade-Terminal öffnen');
       setMoney(el.promptSub, run.cashback, {
         prefix: anyAffordable ? 'Cashback bereit: ' : 'Cashback: ',
         suffix: ' • Schnell-Kauf [1]–[5] & MAX',
@@ -1609,8 +1702,8 @@ export function createUIController({
       el.promptBarWrap.classList.add('hidden');
     } else if (activeZone.type === 'slotmachine') {
       el.prompt.classList.remove('locked');
-      el.promptText.textContent = '🪙 [F] – Geheimer Huebenthaler-Automat';
-      el.promptSub.textContent = 'Nur Cashback-Einsatz • > 130 % Ø-Auszahlung + Kronkorken!';
+      setTextCached(el.promptText, '🪙 [F] – Geheimer Huebenthaler-Automat');
+      setTextCached(el.promptSub, 'Nur Cashback-Einsatz • > 130 % Ø-Auszahlung + Kronkorken!');
       el.promptBarWrap.classList.add('hidden');
     } else if (activeZone.type === 'belt') {
       if (!autoStats.beltsActive) {
@@ -1619,60 +1712,72 @@ export function createUIController({
       }
       el.prompt.classList.remove('locked');
       if (run.carriedCash <= 0.01) {
-        el.promptText.textContent = '📦 Band-Einwurf bereit (Teilautomatik)';
-        el.promptSub.textContent = `Hol Geld am Van → liefert an ${autoStats.targetShop.name} (${autoStats.targetShop.floorLabel})`;
+        setTextCached(el.promptText, '📦 Band-Einwurf bereit (Teilautomatik)');
+        setTextCached(
+          el.promptSub,
+          `Hol Geld am Van → liefert an ${autoStats.targetShop.name} (${autoStats.targetShop.floorLabel})`,
+        );
         el.promptBarWrap.classList.add('hidden');
       } else {
-        el.promptText.textContent = `⚡ Band-Einwurf lädt ab → ${autoStats.targetShop.name}`;
+        setTextCached(el.promptText, `⚡ Band-Einwurf lädt ab → ${autoStats.targetShop.name}`);
         setMoney(el.promptSub, autoStats.beltUnloadRate, { prefix: 'Tempo: ', suffix: '/Sek. • +20 % Cashback' });
         el.promptBarWrap.classList.remove('hidden');
-        el.promptBar.style.width = `${fillRatio * 100}%`;
+        setWidthPctCached(el.promptBar, fillRatio * 100);
       }
     } else if (activeZone.type === 'elevator') {
       if (!autoStats.elevatorActive) {
         el.prompt.classList.add('locked');
-        el.promptText.textContent = 'Geld-Aufzug (1. Stock) noch inaktiv';
-        el.promptSub.textContent = hasMobile
-          ? 'Kaufe „Maschinen & Logistik“ Lv. 2 mit [4] oder [U]'
-          : 'Am Terminal beim Van „Maschinen & Logistik“ Lv. 2 kaufen';
+        setTextCached(el.promptText, 'Geld-Aufzug (1. Stock) noch inaktiv');
+        setTextCached(
+          el.promptSub,
+          hasMobile
+            ? 'Kaufe „Maschinen & Logistik“ Lv. 2 mit [4] oder [U]'
+            : 'Am Terminal beim Van „Maschinen & Logistik“ Lv. 2 kaufen',
+        );
         el.promptBarWrap.classList.add('hidden');
       } else if (run.carriedCash <= 0.01) {
         el.prompt.classList.remove('locked');
-        el.promptText.textContent = 'Geld-Aufzug bereit zum Auto-Abladen';
-        el.promptSub.textContent = `Liefert automatisch an ${autoStats.targetShop.name} (${autoStats.targetShop.floorLabel})`;
+        setTextCached(el.promptText, 'Geld-Aufzug bereit zum Auto-Abladen');
+        setTextCached(
+          el.promptSub,
+          `Liefert automatisch an ${autoStats.targetShop.name} (${autoStats.targetShop.floorLabel})`,
+        );
         el.promptBarWrap.classList.add('hidden');
       } else {
         el.prompt.classList.remove('locked');
-        el.promptText.textContent = `⚡ Automatisches Abladen → ${autoStats.targetShop.name}`;
+        setTextCached(el.promptText, `⚡ Automatisches Abladen → ${autoStats.targetShop.name}`);
         setMoney(el.promptSub, autoStats.autoUnloadRate, { prefix: 'Tempo: ', suffix: '/Sek. • +20 % Cashback' });
         el.promptBarWrap.classList.remove('hidden');
-        el.promptBar.style.width = `${fillRatio * 100}%`;
+        setWidthPctCached(el.promptBar, fillRatio * 100);
       }
     } else if (activeZone.type === 'shop') {
       const { shop } = activeZone;
       const unlocked = isShopUnlocked(shop, run.runSpent);
       if (!unlocked) {
         el.prompt.classList.add('locked');
-        el.promptText.textContent = `Gesperrt: ${shop.name}`;
+        setTextCached(el.promptText, `Gesperrt: ${shop.name}`);
         const missing = Math.max(0, shop.unlockThreshold - run.runSpent);
         setMoney(el.promptSub, missing, { prefix: 'Noch ', suffix: ' Run-Ausgaben nötig' });
         el.promptBarWrap.classList.add('hidden');
       } else if (run.carriedCash <= 0.01) {
         el.prompt.classList.remove('locked');
-        el.promptText.textContent = `${shop.name} – Kein Bargeld!`;
-        el.promptSub.textContent = 'Zurück zum Geldtransporter am Eingang';
+        setTextCached(el.promptText, `${shop.name} – Kein Bargeld!`);
+        setTextCached(el.promptSub, 'Zurück zum Geldtransporter am Eingang');
         el.promptBarWrap.classList.add('hidden');
       } else {
         el.prompt.classList.remove('locked');
         const rate = getShopSpendRate(shop, run.runUpgrades, buffs, meta.permUpgrades);
-        el.promptText.textContent = hasAutoE
-          ? `🧲 Auto-Kauf bei ${shop.name}…`
-          : activeAction === 'spend'
-            ? `Gibst Huebenthaler aus bei ${shop.name}…`
-            : `[F] gedrückt halten – Ausgeben bei ${shop.name}`;
+        setTextCached(
+          el.promptText,
+          hasAutoE
+            ? `🧲 Auto-Kauf bei ${shop.name}…`
+            : activeAction === 'spend'
+              ? `Gibst Huebenthaler aus bei ${shop.name}…`
+              : `[F] gedrückt halten – Ausgeben bei ${shop.name}`,
+        );
         setMoney(el.promptSub, rate, { prefix: 'Tempo: ', suffix: '/Sek. • +20 % Cashback' });
         el.promptBarWrap.classList.remove('hidden');
-        el.promptBar.style.width = `${fillRatio * 100}%`;
+        setWidthPctCached(el.promptBar, fillRatio * 100);
       }
     }
   }

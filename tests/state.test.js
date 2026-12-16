@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GOAL_AMOUNT, LOCKED_FIRST_BOT_NAME } from '../src/economy.js';
-import { STORAGE_KEY, createGameState } from '../src/state.js';
+import { STORAGE_KEY, computeSaveSignature, createGameState } from '../src/state.js';
 
 function createMemoryStorage() {
   const map = new Map();
@@ -201,5 +201,34 @@ describe('game state v3.0: Huebenthaler, Kronkorken, Slotmachine, Bot-Lock & Tam
     expect(gs.phase).toBe('victory');
     expect(gs.run.victoryIsNewPB).toBe(true);
     expect(gs.meta.bestVictorySeconds).toBeCloseTo(42.5, 4);
+  });
+
+  it('persists fpsLimit (default 60) and migrates signed v3.3 saves without fpsLimit cleanly', () => {
+    const storage = createMemoryStorage();
+    const gs = createGameState(storage);
+    expect(gs.meta.fpsLimit).toBe(60);
+
+    expect(gs.setFpsLimit(30)).toBe(30);
+    expect(gs.setFpsLimit(144)).toBe(30); // ungültiger Wert wird ignoriert
+    const reloaded = createGameState(storage);
+    expect(reloaded.tamperDetected).toBe(false);
+    expect(reloaded.meta.fpsLimit).toBe(30);
+
+    // Simuliere bestehenden signierten v3.3-Stand (ohne `fpsLimit`-Feld)
+    const legacyMeta = { ...reloaded.meta, kronkorken: 123 };
+    delete legacyMeta.fpsLimit;
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        format: 'mall50b_v3',
+        data: legacyMeta,
+        sig: computeSaveSignature(legacyMeta),
+      }),
+    );
+
+    const migrated = createGameState(storage);
+    expect(migrated.tamperDetected).toBe(false);
+    expect(migrated.meta.kronkorken).toBe(123);
+    expect(migrated.meta.fpsLimit).toBe(60);
   });
 });

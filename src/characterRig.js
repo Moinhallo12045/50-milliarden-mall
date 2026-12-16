@@ -322,20 +322,20 @@ export function buildStylizedCharacter({
 
   if (isAstronaut) {
     const helmet = new THREE.Mesh(
-      new THREE.SphereGeometry(0.23, 20, 16),
-      new THREE.MeshPhysicalMaterial({ color: '#f8fafc', roughness: 0.15, clearcoat: 0.9 }),
+      new THREE.SphereGeometry(0.23, 18, 14),
+      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.14, metalness: 0.25 }),
     );
     const visor = new THREE.Mesh(
       new THREE.SphereGeometry(
         0.2,
-        18,
-        14,
+        16,
+        12,
         -Math.PI * 0.35,
         Math.PI * 0.7,
         Math.PI * 0.28,
         Math.PI * 0.42,
       ),
-      new THREE.MeshPhysicalMaterial({
+      new THREE.MeshStandardMaterial({
         color: '#facc15',
         metalness: 0.92,
         roughness: 0.08,
@@ -553,12 +553,9 @@ export function buildStylizedCharacter({
     rightArm.elbowPivot.rotation.x = -0.75;
   }
 
-  root.traverse((child) => {
-    if (child.isMesh) {
-      child.castShadow = true;
-      child.receiveShadow = true;
-    }
-  });
+  // Performance-Optimierung: Nur der Torso wirft den Schatten (statt ~30 Detail-Meshes pro Figur = ~700 Draw Calls gespart!)
+  torso.castShadow = true;
+  torso.receiveShadow = true;
 
   root.userData = {
     bodyGroup,
