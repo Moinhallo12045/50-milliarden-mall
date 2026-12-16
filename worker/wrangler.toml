@@ -1,6 +1,18 @@
 name = "mall50b-feedback-webhook"
 main = "feedback-worker.js"
-compatibility_date = "2026-01-01"
+compatibility_date = "2026-04-01"
+
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+enabled = true
+invocation_logs = true
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
 
 [vars]
 GITHUB_OWNER = "Moinhallo12045"
