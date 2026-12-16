@@ -31,6 +31,8 @@ jobs:
 
       - name: Build web bundle
         run: npm run build
+        env:
+          VITE_FEEDBACK_WEBHOOK_URL: ${{ vars.VITE_FEEDBACK_WEBHOOK_URL }}
 
       - name: Ensure GitHub Release exists for package version tag
         if: startsWith(github.ref, 'refs/tags/v')
@@ -76,6 +78,8 @@ jobs:
 
       - name: Build web bundle
         run: npm run build
+        env:
+          VITE_FEEDBACK_WEBHOOK_URL: ${{ vars.VITE_FEEDBACK_WEBHOOK_URL }}
 
       - name: Build & upload desktop installers
         run: ${{ matrix.cmd }}

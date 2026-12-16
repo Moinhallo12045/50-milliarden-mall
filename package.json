@@ -1,6 +1,6 @@
 {
   "name": "50-milliarden-mall",
-  "version": "3.2.0",
+  "version": "3.2.1",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -13,6 +13,8 @@
   "description": "First-Person 3D Incremental / Prestige-Runner: Gib 50 Milliarden Euro aus, bevor die Polizei eintrifft.",
   "scripts": {
     "dev": "vite",
+    "sync:tokens": "node scripts/sync-token-stats.mjs",
+    "prebuild": "node scripts/sync-token-stats.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",

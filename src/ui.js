@@ -2,6 +2,14 @@ import * as THREE from 'three';
 import ueLogoUrl from './assets/ue-logo.png';
 import { CREDITS_TOKEN_STATS } from './creditsData.js';
 import {
+  FEEDBACK_COOLDOWN_MS,
+  FEEDBACK_DESC_MAX,
+  collectAnonymousTechInfo,
+  getConfiguredWebhookUrl,
+  openExternalGitHubUrl,
+  submitFeedback,
+} from './feedback.js';
+import {
   DEFAULT_BOT_NAMES,
   GOAL_AMOUNT,
   LOCKED_FIRST_BOT_NAME,
@@ -257,6 +265,7 @@ export function createUIController({
     btnTitleHowto: document.getElementById('btn-title-howto'),
     btnTitleIntro: document.getElementById('btn-title-intro'),
     btnTitleCredits: document.getElementById('btn-title-credits'),
+    btnTitleFeedback: document.getElementById('btn-title-feedback'),
     btnTitleReset: document.getElementById('btn-title-reset'),
     btnTitleQuit: document.getElementById('btn-title-quit'),
 
@@ -268,6 +277,20 @@ export function createUIController({
     creditsTokensCache: document.getElementById('credits-tokens-cache'),
     creditsTokensTotal: document.getElementById('credits-tokens-total'),
     creditsTokensMeta: document.getElementById('credits-tokens-meta'),
+
+    // Feedback & Issue-Webhook Modal
+    overlayFeedback: document.getElementById('overlay-feedback'),
+    btnCloseFeedback: document.getElementById('btn-close-feedback'),
+    feedbackModeNote: document.getElementById('feedback-mode-note'),
+    feedbackForm: document.getElementById('feedback-form'),
+    feedbackTitle: document.getElementById('feedback-title'),
+    feedbackDesc: document.getElementById('feedback-desc'),
+    feedbackCharCount: document.getElementById('feedback-char-count'),
+    feedbackIncludeTech: document.getElementById('feedback-include-tech'),
+    feedbackStatus: document.getElementById('feedback-status'),
+    btnFeedbackSubmit: document.getElementById('btn-feedback-submit'),
+    btnFeedbackGithubDirect: document.getElementById('btn-feedback-github-direct'),
+    feedbackCatBtns: Array.from(document.querySelectorAll('.feedback-cat-btn')),
 
     // How-To-Play Modal
     overlayHowto: document.getElementById('overlay-howto'),
@@ -312,6 +335,7 @@ export function createUIController({
     btnPauseSettings: document.getElementById('btn-pause-settings'),
     btnPauseHowto: document.getElementById('btn-pause-howto'),
     btnPauseCredits: document.getElementById('btn-pause-credits'),
+    btnPauseFeedback: document.getElementById('btn-pause-feedback'),
     btnEarlyPrestige: document.getElementById('btn-early-prestige'),
     btnPauseMainmenu: document.getElementById('btn-pause-mainmenu'),
     btnResetSave: document.getElementById('btn-reset-save'),
@@ -366,6 +390,11 @@ export function createUIController({
   let howtoOpen = false;
   let settingsOpen = false;
   let creditsOpen = false;
+  let feedbackOpen = false;
+  let feedbackCategory = 'bug';
+  let feedbackSubmitting = false;
+  let lastFeedbackSentAt = 0;
+  let lastFallbackIssueUrl = '';
   let slotBetFraction = 0.25;
   let slotSpinning = false;
 
@@ -393,9 +422,11 @@ export function createUIController({
     el.creditsTokensOutput.textContent = formatInteger(CREDITS_TOKEN_STATS.outputTokens);
     el.creditsTokensCache.textContent = formatInteger(CREDITS_TOKEN_STATS.cacheReadTokens);
     el.creditsTokensTotal.textContent = formatInteger(CREDITS_TOKEN_STATS.totalProcessedTokens);
+    const versionTag = CREDITS_TOKEN_STATS.appVersion ? ` • v${CREDITS_TOKEN_STATS.appVersion}` : '';
+    const dateTag = CREDITS_TOKEN_STATS.updatedAt ? ` (${CREDITS_TOKEN_STATS.updatedAt})` : '';
     el.creditsTokensMeta.textContent =
       `Direkte neue Tokens (Input + Output): ${formatInteger(CREDITS_TOKEN_STATS.totalBilledTokens)} • ` +
-      `${CREDITS_TOKEN_STATS.agentTurns} KI-Schritte • ${CREDITS_TOKEN_STATS.subagentsUsed} Subagenten`;
+      `${CREDITS_TOKEN_STATS.agentTurns} KI-Schritte • ${CREDITS_TOKEN_STATS.subagentsUsed} Subagenten${versionTag}${dateTag}`;
     el.overlayCredits.classList.remove('hidden');
   }
 
@@ -403,6 +434,139 @@ export function createUIController({
     creditsOpen = false;
     el.overlayCredits.classList.add('hidden');
   }
+
+  function setFeedbackStatus(kind, message, issueUrl = '') {
+    el.feedbackStatus.className = `feedback-status ${kind}`;
+    el.feedbackStatus.textContent = '';
+    const line = document.createElement('span');
+    line.textContent = message;
+    el.feedbackStatus.appendChild(line);
+
+    if (issueUrl) {
+      const linkBtn = document.createElement('button');
+      linkBtn.type = 'button';
+      linkBtn.className = 'btn btn-ivory btn-sm feedback-issue-link';
+      linkBtn.textContent = 'GitHub Issue im Browser öffnen ↗';
+      linkBtn.addEventListener('click', () => {
+        openExternalGitHubUrl(issueUrl);
+      });
+      el.feedbackStatus.appendChild(linkBtn);
+    }
+    el.feedbackStatus.classList.remove('hidden');
+  }
+
+  function syncFeedbackModeUI() {
+    const hasWebhook = Boolean(getConfiguredWebhookUrl());
+    el.feedbackModeNote.textContent = hasWebhook
+      ? 'Direkt-Webhook aktiv: Dein Feedback wird sicher über den Proxy direkt als GitHub Issue angelegt.'
+      : 'GitHub-Direktmodus: Beim Absenden öffnet sich dein fertig vorausgefülltes GitHub Issue im Browser (kein Token im Client).';
+    el.btnFeedbackSubmit.textContent = hasWebhook
+      ? 'Direkt als GitHub Issue absenden'
+      : 'Vorausgefülltes GitHub Issue öffnen';
+  }
+
+  function openFeedback() {
+    feedbackOpen = true;
+    syncFeedbackModeUI();
+    el.feedbackStatus.classList.add('hidden');
+    el.btnFeedbackGithubDirect.classList.add('hidden');
+    lastFallbackIssueUrl = '';
+    el.feedbackCharCount.textContent = `${el.feedbackDesc.value.length} / ${FEEDBACK_DESC_MAX}`;
+    el.overlayFeedback.classList.remove('hidden');
+    window.setTimeout(() => el.feedbackTitle?.focus(), 40);
+  }
+
+  function closeFeedback() {
+    feedbackOpen = false;
+    el.overlayFeedback.classList.add('hidden');
+  }
+
+  for (const catBtn of el.feedbackCatBtns) {
+    catBtn.addEventListener('click', () => {
+      feedbackCategory = catBtn.dataset.feedbackCat || 'bug';
+      for (const b of el.feedbackCatBtns) {
+        b.classList.toggle('active', b === catBtn);
+      }
+    });
+  }
+
+  el.feedbackDesc.addEventListener('input', () => {
+    el.feedbackCharCount.textContent = `${el.feedbackDesc.value.length} / ${FEEDBACK_DESC_MAX}`;
+  });
+
+  el.btnFeedbackGithubDirect.addEventListener('click', () => {
+    if (lastFallbackIssueUrl) {
+      openExternalGitHubUrl(lastFallbackIssueUrl);
+    }
+  });
+
+  el.feedbackForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (feedbackSubmitting) return;
+
+    const hasWebhook = Boolean(getConfiguredWebhookUrl());
+    const now = Date.now();
+    if (hasWebhook && now - lastFeedbackSentAt < FEEDBACK_COOLDOWN_MS) {
+      const waitSec = Math.ceil((FEEDBACK_COOLDOWN_MS - (now - lastFeedbackSentAt)) / 1000);
+      setFeedbackStatus('err', `Bitte warte noch ${waitSec} Sekunden vor der nächsten Meldung.`);
+      return;
+    }
+
+    feedbackSubmitting = true;
+    el.btnFeedbackSubmit.disabled = true;
+    el.btnFeedbackGithubDirect.classList.add('hidden');
+    if (hasWebhook) {
+      setFeedbackStatus('info', 'Sende Feedback über den Issue-Webhook…');
+    }
+
+    const techInfo = collectAnonymousTechInfo({
+      theme: gameState.meta.theme || 'dark',
+      highQuality: gameState.meta.highQuality,
+    });
+
+    const result = await submitFeedback({
+      category: feedbackCategory,
+      title: el.feedbackTitle.value,
+      description: el.feedbackDesc.value,
+      includeTechInfo: Boolean(el.feedbackIncludeTech.checked),
+      techInfo,
+    });
+
+    feedbackSubmitting = false;
+    el.btnFeedbackSubmit.disabled = false;
+
+    if (!result.ok) {
+      lastFallbackIssueUrl = result.fallbackUrl || '';
+      setFeedbackStatus('err', result.error || 'Senden fehlgeschlagen.');
+      if (lastFallbackIssueUrl) {
+        el.btnFeedbackGithubDirect.textContent = 'Trotzdem auf GitHub öffnen ↗';
+        el.btnFeedbackGithubDirect.classList.remove('hidden');
+      }
+      return;
+    }
+
+    lastFeedbackSentAt = Date.now();
+    if (result.mode === 'webhook') {
+      el.feedbackTitle.value = '';
+      el.feedbackDesc.value = '';
+      el.feedbackCharCount.textContent = `0 / ${FEEDBACK_DESC_MAX}`;
+      const numLabel = result.issueNumber ? ` (#${result.issueNumber})` : '';
+      setFeedbackStatus(
+        'ok',
+        `Vielen Dank! Dein GitHub Issue${numLabel} wurde erfolgreich erstellt.`,
+        result.issueUrl,
+      );
+      showToast(`Feedback als GitHub Issue${numLabel} gespeichert!`, '#15803d');
+    } else {
+      lastFallbackIssueUrl = result.issueUrl;
+      openExternalGitHubUrl(result.issueUrl);
+      setFeedbackStatus(
+        'ok',
+        'Vorausgefülltes GitHub Issue vorbereitet! Falls dein Browser den Tab nicht automatisch geöffnet hat, nutze den Button unten:',
+        result.issueUrl,
+      );
+    }
+  });
 
   function showToast(message, borderColor = '#14422f') {
     const node = document.createElement('div');
@@ -521,6 +685,9 @@ export function createUIController({
   el.btnTitleCredits.addEventListener('click', openCredits);
   el.btnPauseCredits.addEventListener('click', openCredits);
   el.btnCloseCredits.addEventListener('click', closeCredits);
+  el.btnTitleFeedback.addEventListener('click', openFeedback);
+  el.btnPauseFeedback.addEventListener('click', openFeedback);
+  el.btnCloseFeedback.addEventListener('click', closeFeedback);
   el.btnTitleReset.addEventListener('click', () => handleResetButtonClick(el.btnTitleReset));
   el.btnTitleQuit.addEventListener('click', () => onQuitApp?.());
   el.btnCloseUpgrades.addEventListener('click', onCloseUpgrades);
@@ -1572,6 +1739,9 @@ export function createUIController({
     openCredits,
     closeCredits,
     isCreditsOpen: () => creditsOpen,
+    openFeedback,
+    closeFeedback,
+    isFeedbackOpen: () => feedbackOpen,
     renderRunUpgradesModal,
     renderPrestigeModal,
     renderSlotmachineModal,

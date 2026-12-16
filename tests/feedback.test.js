@@ -1,0 +1,125 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  buildFeedbackIssuePayload,
+  buildGitHubIssuePrefillUrl,
+  isAllowedGitHubIssueUrl,
+  sanitizeWebhookUrl,
+  submitFeedback,
+  validateFeedbackInput,
+} from '../src/feedback.js';
+
+describe('feedback & issue webhook module', () => {
+  it('validates category, title and description boundaries strictly', () => {
+    expect(validateFeedbackInput({ category: 'invalid', title: 'Test', description: '1234567890' }).ok).toBe(
+      false,
+    );
+    expect(validateFeedbackInput({ category: 'bug', title: 'Abc', description: '1234567890' }).ok).toBe(false);
+    expect(validateFeedbackInput({ category: 'bug', title: 'Gültiger Titel', description: 'Zu kurz' }).ok).toBe(
+      false,
+    );
+
+    const valid = validateFeedbackInput({
+      category: 'idea',
+      title: '  Neue Deko   im Atrium  ',
+      description: 'Mehr Pflanzen und Bänke im Obergeschoss wären cool.',
+    });
+    expect(valid.ok).toBe(true);
+    expect(valid.title).toBe('Neue Deko im Atrium');
+    expect(valid.category.githubLabel).toBe('enhancement');
+  });
+
+  it('enforces strict HTTPS webhook sanitization and GitHub repository URL allowlist', () => {
+    expect(sanitizeWebhookUrl('https://mall50b-feedback.example.workers.dev/')).toBe(
+      'https://mall50b-feedback.example.workers.dev/',
+    );
+    expect(sanitizeWebhookUrl('http://127.0.0.1:8787')).toBe('http://127.0.0.1:8787/');
+    expect(sanitizeWebhookUrl('http://evil.example.com/hook')).toBe('');
+    expect(sanitizeWebhookUrl('javascript:alert(1)')).toBe('');
+
+    expect(
+      isAllowedGitHubIssueUrl('https://github.com/Moinhallo12045/50-milliarden-mall/issues/new?title=Test'),
+    ).toBe(true);
+    expect(isAllowedGitHubIssueUrl('https://github.com/other/repo/issues/new')).toBe(false);
+    expect(isAllowedGitHubIssueUrl('https://evil.com/Moinhallo12045/50-milliarden-mall/issues')).toBe(false);
+  });
+
+  it('builds formatted Markdown issue payload with optional anonymous tech info', () => {
+    const withTech = buildFeedbackIssuePayload({
+      category: 'bug',
+      title: 'Aufzug hängt',
+      description: 'Auf Stufe 2 bewegt sich die Plattform manchmal erst spät.',
+      includeTechInfo: true,
+      techInfo: {
+        appVersion: '3.2.1',
+        runtime: 'Web-Browser',
+        os: 'macOS',
+        viewport: '1280×800',
+        theme: 'dark',
+        graphics: 'Hoch',
+      },
+    });
+    expect(withTech.ok).toBe(true);
+    expect(withTech.issueTitle).toBe('[Bug] Aufzug hängt');
+    expect(withTech.issueBody).toContain('Anonyme Technik-Infos');
+    expect(withTech.issueBody).toContain('3.2.1');
+
+    const withoutTech = buildFeedbackIssuePayload({
+      category: 'balancing',
+      title: 'Raumfahrt-Kiosk Preis',
+      description: 'Der Sprung von Tier 6 auf Tier 7 fühlt sich sehr knackig an.',
+      includeTechInfo: false,
+      techInfo: { appVersion: '3.2.1' },
+    });
+    expect(withoutTech.ok).toBe(true);
+    expect(withoutTech.issueBody).not.toContain('Anonyme Technik-Infos');
+
+    const url = buildGitHubIssuePrefillUrl(withTech);
+    expect(isAllowedGitHubIssueUrl(url)).toBe(true);
+    expect(url).toContain('labels=bug');
+  });
+
+  it('supports hybrid submission: GitHub prefill without webhook, direct webhook POST, and graceful fallback', async () => {
+    const baseInput = {
+      category: 'idea',
+      title: 'Mehr Musik-Effekte',
+      description: 'Ein leiser Fahrstuhl-Sound im 1. Stock wäre richtig witzig.',
+      includeTechInfo: false,
+    };
+
+    // 1. Ohne Webhook-URL -> sofort gültige GitHub-Prefill-URL
+    const prefillRes = await submitFeedback(baseInput, { webhookUrl: '' });
+    expect(prefillRes.ok).toBe(true);
+    expect(prefillRes.mode).toBe('github_prefill');
+    expect(isAllowedGitHubIssueUrl(prefillRes.issueUrl)).toBe(true);
+
+    // 2. Mit Webhook-URL (201 Created) -> direktes GitHub Issue
+    const okFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: async () => ({
+        ok: true,
+        issueNumber: 42,
+        issueUrl: 'https://github.com/Moinhallo12045/50-milliarden-mall/issues/42',
+      }),
+    });
+    const webhookRes = await submitFeedback(baseInput, {
+      webhookUrl: 'https://mall50b.example.workers.dev',
+      fetchImpl: okFetch,
+    });
+    expect(okFetch).toHaveBeenCalledTimes(1);
+    expect(webhookRes.ok).toBe(true);
+    expect(webhookRes.mode).toBe('webhook');
+    expect(webhookRes.issueNumber).toBe(42);
+    expect(webhookRes.issueUrl).toBe('https://github.com/Moinhallo12045/50-milliarden-mall/issues/42');
+
+    // 3. Webhook-Fehler -> sauberer Fehler + vorausgefüllte GitHub-Fallback-URL
+    const failFetch = vi.fn().mockRejectedValue(new Error('network down'));
+    const failRes = await submitFeedback(baseInput, {
+      webhookUrl: 'https://mall50b.example.workers.dev',
+      fetchImpl: failFetch,
+    });
+    expect(failRes.ok).toBe(false);
+    expect(failRes.mode).toBe('webhook_error');
+    expect(isAllowedGitHubIssueUrl(failRes.fallbackUrl)).toBe(true);
+  });
+});

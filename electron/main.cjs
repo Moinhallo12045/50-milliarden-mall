@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, ipcMain, session } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, session, shell } = require('electron');
 const path = require('node:path');
 
 const isMac = process.platform === 'darwin';
@@ -8,6 +8,20 @@ function isAllowedNavigation(url) {
   if (url.startsWith('file://')) return true;
   if (DEV_URL && url.startsWith(DEV_URL)) return true;
   return false;
+}
+
+function isAllowedExternalUrl(rawUrl) {
+  if (typeof rawUrl !== 'string') return false;
+  try {
+    const parsed = new URL(rawUrl);
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.hostname === 'github.com' &&
+      parsed.pathname.startsWith('/Moinhallo12045/50-milliarden-mall/')
+    );
+  } catch {
+    return false;
+  }
 }
 
 function createMainWindow() {
@@ -94,6 +108,13 @@ app.whenReady().then(() => {
   // Minimaler whitelisted IPC-Handler für den „Spiel beenden“-Button im Hauptmenü
   ipcMain.on('desktop:quit', () => {
     app.quit();
+  });
+
+  // Streng gewhitelisteter Handler für externe GitHub-Issue-Links aus dem Feedback-Modal
+  ipcMain.on('desktop:openExternal', (_event, rawUrl) => {
+    if (isAllowedExternalUrl(rawUrl)) {
+      shell.openExternal(rawUrl);
+    }
   });
 
   setupMenu();

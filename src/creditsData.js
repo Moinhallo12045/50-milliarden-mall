@@ -1,13 +1,15 @@
 /**
  * Echte kumulative Token-Statistik aus den Antigravity-Session-Logs
- * (Hauptagent + alle Browser- & Icon-Subagenten bis Release 3.2).
+ * (automatisch synchronisiert über `npm run sync:tokens` bzw. `prebuild`).
  */
 export const CREDITS_TOKEN_STATS = {
-  inputTokens: 3746346,
-  outputTokens: 1143672,
-  cacheReadTokens: 108978830,
-  totalBilledTokens: 4890018,
-  totalProcessedTokens: 113868848,
-  agentTurns: 684,
-  subagentsUsed: 7,
+  inputTokens: 3866259,
+  outputTokens: 1186837,
+  cacheReadTokens: 120828114,
+  totalBilledTokens: 5053096,
+  totalProcessedTokens: 125881210,
+  agentTurns: 719,
+  subagentsUsed: 8,
+  appVersion: '3.2.1',
+  updatedAt: '2026-12-16',
 };

@@ -703,6 +703,13 @@ window.addEventListener('blur', () => {
 });
 
 window.addEventListener('keydown', (e) => {
+  if (ui.isFeedbackOpen()) {
+    if (e.code === 'Escape' && !e.repeat) {
+      ui.closeFeedback();
+    }
+    return;
+  }
+
   const tag = document.activeElement?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA') {
     return;

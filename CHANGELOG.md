@@ -2,6 +2,14 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.2.1 – 2026-12-16
+
+### Neu
+- **In-Game-Feedback- & GitHub-Issue-Webhook-System (Hybrid):** Neues Banknoten-Darkmode-Modal **„Feedback & Bug melden“** im Haupt- und Pause-Menü (`src/feedback.js`) mit Kategorien (*Bug*, *Idee*, *Balancing*), Eingabevalidierung, Zeichenzähler, Anti-Spam-Cooldown und opt-in anonymen Technik-Infos (App-Version, Plattform, Auflösung, Theme – ohne persönliche Daten).
+  - **Sofort einsatzbereit (GitHub-Direktmodus):** Öffnet ein fertig vorausgefülltes GitHub Issue im Browser (in Electron über streng gewhitelistetes `desktopApp.openExternal`).
+  - **Vollautomatischer Webhook-Proxy (`worker/`):** Produktionsreifer, zero-dependency Cloudflare Worker (`worker/feedback-worker.js` + `wrangler.toml` + deutsche Anleitung) hält den `GITHUB_TOKEN` sicher serverseitig mit CORS- & Rate-Limit-Schutz und legt nach Hinterlegen der GitHub-Repo-Variable `VITE_FEEDBACK_WEBHOOK_URL` direkt echte GitHub Issues an.
+- **Automatischer KI-Token-Sync (`npm run sync:tokens` & `prebuild`):** Neues Sync-Script (`scripts/sync-token-stats.mjs`) entdeckt lokal automatisch alle Haupt- & Subagent-Session-Logs (ohne fest codierte Pfade/Klarnamen im Repo) und hält `src/creditsData.js` inklusive Versions- & Datumsstand bei jedem lokalen Build aktuell (in CI bleibt der eingecheckte Stand sicher erhalten).
+
 ## 3.2 – 2026-12-16
 
 ### Neu & Verbessert

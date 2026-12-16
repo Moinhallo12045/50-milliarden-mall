@@ -7,7 +7,7 @@ Ein First-Person 3D Incremental & Prestige-Runner-Spiel mit **Three.js**, **Vite
 - **Web-Version (GitHub Pages):** https://moinhallo12045.github.io/50-milliarden-mall/
 - **Desktop-Apps (macOS Apple Silicon & Intel, Windows Setup & Portable, Linux AppImage & deb):** [GitHub Releases](https://github.com/Moinhallo12045/50-milliarden-mall/releases)
 
-## Features (Version 3.2)
+## Features (Version 3.2.1)
 
 - **Edler Banknoten-Darkmode + Theme-Wahl (`Dunkel / Hell / System`) & gestaltete Desktop-Installer:** Handgemachtes Tannengrün-Anthrazit-/Messing-Gold-UI inkl. Loading Screen, vollwertigem Hauptmenü, **Credits mit echter KI-Token-Statistik**, **Einstellungen** (Lautstärke-Slider, Maus-Empfindlichkeit, Theme, Grafik & Bot-Namen), schlankem HUD, dem echten **`ue`-Logo** als Huebenthaler-Währungssymbol sowie passenden Banknoten-Darkmode-Installern für **macOS (`.dmg`)** und **Windows (`Setup.exe`)**.
 - **Breitere 2-Etagen-Mall, hohler Van & kaputte Glasfront:** Ausbalanciertes Tageslicht, 7 individuell gestaltete Markenschilder, echte mechanisch laufende **3D-Rolltreppen** mit Sicherheits-Kammplatten, hohler beleuchteter Banktransporter mit sichtbarem 50-Mrd.-Geldberg, zersprungene Glasfront an der Einschlagsstelle, animiertes Crash-Intro mit Glassplittern & Camera-Shake, realistisches Draußen und Polizei, die erst in den letzten 16 Sekunden anrückt.
@@ -15,7 +15,7 @@ Ein First-Person 3D Incremental & Prestige-Runner-Spiel mit **Three.js**, **Vite
 - **2D-Kronkorken-Skilltree (14 Knoten):** Gezackte Sunset-Wellen-Kronkorken als Prestige-Währung, **Start-Level für alle 5 Run-Upgrades**, *Geld-Staubsauger (Auto-[E])*, *Smartphone-Banking*, *Goldkoffer (5×)*, *Turbo-Taste `[Q]` (3×)* und **„↺ Skilltree zurücksetzen“** (100 % Erstattung).
 - **4-Stufen-Automatisierung (Selbstkauf bei Run-Upgrades):** Handarbeit → Helfer-Bots (Bot #1 ist fest **Thomas** mit Spezi-Pausen!) → EG-Fließbänder & gläserner 1.-Stock-Geld-Aufzug → **Vollautomatik-Rohrpost & 6 fliegende 3D-Geld-Drohnen**.
 - **Geheime Hinterkammer & Slotmachine:** Versteckt hinter dem durchlaufbaren *„Huebenthaler werden hier akzeptiert!“*-Poster im Erdgeschoss – nur mit Cashback spielbar, spannende Varianz bei langfristig positiver Auszahlungsquote (`> 130 %`) + Bonus-Kronkorken.
-- **QoL & Sicherheit:** **MAX-Kauf** im Upgrade-Terminal, **Event-Richtungs-Pfeil** im HUD, **Auto-Pause** bei Tab-Wechsel, stabilisiertes PointerLock, Electron-Sandbox/CSP/XSS-Schutz & Savegame-Integritätsschutz.
+- **QoL, Feedback & Sicherheit:** **MAX-Kauf** im Upgrade-Terminal, **Event-Richtungs-Pfeil** im HUD, **Auto-Pause** bei Tab-Wechsel, stabilisiertes PointerLock, **In-Game-Feedback- & GitHub-Issue-Webhook-Modal** (Hybrid: sicherer Cloudflare-Worker-Proxy in `worker/` + automatischer GitHub-Prefill-Fallback), automatischer **Token-Sync** (`npm run sync:tokens`), Electron-Sandbox/CSP/XSS-Schutz & Savegame-Integritätsschutz.
 
 ## Steuerung
 
@@ -38,7 +38,8 @@ Ein First-Person 3D Incremental & Prestige-Runner-Spiel mit **Three.js**, **Vite
 npm install
 npm run dev             # Web-Entwicklungsserver starten
 npm test                # Vitest-Tests für Balancing, Skilltree, Slotmachine & Sicherheit
-npm run build           # Web-Production-Build erstellen
+npm run sync:tokens       # Lokale KI-Token-Statistik in src/creditsData.js aktualisieren
+npm run build             # Web-Production-Build erstellen (inkl. automatischem Token-Sync)
 npm run electron:start  # Desktop-App lokal starten
 npm run dist:mac        # macOS Apple-Silicon .app & .dmg in release/ bauen
 ```

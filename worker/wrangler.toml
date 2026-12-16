@@ -1,0 +1,7 @@
+name = "mall50b-feedback-webhook"
+main = "feedback-worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+GITHUB_OWNER = "Moinhallo12045"
+GITHUB_REPO = "50-milliarden-mall"

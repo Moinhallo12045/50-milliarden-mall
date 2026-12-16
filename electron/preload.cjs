@@ -4,4 +4,5 @@ contextBridge.exposeInMainWorld('desktopApp', {
   isElectron: true,
   platform: process.platform,
   quit: () => ipcRenderer.send('desktop:quit'),
+  openExternal: (url) => ipcRenderer.send('desktop:openExternal', url),
 });

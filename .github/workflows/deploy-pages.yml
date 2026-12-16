@@ -39,6 +39,8 @@ jobs:
 
       - name: Build production web bundle
         run: npm run build
+        env:
+          VITE_FEEDBACK_WEBHOOK_URL: ${{ vars.VITE_FEEDBACK_WEBHOOK_URL }}
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
