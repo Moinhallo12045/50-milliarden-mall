@@ -8,4 +8,6 @@ contextBridge.exposeInMainWorld('desktopApp', {
   lockPointer: () => ipcRenderer.send('desktop:lockPointer'),
   submitFeedback: (webhookUrl, payload) =>
     ipcRenderer.invoke('desktop:submitFeedback', webhookUrl, payload),
+  feedbackRequest: (endpointUrl, payload) =>
+    ipcRenderer.invoke('desktop:feedbackRequest', endpointUrl, payload),
 });

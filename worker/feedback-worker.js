@@ -1,11 +1,13 @@
 /**
- * Cloudflare Worker Proxy für das In-Game-Feedback-Formular von 50-Milliarden-Mall.
+ * Cloudflare Worker Proxy für das 2-Wege-In-Game-Feedback-Formular von 50-Milliarden-Mall.
  * - Hält den GitHub-Token sicher serverseitig (env.GITHUB_TOKEN)
  * - Nutzt natives Cloudflare Rate-Limiting (env.FEEDBACK_RATE_LIMITER) + Isolate-Fallback
- * - Baut Markdown-Issues strikt serverseitig aus Rohfeldern (Schutz gegen @mention-Spam,
- *   Issue-Auto-Close-Referenzen, Tracking-Bilder und Label-Spoofing)
- *
- * Einrichtung: siehe worker/README.md
+ * - Baut Markdown-Issues & Spieler-Antworten strikt serverseitig aus Rohfeldern (Schutz gegen
+ *   @mention-Spam, Issue-Auto-Close-Referenzen, Tracking-Bilder und Label-Spoofing)
+ * - Ermöglicht sicheres 2-Wege-Feedback ohne Datenbank/Login über zustandslose HMAC-SHA256-Issue-Tokens:
+ *   - POST /        -> Neues GitHub Issue anlegen (gibt `issueNumber`, `issueUrl` & `replyToken` zurück)
+ *   - POST /status  -> Status & Kommentare für eigene Issue-Nummern gebündelt abrufen (max. 15)
+ *   - POST /reply   -> Auf ein eigenes Issue direkt aus dem Spiel antworten (HMAC-verifiziert)
  */
 
 const CATEGORY_MAP = {
@@ -14,14 +16,20 @@ const CATEGORY_MAP = {
   balancing: { label: 'feedback', display: 'Balancing / Feedback', prefix: '[Balancing]', emoji: '⚖️' },
 };
 
+export const PLAYER_REPLY_PREFIX = '**💬 Rückmeldung vom Spieler (In-Game):**';
+
 const MAX_BODY_BYTES = 16_384;
 const GITHUB_TIMEOUT_MS = 8_000;
 const ALLOWED_WEB_ORIGIN = 'https://moinhallo12045.github.io';
+const MAX_STATUS_ISSUES = 15;
+const MAX_COMMENTS_PER_ISSUE = 30;
 
 // Sekundäres Sliding-Window pro Isolate (LRU-begrenzt, niemals .clear()!)
-const rateBuckets = new Map();
+const writeRateBuckets = new Map();
+const readRateBuckets = new Map();
 const RATE_WINDOW_MS = 15 * 60 * 1000;
-const RATE_MAX_REQUESTS = 5;
+const WRITE_RATE_MAX = 5;
+const READ_RATE_MAX = 40;
 const RATE_MAX_KEYS = 500;
 
 export function isAllowedOrigin(origin, env = {}) {
@@ -71,29 +79,29 @@ function jsonResponse(data, status, origin, env = {}) {
   });
 }
 
-function checkIsolateRateLimit(ip) {
+function checkBucketRateLimit(map, ip, maxRequests) {
   const now = Date.now();
   const key = ip || 'unknown';
-  const list = (rateBuckets.get(key) || []).filter((ts) => now - ts < RATE_WINDOW_MS);
-  if (list.length >= RATE_MAX_REQUESTS) {
-    rateBuckets.delete(key);
-    rateBuckets.set(key, list);
+  const list = (map.get(key) || []).filter((ts) => now - ts < RATE_WINDOW_MS);
+  if (list.length >= maxRequests) {
+    map.delete(key);
+    map.set(key, list);
     return false;
   }
   list.push(now);
-  rateBuckets.delete(key);
-  rateBuckets.set(key, list);
+  map.delete(key);
+  map.set(key, list);
 
   // LRU-Eviction des ältesten Eintrags statt komplettem Map-Clear
-  while (rateBuckets.size > RATE_MAX_KEYS) {
-    const oldestKey = rateBuckets.keys().next().value;
+  while (map.size > RATE_MAX_KEYS) {
+    const oldestKey = map.keys().next().value;
     if (oldestKey === undefined) break;
-    rateBuckets.delete(oldestKey);
+    map.delete(oldestKey);
   }
   return true;
 }
 
-async function checkRateLimit(ip, env) {
+async function checkWriteRateLimit(ip, env) {
   const key = ip || 'unknown';
   if (env?.FEEDBACK_RATE_LIMITER && typeof env.FEEDBACK_RATE_LIMITER.limit === 'function') {
     try {
@@ -103,7 +111,68 @@ async function checkRateLimit(ip, env) {
       console.warn(JSON.stringify({ event: 'ratelimiter_binding_error', message: String(err?.message || err) }));
     }
   }
-  return checkIsolateRateLimit(key);
+  return checkBucketRateLimit(writeRateBuckets, key, WRITE_RATE_MAX);
+}
+
+function checkReadRateLimit(ip) {
+  return checkBucketRateLimit(readRateBuckets, ip, READ_RATE_MAX);
+}
+
+function toBase64Url(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function fromBase64Url(str) {
+  if (typeof str !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(str)) return null;
+  const padded = str.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (str.length % 4)) % 4);
+  try {
+    const bin = atob(padded);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      out[i] = bin.charCodeAt(i);
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+async function importReplyHmacKey(secret) {
+  const raw = new TextEncoder().encode(`mall50b::reply-key::${secret}`);
+  return crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, [
+    'sign',
+    'verify',
+  ]);
+}
+
+export async function createReplyToken(issueNumber, secret) {
+  const num = Number(issueNumber);
+  if (!Number.isInteger(num) || num <= 0 || !secret) return null;
+  const key = await importReplyHmacKey(secret);
+  const sig = await crypto.subtle.sign(
+    'HMAC',
+    key,
+    new TextEncoder().encode(`mall50b:issue:${num}`),
+  );
+  return toBase64Url(new Uint8Array(sig));
+}
+
+export async function verifyReplyToken(issueNumber, token, secret) {
+  const num = Number(issueNumber);
+  if (!Number.isInteger(num) || num <= 0 || !secret) return false;
+  const sigBytes = fromBase64Url(token);
+  if (!sigBytes) return false;
+  const key = await importReplyHmacKey(secret);
+  return crypto.subtle.verify(
+    'HMAC',
+    key,
+    sigBytes,
+    new TextEncoder().encode(`mall50b:issue:${num}`),
+  );
 }
 
 /**
@@ -184,6 +253,20 @@ function sanitizeInlineField(raw, maxLen = 64) {
     .trim();
 }
 
+export function normalizeCommentForClient(rawComment) {
+  const rawBody = String(rawComment?.body || '').replace(/\r\n/g, '\n').trim();
+  const isPlayer = rawBody.startsWith(PLAYER_REPLY_PREFIX);
+  const body = isPlayer
+    ? rawBody.slice(PLAYER_REPLY_PREFIX.length).trim()
+    : rawBody;
+  return {
+    id: Number(rawComment?.id) || 0,
+    body: body.slice(0, 2500),
+    createdAt: String(rawComment?.created_at || ''),
+    role: isPlayer ? 'player' : 'support',
+  };
+}
+
 /**
  * Baut Titel, Label und Markdown-Body ausschließlich serverseitig aus validierten Rohfeldern.
  */
@@ -253,6 +336,198 @@ export function buildServerIssuePayload(payload) {
   };
 }
 
+function githubHeaders(token) {
+  return {
+    Authorization: `Bearer ${token}`,
+    Accept: 'application/vnd.github+json',
+    'Content-Type': 'application/json',
+    'User-Agent': '50-Milliarden-Mall-Feedback-Worker/2.1',
+    'X-GitHub-Api-Version': '2022-11-28',
+  };
+}
+
+async function handleStatusRequest(payload, clientIp, origin, env) {
+  const rawList = Array.isArray(payload?.issues) ? payload.issues : [];
+  const issueNums = [];
+  const seen = new Set();
+  for (const item of rawList) {
+    const num = Number(item);
+    if (!Number.isInteger(num) || num <= 0 || num > 999_999) continue;
+    if (seen.has(num)) continue;
+    seen.add(num);
+    issueNums.push(num);
+    if (issueNums.length >= MAX_STATUS_ISSUES) break;
+  }
+
+  if (issueNums.length === 0) {
+    return jsonResponse({ ok: true, issues: [] }, 200, origin, env);
+  }
+
+  if (!checkReadRateLimit(clientIp)) {
+    return jsonResponse(
+      { ok: false, error: 'Zu viele Status-Abfragen – bitte warte kurz.' },
+      429,
+      origin,
+      env,
+    );
+  }
+
+  if (!env.GITHUB_TOKEN) {
+    return jsonResponse(
+      { ok: false, error: 'Feedback-Dienst aktuell nicht konfiguriert.' },
+      503,
+      origin,
+      env,
+    );
+  }
+
+  const repoOwner = env.GITHUB_OWNER || 'Moinhallo12045';
+  const repoName = env.GITHUB_REPO || '50-milliarden-mall';
+  const baseApi = `https://api.github.com/repos/${encodeURIComponent(repoOwner)}/${encodeURIComponent(repoName)}/issues`;
+  const headers = githubHeaders(env.GITHUB_TOKEN);
+
+  const results = await Promise.all(
+    issueNums.map(async (num) => {
+      try {
+        const [issueRes, commentsRes] = await Promise.all([
+          fetch(`${baseApi}/${num}`, {
+            method: 'GET',
+            headers,
+            signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
+          }),
+          fetch(`${baseApi}/${num}/comments?per_page=${MAX_COMMENTS_PER_ISSUE}`, {
+            method: 'GET',
+            headers,
+            signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
+          }),
+        ]);
+        if (!issueRes.ok) return null;
+        const issue = await issueRes.json().catch(() => null);
+        if (!issue || issue.pull_request) return null;
+        const rawComments = commentsRes.ok ? await commentsRes.json().catch(() => []) : [];
+        const comments = Array.isArray(rawComments)
+          ? rawComments.map(normalizeCommentForClient).filter((c) => c.body.length > 0)
+          : [];
+        return {
+          number: Number(issue.number) || num,
+          title: String(issue.title || '').slice(0, 140),
+          state: issue.state === 'closed' ? 'closed' : 'open',
+          stateReason: issue.state_reason || null,
+          url: String(issue.html_url || ''),
+          updatedAt: String(issue.updated_at || ''),
+          comments,
+        };
+      } catch {
+        return null;
+      }
+    }),
+  );
+
+  return jsonResponse({ ok: true, issues: results.filter(Boolean) }, 200, origin, env);
+}
+
+async function handleReplyRequest(payload, clientIp, origin, env) {
+  if (typeof payload?.website === 'string' && payload.website.trim().length > 0) {
+    return jsonResponse({ ok: true, comment: null }, 200, origin, env);
+  }
+
+  const issueNumber = Number(payload?.issueNumber);
+  const replyToken = typeof payload?.replyToken === 'string' ? payload.replyToken.trim() : '';
+  const cleanMessage = sanitizeMarkdownText(payload?.message || '', 1500);
+
+  if (!Number.isInteger(issueNumber) || issueNumber <= 0 || issueNumber > 999_999) {
+    return jsonResponse({ ok: false, error: 'Ungültige Issue-Nummer.' }, 400, origin, env);
+  }
+  if (cleanMessage.length < 3) {
+    return jsonResponse(
+      { ok: false, error: 'Bitte gib eine Antwort mit mindestens 3 Zeichen ein.' },
+      400,
+      origin,
+      env,
+    );
+  }
+
+  if (!env.GITHUB_TOKEN) {
+    return jsonResponse(
+      { ok: false, error: 'Feedback-Dienst aktuell nicht konfiguriert.' },
+      503,
+      origin,
+      env,
+    );
+  }
+
+  const secret = env.REPLY_TOKEN_SECRET || env.GITHUB_TOKEN;
+  const tokenValid = await verifyReplyToken(issueNumber, replyToken, secret);
+  if (!tokenValid) {
+    console.warn(JSON.stringify({ event: 'reply_token_rejected', issueNumber }));
+    return jsonResponse(
+      { ok: false, error: 'Ungültiger Antwort-Token für diese Meldung.' },
+      403,
+      origin,
+      env,
+    );
+  }
+
+  if (!(await checkWriteRateLimit(clientIp, env))) {
+    console.warn(JSON.stringify({ event: 'reply_rate_limited', issueNumber }));
+    return jsonResponse(
+      { ok: false, error: 'Zu viele Nachrichten in kurzer Zeit – bitte warte kurz.' },
+      429,
+      origin,
+      env,
+    );
+  }
+
+  const repoOwner = env.GITHUB_OWNER || 'Moinhallo12045';
+  const repoName = env.GITHUB_REPO || '50-milliarden-mall';
+  const commentUrl = `https://api.github.com/repos/${encodeURIComponent(repoOwner)}/${encodeURIComponent(repoName)}/issues/${issueNumber}/comments`;
+
+  let ghRes;
+  try {
+    ghRes = await fetch(commentUrl, {
+      method: 'POST',
+      headers: githubHeaders(env.GITHUB_TOKEN),
+      body: JSON.stringify({
+        body: `${PLAYER_REPLY_PREFIX}\n\n${cleanMessage}`,
+      }),
+      signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
+    });
+  } catch (err) {
+    console.error(JSON.stringify({ event: 'reply_fetch_error', name: err?.name || 'Error' }));
+    return jsonResponse(
+      { ok: false, error: 'GitHub-API aktuell nicht erreichbar. Bitte später erneut versuchen.' },
+      504,
+      origin,
+      env,
+    );
+  }
+
+  if (!ghRes.ok) {
+    console.error(JSON.stringify({ event: 'reply_api_error', status: ghRes.status, issueNumber }));
+    return jsonResponse(
+      { ok: false, error: `Antwort konnte nicht gesendet werden (HTTP ${ghRes.status}).` },
+      ghRes.status === 404 ? 404 : 502,
+      origin,
+      env,
+    );
+  }
+
+  const created = await ghRes.json().catch(() => null);
+  console.log(JSON.stringify({ event: 'reply_created', issueNumber, commentId: created?.id ?? null }));
+
+  return jsonResponse(
+    {
+      ok: true,
+      comment: created
+        ? normalizeCommentForClient(created)
+        : { id: Date.now(), body: cleanMessage, createdAt: new Date().toISOString(), role: 'player' },
+    },
+    201,
+    origin,
+    env,
+  );
+}
+
 export default {
   async fetch(request, env = {}) {
     const origin = request.headers.get('Origin') || '';
@@ -300,10 +575,20 @@ export default {
       return jsonResponse({ ok: false, error: 'Ungültiges JSON-Format.' }, 400, origin, env);
     }
 
+    const clientIp = request.headers.get('CF-Connecting-IP') || 'local';
+
+    if (url.pathname === '/status') {
+      return handleStatusRequest(payload, clientIp, origin, env);
+    }
+    if (url.pathname === '/reply') {
+      return handleReplyRequest(payload, clientIp, origin, env);
+    }
+
+    // Standard-Route: Neues Issue anlegen (POST /)
     // Honeypot gegen triviale Form-Spam-Bots
     if (typeof payload?.website === 'string' && payload.website.trim().length > 0) {
       console.log(JSON.stringify({ event: 'honeypot_blocked' }));
-      return jsonResponse({ ok: true, issueNumber: null, issueUrl: null }, 200, origin, env);
+      return jsonResponse({ ok: true, issueNumber: null, issueUrl: null, replyToken: null }, 200, origin, env);
     }
 
     // Eingabevalidierung & serverseitige Markdown-Montage VOR Rate-Limit-Verbrauch
@@ -312,8 +597,7 @@ export default {
       return jsonResponse({ ok: false, error: built.error }, 400, origin, env);
     }
 
-    const clientIp = request.headers.get('CF-Connecting-IP') || 'local';
-    if (!(await checkRateLimit(clientIp, env))) {
+    if (!(await checkWriteRateLimit(clientIp, env))) {
       console.warn(JSON.stringify({ event: 'rate_limited' }));
       return jsonResponse(
         { ok: false, error: 'Zu viele Meldungen in kurzer Zeit – bitte warte kurz.' },
@@ -342,13 +626,7 @@ export default {
         `https://api.github.com/repos/${encodeURIComponent(repoOwner)}/${encodeURIComponent(repoName)}/issues`,
         {
           method: 'POST',
-          headers: {
-            Authorization: `Bearer ${env.GITHUB_TOKEN}`,
-            Accept: 'application/vnd.github+json',
-            'Content-Type': 'application/json',
-            'User-Agent': '50-Milliarden-Mall-Feedback-Worker/2.0',
-            'X-GitHub-Api-Version': '2022-11-28',
-          },
+          headers: githubHeaders(env.GITHUB_TOKEN),
           body: JSON.stringify({
             title: built.title,
             body: built.body,
@@ -384,10 +662,14 @@ export default {
       return jsonResponse({ ok: false, error: 'Unerwartete Antwort von GitHub.' }, 502, origin, env);
     }
 
+    const issueNumber = created?.number ?? null;
+    const secret = env.REPLY_TOKEN_SECRET || env.GITHUB_TOKEN;
+    const replyToken = issueNumber ? await createReplyToken(issueNumber, secret) : null;
+
     console.log(
       JSON.stringify({
         event: 'issue_created',
-        issueNumber: created?.number ?? null,
+        issueNumber,
         category: built.categoryId,
         label: built.label,
       }),
@@ -396,8 +678,9 @@ export default {
     return jsonResponse(
       {
         ok: true,
-        issueNumber: created?.number ?? null,
+        issueNumber,
         issueUrl: created?.html_url ?? null,
+        replyToken,
       },
       201,
       origin,

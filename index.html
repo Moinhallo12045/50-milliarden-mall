@@ -244,8 +244,9 @@
           <button id="btn-title-credits" class="btn btn-ivory btn-menu" type="button">
             Credits &amp; Token-Statistik
           </button>
-          <button id="btn-title-feedback" class="btn btn-ivory btn-menu" type="button">
-            Feedback &amp; Bug melden
+          <button id="btn-title-feedback" class="btn btn-ivory btn-menu feedback-nav-btn" type="button">
+            <span>Feedback &amp; Bug melden</span>
+            <span id="btn-title-feedback-badge" class="feedback-nav-badge hidden"></span>
           </button>
           <div class="menu-footer-row">
             <button id="btn-title-reset" class="btn btn-crimson-ghost btn-sm" type="button">
@@ -501,8 +502,9 @@
           </button>
           <button id="btn-pause-howto" class="btn btn-ivory" type="button">How to Play</button>
           <button id="btn-pause-credits" class="btn btn-ivory" type="button">Credits &amp; Tokens</button>
-          <button id="btn-pause-feedback" class="btn btn-ivory" type="button">
-            Feedback &amp; Bug melden
+          <button id="btn-pause-feedback" class="btn btn-ivory feedback-nav-btn" type="button">
+            <span>Feedback &amp; Bug melden</span>
+            <span id="btn-pause-feedback-badge" class="feedback-nav-badge hidden"></span>
           </button>
           <button id="btn-early-prestige" class="btn btn-brass" type="button">
             Run jetzt beenden &amp; Kronkorken einlösen
@@ -700,83 +702,120 @@
           </button>
         </div>
 
-        <p id="feedback-mode-note" class="feedback-mode-note"></p>
+        <div class="feedback-tabs" role="tablist" aria-label="Feedback-Ansicht">
+          <button
+            id="tab-feedback-new"
+            class="btn btn-ivory btn-sm feedback-tab-btn active"
+            type="button"
+            role="tab"
+            aria-selected="true"
+          >
+            ✏️ Neu melden
+          </button>
+          <button
+            id="tab-feedback-inbox"
+            class="btn btn-ivory btn-sm feedback-tab-btn"
+            type="button"
+            role="tab"
+            aria-selected="false"
+          >
+            <span>📬 Meine Meldungen</span>
+            <span id="feedback-inbox-badge" class="feedback-tab-badge hidden"></span>
+          </button>
+        </div>
 
-        <form id="feedback-form" class="feedback-form" novalidate>
-          <div class="feedback-field">
-            <label class="feedback-label">Kategorie</label>
-            <div class="feedback-cat-row" role="group" aria-label="Feedback-Kategorie">
-              <button
-                type="button"
-                class="btn btn-ivory feedback-cat-btn active"
-                data-feedback-cat="bug"
-              >
-                🐛 Bug / Fehler
-              </button>
-              <button
-                type="button"
-                class="btn btn-ivory feedback-cat-btn"
-                data-feedback-cat="idea"
-              >
-                💡 Idee / Feature
-              </button>
-              <button
-                type="button"
-                class="btn btn-ivory feedback-cat-btn"
-                data-feedback-cat="balancing"
-              >
-                ⚖️ Balancing / Feedback
-              </button>
+        <div id="feedback-pane-new">
+          <p id="feedback-mode-note" class="feedback-mode-note"></p>
+
+          <form id="feedback-form" class="feedback-form" novalidate>
+            <div class="feedback-field">
+              <label class="feedback-label">Kategorie</label>
+              <div class="feedback-cat-row" role="group" aria-label="Feedback-Kategorie">
+                <button
+                  type="button"
+                  class="btn btn-ivory feedback-cat-btn active"
+                  data-feedback-cat="bug"
+                >
+                  🐛 Bug / Fehler
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ivory feedback-cat-btn"
+                  data-feedback-cat="idea"
+                >
+                  💡 Idee / Feature
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ivory feedback-cat-btn"
+                  data-feedback-cat="balancing"
+                >
+                  ⚖️ Balancing / Feedback
+                </button>
+              </div>
             </div>
-          </div>
 
-          <div class="feedback-field">
-            <label for="feedback-title" class="feedback-label">Kurzer Titel</label>
-            <input
-              id="feedback-title"
-              class="feedback-input"
-              type="text"
-              maxlength="100"
-              placeholder="z. B. Rolltreppe klemmt bei hohem Tempo"
-              autocomplete="off"
-            />
-          </div>
-
-          <div class="feedback-field">
-            <div class="feedback-label-row">
-              <label for="feedback-desc" class="feedback-label">Beschreibung</label>
-              <span id="feedback-char-count" class="feedback-char-count">0 / 2000</span>
+            <div class="feedback-field">
+              <label for="feedback-title" class="feedback-label">Kurzer Titel</label>
+              <input
+                id="feedback-title"
+                class="feedback-input"
+                type="text"
+                maxlength="100"
+                placeholder="z. B. Rolltreppe klemmt bei hohem Tempo"
+                autocomplete="off"
+              />
             </div>
-            <textarea
-              id="feedback-desc"
-              class="feedback-textarea"
-              rows="5"
-              maxlength="2000"
-              placeholder="Was ist passiert oder was wünschst du dir?"
-            ></textarea>
-          </div>
 
-          <label class="feedback-checkbox-row">
-            <input id="feedback-include-tech" type="checkbox" checked />
-            <span>
-              App-Version &amp; anonyme Technik-Infos mitschicken (Plattform, Auflösung, Theme –
-              keine persönlichen Daten)
+            <div class="feedback-field">
+              <div class="feedback-label-row">
+                <label for="feedback-desc" class="feedback-label">Beschreibung</label>
+                <span id="feedback-char-count" class="feedback-char-count">0 / 2000</span>
+              </div>
+              <textarea
+                id="feedback-desc"
+                class="feedback-textarea"
+                rows="5"
+                maxlength="2000"
+                placeholder="Was ist passiert oder was wünschst du dir?"
+              ></textarea>
+            </div>
+
+            <label class="feedback-checkbox-row">
+              <input id="feedback-include-tech" type="checkbox" checked />
+              <span>
+                App-Version &amp; anonyme Technik-Infos mitschicken (Plattform, Auflösung, Theme –
+                keine persönlichen Daten)
+              </span>
+            </label>
+
+            <div id="feedback-status" class="feedback-status hidden" aria-live="polite"></div>
+
+            <div class="modal-actions space-between">
+              <button id="btn-feedback-github-direct" class="btn btn-ivory btn-sm hidden" type="button">
+                Auf GitHub öffnen
+              </button>
+              <div class="modal-actions-group">
+                <button id="btn-feedback-submit" class="btn btn-emerald btn-lg" type="submit">
+                  Feedback absenden
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <div id="feedback-pane-inbox" class="feedback-inbox-pane hidden">
+          <div class="feedback-inbox-bar">
+            <span id="feedback-inbox-summary" class="muted-text small-note">
+              Deine abgeschickten Meldungen, Status-Updates &amp; Support-Antworten direkt im Spiel:
             </span>
-          </label>
-
-          <div id="feedback-status" class="feedback-status hidden" aria-live="polite"></div>
-
-          <div class="modal-actions space-between">
-            <button id="btn-feedback-github-direct" class="btn btn-ivory btn-sm hidden" type="button">
-              Auf GitHub öffnen
+            <button id="btn-feedback-refresh" class="btn btn-ivory btn-sm" type="button">
+              ↻ Aktualisieren
             </button>
-            <div class="modal-actions-group">
-              <button id="btn-feedback-submit" class="btn btn-emerald btn-lg" type="submit">
-                Feedback absenden
-              </button>
-            </div>
           </div>
-        </form>
+          <div id="feedback-inbox-status" class="feedback-status hidden" aria-live="polite"></div>
+          <div id="feedback-inbox-list" class="feedback-inbox-list"></div>
+        </div>
       </div>
     </div>
 

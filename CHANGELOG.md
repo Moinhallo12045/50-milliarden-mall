@@ -2,6 +2,13 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.7.4 – 2026-12-17
+
+### 2-Wege-In-Game-Feedback („Meine Meldungen“)
+- **Eigene Meldungen, Status & Support-Antworten direkt im Spiel:** Das Feedback-Modal besitzt jetzt zwei Tabs (**Neu melden** und **Meine Meldungen**). Gemeldete Issues werden lokal gemerkt; beim Start prüft das Spiel im Hintergrund auf neue Antworten oder Status-Änderungen (`Offen` / `Behoben`) und zeigt ein kompaktes Ungelesen-Badge am Feedback-Button.
+- **Direktes Antworten ohne Login (HMAC-Issue-Token):** Beim Anlegen einer Meldung liefert der Cloudflare-Worker ein zustandsloses, pro Issue signiertes `HMAC-SHA256`-Antwort-Token zurück. Damit können Spieler direkt im Spiel unter **Meine Meldungen** auf ihre eigenen Meldungen antworten – ohne Account und ohne dass Fremde auf andere Issues schreiben können.
+- **Cloudflare-Worker & Desktop-IPC erweitert:** Neue abgesicherte Worker-Routen `/status` und `/reply` (inkl. CORS-/Rate-Limit-/Sanitizing-Härtung) sowie Main-Process-IPC (`desktop:feedbackRequest`) in Electron.
+
 ## 3.7.3 – 2026-12-17
 
 ### Saubere Menü-Steuerung & Polizei-Einsatz-Animation

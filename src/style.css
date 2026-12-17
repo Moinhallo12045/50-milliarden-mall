@@ -2084,6 +2084,194 @@ kbd {
   align-self: flex-start;
 }
 
+.feedback-nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.feedback-nav-badge,
+.feedback-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--emerald-fill);
+  color: #f7f3e8;
+  border: 1px solid var(--brass);
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.feedback-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border-paper);
+  padding-bottom: 10px;
+}
+
+.feedback-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.feedback-tab-btn.active {
+  background: var(--emerald-fill);
+  color: #f7f3e8;
+  border-color: var(--brass);
+  box-shadow: 0 2px 0 var(--emerald-dark);
+}
+
+.feedback-inbox-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.feedback-inbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.feedback-inbox-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 410px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.feedback-empty-box {
+  padding: 18px 16px;
+  border-radius: 10px;
+  background: var(--paper-deep);
+  border: 1px dashed var(--border-paper);
+  color: var(--ink-soft);
+  font-size: 13px;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.feedback-issue-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 15px;
+  border-radius: 10px;
+  background: var(--paper-deep);
+  border: 1.5px solid var(--border-paper);
+}
+
+.feedback-issue-card.has-unread {
+  border-color: var(--brass-bright);
+}
+
+.feedback-issue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.feedback-issue-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.feedback-issue-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.feedback-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.feedback-msg {
+  padding: 9px 11px;
+  border-radius: 8px;
+  font-size: 12.8px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.feedback-msg.role-support {
+  background: var(--tag-live-bg);
+  border: 1px solid var(--emerald);
+  color: var(--ink);
+}
+
+.feedback-msg.role-player {
+  background: var(--paper-alt);
+  border: 1px solid var(--border-brass);
+  color: var(--ink);
+}
+
+.feedback-msg-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--brass-text);
+}
+
+.feedback-reply-form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.feedback-reply-input {
+  flex: 1;
+  min-width: 0;
+  border-radius: 8px;
+  border: 1.5px solid var(--border-paper);
+  background: var(--paper-alt);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  padding: 8px 10px;
+}
+
+.feedback-reply-input:focus {
+  outline: none;
+  border-color: var(--brass-bright);
+}
+
+.feedback-reply-note {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.feedback-status-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 /* =========================================================================
    BUTTONS (TAKFILE KAUFHAUS-KNÖPFE)
    ========================================================================= */

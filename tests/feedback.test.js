@@ -3,8 +3,14 @@ import {
   buildFeedbackIssuePayload,
   buildGitHubIssuePrefillUrl,
   collectAnonymousTechInfo,
+  countUnreadFeedbackUpdates,
+  fetchTrackedIssuesStatus,
   isAllowedGitHubIssueUrl,
+  loadTrackedIssues,
+  markTrackedIssuesSeen,
+  replyToTrackedIssue,
   sanitizeWebhookUrl,
+  saveTrackedIssue,
   submitFeedback,
   validateFeedbackInput,
 } from '../src/feedback.js';
@@ -156,5 +162,71 @@ describe('feedback & issue webhook module', () => {
     expect(sentBody.details).toContain('Fahrstuhl-Sound');
     expect(sentBody.body).toBeUndefined();
     expect(collectAnonymousTechInfo({ highQuality: false }).graphics).toBe('Leistung');
+  });
+
+  it('tracks own submitted issues, counts unread updates & sends 2-way replies', async () => {
+    const map = new Map();
+    const memStorage = {
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(k, String(v)),
+    };
+
+    saveTrackedIssue(
+      {
+        number: 12,
+        title: '[Bug] Rolltreppe quietscht',
+        category: 'bug',
+        issueUrl: 'https://github.com/Moinhallo12045/50-milliarden-mall/issues/12',
+        replyToken: 'valid_hmac_token_1234567890',
+      },
+      memStorage,
+    );
+    const loaded = loadTrackedIssues(memStorage);
+    expect(loaded).toHaveLength(1);
+    expect(loaded[0].replyToken).toBe('valid_hmac_token_1234567890');
+
+    const remoteIssues = [
+      {
+        number: 12,
+        title: '[Bug] Rolltreppe quietscht',
+        state: 'open',
+        url: 'https://github.com/Moinhallo12045/50-milliarden-mall/issues/12',
+        comments: [{ id: 1, body: 'Ist registriert!', createdAt: '2026-12-17T20:00:00Z', role: 'support' }],
+      },
+    ];
+    expect(countUnreadFeedbackUpdates(loaded, remoteIssues)).toBe(1);
+    const afterSeen = markTrackedIssuesSeen(remoteIssues, memStorage);
+    expect(countUnreadFeedbackUpdates(afterSeen, remoteIssues)).toBe(0);
+
+    const statusFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, issues: remoteIssues }),
+    });
+    const statusRes = await fetchTrackedIssuesStatus(loaded, {
+      webhookUrl: 'https://mall50b.example.workers.dev/',
+      fetchImpl: statusFetch,
+    });
+    expect(statusRes.ok).toBe(true);
+    expect(statusRes.issues[0].comments[0].body).toBe('Ist registriert!');
+
+    const replyFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: async () => ({
+        ok: true,
+        comment: { id: 2, body: 'Danke für die schnelle Rückmeldung!', createdAt: '2026-12-17T20:05:00Z', role: 'player' },
+      }),
+    });
+    const replyRes = await replyToTrackedIssue(
+      {
+        issueNumber: 12,
+        replyToken: 'valid_hmac_token_1234567890',
+        message: 'Danke für die schnelle Rückmeldung!',
+      },
+      { webhookUrl: 'https://mall50b.example.workers.dev/', fetchImpl: replyFetch },
+    );
+    expect(replyRes.ok).toBe(true);
+    expect(replyRes.comment.role).toBe('player');
   });
 });

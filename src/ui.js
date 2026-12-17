@@ -4,9 +4,17 @@ import { CREDITS_TOKEN_STATS } from './creditsData.js';
 import {
   FEEDBACK_COOLDOWN_MS,
   FEEDBACK_DESC_MAX,
+  FEEDBACK_REPLY_COOLDOWN_MS,
+  FEEDBACK_REPLY_MAX,
   collectAnonymousTechInfo,
+  countUnreadFeedbackUpdates,
+  fetchTrackedIssuesStatus,
   getConfiguredWebhookUrl,
+  loadTrackedIssues,
+  markTrackedIssuesSeen,
   openExternalGitHubUrl,
+  replyToTrackedIssue,
+  saveTrackedIssue,
   submitFeedback,
 } from './feedback.js';
 import { checkForAppUpdate } from './updates.js';
@@ -315,6 +323,8 @@ export function createUIController({
     btnTitleIntro: document.getElementById('btn-title-intro'),
     btnTitleCredits: document.getElementById('btn-title-credits'),
     btnTitleFeedback: document.getElementById('btn-title-feedback'),
+    btnTitleFeedbackBadge: document.getElementById('btn-title-feedback-badge'),
+    btnPauseFeedbackBadge: document.getElementById('btn-pause-feedback-badge'),
     btnTitleReset: document.getElementById('btn-title-reset'),
     btnTitleQuit: document.getElementById('btn-title-quit'),
 
@@ -327,9 +337,17 @@ export function createUIController({
     creditsTokensTotal: document.getElementById('credits-tokens-total'),
     creditsTokensMeta: document.getElementById('credits-tokens-meta'),
 
-    // Feedback & Issue-Webhook Modal
+    // Feedback & 2-Wege-Meldungen Modal
     overlayFeedback: document.getElementById('overlay-feedback'),
     btnCloseFeedback: document.getElementById('btn-close-feedback'),
+    tabFeedbackNew: document.getElementById('tab-feedback-new'),
+    tabFeedbackInbox: document.getElementById('tab-feedback-inbox'),
+    feedbackInboxBadge: document.getElementById('feedback-inbox-badge'),
+    feedbackPaneNew: document.getElementById('feedback-pane-new'),
+    feedbackPaneInbox: document.getElementById('feedback-pane-inbox'),
+    btnFeedbackRefresh: document.getElementById('btn-feedback-refresh'),
+    feedbackInboxStatus: document.getElementById('feedback-inbox-status'),
+    feedbackInboxList: document.getElementById('feedback-inbox-list'),
     feedbackModeNote: document.getElementById('feedback-mode-note'),
     feedbackForm: document.getElementById('feedback-form'),
     feedbackTitle: document.getElementById('feedback-title'),
@@ -519,22 +537,285 @@ export function createUIController({
     syncPauseSubModalVisibility();
   }
 
-  function setFeedbackStatus(kind, message, issueUrl = '') {
+  let feedbackActiveTab = 'new';
+  let feedbackUnreadCount = 0;
+  let feedbackInboxLoading = false;
+  let lastReplySentAt = 0;
+  let cachedRemoteIssues = [];
+
+  function updateFeedbackBadges(unreadCount = feedbackUnreadCount) {
+    feedbackUnreadCount = Math.max(0, Number(unreadCount) || 0);
+    const trackedCount = loadTrackedIssues().length;
+    const navText = feedbackUnreadCount > 0 ? `${feedbackUnreadCount} neu` : '';
+    for (const badge of [el.btnTitleFeedbackBadge, el.btnPauseFeedbackBadge]) {
+      if (!badge) continue;
+      badge.textContent = navText;
+      badge.classList.toggle('hidden', feedbackUnreadCount <= 0);
+    }
+    if (el.feedbackInboxBadge) {
+      if (feedbackUnreadCount > 0) {
+        el.feedbackInboxBadge.textContent = `${feedbackUnreadCount} neu`;
+        el.feedbackInboxBadge.classList.remove('hidden');
+      } else if (trackedCount > 0) {
+        el.feedbackInboxBadge.textContent = String(trackedCount);
+        el.feedbackInboxBadge.classList.remove('hidden');
+      } else {
+        el.feedbackInboxBadge.classList.add('hidden');
+      }
+    }
+  }
+
+  function formatFeedbackTime(iso) {
+    if (!iso) return '';
+    try {
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '';
+      return d.toLocaleString('de-DE', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch {
+      return '';
+    }
+  }
+
+  function setInboxStatus(kind, message) {
+    if (!el.feedbackInboxStatus) return;
+    if (!message) {
+      el.feedbackInboxStatus.classList.add('hidden');
+      return;
+    }
+    el.feedbackInboxStatus.className = `feedback-status ${kind}`;
+    el.feedbackInboxStatus.textContent = message;
+    el.feedbackInboxStatus.classList.remove('hidden');
+  }
+
+  function renderFeedbackInbox(remoteIssues = cachedRemoteIssues) {
+    if (!el.feedbackInboxList) return;
+    const tracked = loadTrackedIssues();
+    el.feedbackInboxList.textContent = '';
+
+    if (tracked.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'feedback-empty-box';
+      empty.textContent =
+        'Du hast von diesem Gerät noch keine Meldungen abgeschickt. Sobald du ein Feedback sendest, siehst du hier Status und Antworten direkt im Spiel.';
+      el.feedbackInboxList.appendChild(empty);
+      return;
+    }
+
+    const remoteByNum = new Map((remoteIssues || []).map((r) => [Number(r.number), r]));
+    const hasWebhook = Boolean(getConfiguredWebhookUrl());
+
+    for (const entry of tracked) {
+      const remote = remoteByNum.get(entry.number) || null;
+      const state = remote?.state || entry.seenState || 'open';
+      const title = remote?.title || entry.title;
+      const url = remote?.url || entry.issueUrl;
+      const comments = Array.isArray(remote?.comments) ? remote.comments : [];
+
+      const card = document.createElement('div');
+      card.className = 'feedback-issue-card';
+
+      const head = document.createElement('div');
+      head.className = 'feedback-issue-head';
+
+      const titleGroup = document.createElement('div');
+      titleGroup.className = 'feedback-issue-title-group';
+
+      const stateTag = document.createElement('span');
+      stateTag.className = state === 'closed' ? 'tag tag-emerald' : 'tag tag-brass';
+      stateTag.textContent = state === 'closed' ? '✅ Behoben' : '🟢 Offen';
+
+      const numTag = document.createElement('span');
+      numTag.className = 'tag tag-ivory';
+      numTag.textContent = `#${entry.number}`;
+
+      const titleEl = document.createElement('span');
+      titleEl.className = 'feedback-issue-title';
+      titleEl.textContent = title;
+
+      titleGroup.append(stateTag, numTag, titleEl);
+
+      const ghBtn = document.createElement('button');
+      ghBtn.type = 'button';
+      ghBtn.className = 'btn btn-ivory btn-sm';
+      ghBtn.textContent = 'GitHub ↗';
+      ghBtn.addEventListener('click', () => openExternalGitHubUrl(url));
+
+      head.append(titleGroup, ghBtn);
+      card.appendChild(head);
+
+      const thread = document.createElement('div');
+      thread.className = 'feedback-thread';
+
+      if (comments.length === 0) {
+        const waitNote = document.createElement('div');
+        waitNote.className = 'feedback-reply-note';
+        waitNote.textContent = remote
+          ? 'Deine Meldung ist eingegangen – sobald eine Antwort vorliegt, erscheint sie hier.'
+          : 'Lade aktuellen Status…';
+        thread.appendChild(waitNote);
+      } else {
+        for (const msg of comments) {
+          const msgBox = document.createElement('div');
+          msgBox.className = `feedback-msg ${msg.role === 'player' ? 'role-player' : 'role-support'}`;
+
+          const metaRow = document.createElement('div');
+          metaRow.className = 'feedback-msg-meta';
+          const who = document.createElement('span');
+          who.textContent = msg.role === 'player' ? '👤 Du' : '🛠️ Support';
+          const when = document.createElement('span');
+          when.textContent = formatFeedbackTime(msg.createdAt);
+          metaRow.append(who, when);
+
+          const bodyEl = document.createElement('div');
+          bodyEl.textContent = msg.body;
+
+          msgBox.append(metaRow, bodyEl);
+          thread.appendChild(msgBox);
+        }
+      }
+      card.appendChild(thread);
+
+      if (hasWebhook && entry.replyToken) {
+        const replyForm = document.createElement('form');
+        replyForm.className = 'feedback-reply-form';
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'feedback-reply-input';
+        input.maxLength = FEEDBACK_REPLY_MAX;
+        input.placeholder = 'Rückfrage oder Ergänzung direkt im Spiel senden…';
+        input.autocomplete = 'off';
+
+        const sendBtn = document.createElement('button');
+        sendBtn.type = 'submit';
+        sendBtn.className = 'btn btn-emerald btn-sm';
+        sendBtn.textContent = 'Antworten';
+
+        replyForm.append(input, sendBtn);
+        replyForm.addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          const now = Date.now();
+          if (now - lastReplySentAt < FEEDBACK_REPLY_COOLDOWN_MS) {
+            const waitSec = Math.ceil((FEEDBACK_REPLY_COOLDOWN_MS - (now - lastReplySentAt)) / 1000);
+            setInboxStatus('err', `Bitte warte noch ${waitSec} Sekunden vor der nächsten Antwort.`);
+            return;
+          }
+          sendBtn.disabled = true;
+          input.disabled = true;
+          setInboxStatus('info', `Sende Antwort zu Meldung #${entry.number}…`);
+          const res = await replyToTrackedIssue({
+            issueNumber: entry.number,
+            replyToken: entry.replyToken,
+            message: input.value,
+          });
+          sendBtn.disabled = false;
+          input.disabled = false;
+          if (!res.ok) {
+            setInboxStatus('err', res.error || 'Antwort fehlgeschlagen.');
+            return;
+          }
+          lastReplySentAt = Date.now();
+          input.value = '';
+          setInboxStatus('ok', `Antwort zu #${entry.number} wurde gesendet!`);
+          showToast(`Antwort zu Meldung #${entry.number} gesendet!`, '#15803d');
+          if (remote) {
+            remote.comments.push(res.comment);
+            renderFeedbackInbox(cachedRemoteIssues);
+          } else {
+            refreshFeedbackInbox({ markSeen: true });
+          }
+        });
+        card.appendChild(replyForm);
+      }
+
+      el.feedbackInboxList.appendChild(card);
+    }
+  }
+
+  async function refreshFeedbackInbox({ markSeen = true } = {}) {
+    if (feedbackInboxLoading) return;
+    const tracked = loadTrackedIssues();
+    updateFeedbackBadges();
+    renderFeedbackInbox(cachedRemoteIssues);
+    if (tracked.length === 0) {
+      setInboxStatus('', '');
+      return;
+    }
+
+    feedbackInboxLoading = true;
+    if (el.btnFeedbackRefresh) el.btnFeedbackRefresh.disabled = true;
+    setInboxStatus('info', 'Prüfe Status & Antworten…');
+
+    const res = await fetchTrackedIssuesStatus(tracked);
+    feedbackInboxLoading = false;
+    if (el.btnFeedbackRefresh) el.btnFeedbackRefresh.disabled = false;
+
+    if (!res.ok) {
+      setInboxStatus('err', res.error || 'Status konnte nicht geladen werden.');
+      return;
+    }
+
+    cachedRemoteIssues = res.issues;
+    if (markSeen) {
+      markTrackedIssuesSeen(cachedRemoteIssues);
+      updateFeedbackBadges(0);
+    } else {
+      updateFeedbackBadges(countUnreadFeedbackUpdates(tracked, cachedRemoteIssues));
+    }
+    setInboxStatus('', '');
+    renderFeedbackInbox(cachedRemoteIssues);
+  }
+
+  function setFeedbackTab(tabName) {
+    feedbackActiveTab = tabName === 'inbox' ? 'inbox' : 'new';
+    const isInbox = feedbackActiveTab === 'inbox';
+    el.tabFeedbackNew?.classList.toggle('active', !isInbox);
+    el.tabFeedbackNew?.setAttribute('aria-selected', String(!isInbox));
+    el.tabFeedbackInbox?.classList.toggle('active', isInbox);
+    el.tabFeedbackInbox?.setAttribute('aria-selected', String(isInbox));
+    el.feedbackPaneNew?.classList.toggle('hidden', isInbox);
+    el.feedbackPaneInbox?.classList.toggle('hidden', !isInbox);
+    if (isInbox) {
+      refreshFeedbackInbox({ markSeen: true });
+    } else {
+      window.setTimeout(() => el.feedbackTitle?.focus(), 40);
+    }
+  }
+
+  function setFeedbackStatus(kind, message, issueUrl = '', { showInboxShortcut = false } = {}) {
     el.feedbackStatus.className = `feedback-status ${kind}`;
     el.feedbackStatus.textContent = '';
     const line = document.createElement('span');
     line.textContent = message;
     el.feedbackStatus.appendChild(line);
 
-    if (issueUrl) {
-      const linkBtn = document.createElement('button');
-      linkBtn.type = 'button';
-      linkBtn.className = 'btn btn-ivory btn-sm feedback-issue-link';
-      linkBtn.textContent = 'GitHub Issue im Browser öffnen ↗';
-      linkBtn.addEventListener('click', () => {
-        openExternalGitHubUrl(issueUrl);
-      });
-      el.feedbackStatus.appendChild(linkBtn);
+    if (issueUrl || showInboxShortcut) {
+      const row = document.createElement('div');
+      row.className = 'feedback-status-actions';
+      if (showInboxShortcut) {
+        const inboxBtn = document.createElement('button');
+        inboxBtn.type = 'button';
+        inboxBtn.className = 'btn btn-emerald btn-sm';
+        inboxBtn.textContent = '📬 In „Meine Meldungen“ ansehen';
+        inboxBtn.addEventListener('click', () => setFeedbackTab('inbox'));
+        row.appendChild(inboxBtn);
+      }
+      if (issueUrl) {
+        const linkBtn = document.createElement('button');
+        linkBtn.type = 'button';
+        linkBtn.className = 'btn btn-ivory btn-sm feedback-issue-link';
+        linkBtn.textContent = 'GitHub Issue im Browser öffnen ↗';
+        linkBtn.addEventListener('click', () => {
+          openExternalGitHubUrl(issueUrl);
+        });
+        row.appendChild(linkBtn);
+      }
+      el.feedbackStatus.appendChild(row);
     }
     el.feedbackStatus.classList.remove('hidden');
   }
@@ -542,7 +823,7 @@ export function createUIController({
   function syncFeedbackModeUI() {
     const hasWebhook = Boolean(getConfiguredWebhookUrl());
     el.feedbackModeNote.textContent = hasWebhook
-      ? 'Dein Feedback wird direkt als GitHub Issue an das Entwicklerteam übermittelt.'
+      ? 'Dein Feedback wird direkt an das Entwicklerteam übermittelt – Antworten erscheinen unter „Meine Meldungen“.'
       : 'Beim Absenden öffnet sich dein vorausgefülltes GitHub Issue im Browser.';
     el.btnFeedbackSubmit.textContent = hasWebhook
       ? 'Feedback absenden'
@@ -552,13 +833,14 @@ export function createUIController({
   function openFeedback() {
     feedbackOpen = true;
     syncFeedbackModeUI();
+    updateFeedbackBadges();
     el.feedbackStatus.classList.add('hidden');
     el.btnFeedbackGithubDirect.classList.add('hidden');
     lastFallbackIssueUrl = '';
     el.feedbackCharCount.textContent = `${el.feedbackDesc.value.length} / ${FEEDBACK_DESC_MAX}`;
     el.overlayFeedback.classList.remove('hidden');
     syncPauseSubModalVisibility();
-    window.setTimeout(() => el.feedbackTitle?.focus(), 40);
+    setFeedbackTab(feedbackUnreadCount > 0 ? 'inbox' : 'new');
   }
 
   function closeFeedback() {
@@ -566,6 +848,28 @@ export function createUIController({
     el.overlayFeedback.classList.add('hidden');
     syncPauseSubModalVisibility();
   }
+
+  el.tabFeedbackNew?.addEventListener('click', () => setFeedbackTab('new'));
+  el.tabFeedbackInbox?.addEventListener('click', () => setFeedbackTab('inbox'));
+  el.btnFeedbackRefresh?.addEventListener('click', () => refreshFeedbackInbox({ markSeen: true }));
+
+  // Stiller Hintergrund-Check auf Antworten für eigene Meldungen (nur wenn welche gespeichert sind)
+  function runFeedbackUpdateCheck() {
+    const tracked = loadTrackedIssues();
+    updateFeedbackBadges(0);
+    if (tracked.length === 0) return;
+    fetchTrackedIssuesStatus(tracked)
+      .then((res) => {
+        if (!res?.ok) return;
+        cachedRemoteIssues = res.issues;
+        const unread = countUnreadFeedbackUpdates(tracked, cachedRemoteIssues);
+        updateFeedbackBadges(unread);
+      })
+      .catch(() => {
+        // Offline still ignorieren
+      });
+  }
+  runFeedbackUpdateCheck();
 
   for (const catBtn of el.feedbackCatBtns) {
     catBtn.addEventListener('click', () => {
@@ -633,16 +937,28 @@ export function createUIController({
 
     lastFeedbackSentAt = Date.now();
     if (result.mode === 'webhook') {
+      const savedTitle = result.issueTitle || el.feedbackTitle.value.trim();
+      if (result.issueNumber) {
+        saveTrackedIssue({
+          number: result.issueNumber,
+          title: savedTitle,
+          category: feedbackCategory,
+          issueUrl: result.issueUrl,
+          replyToken: result.replyToken,
+        });
+        updateFeedbackBadges();
+      }
       el.feedbackTitle.value = '';
       el.feedbackDesc.value = '';
       el.feedbackCharCount.textContent = `0 / ${FEEDBACK_DESC_MAX}`;
       const numLabel = result.issueNumber ? ` (#${result.issueNumber})` : '';
       setFeedbackStatus(
         'ok',
-        `Vielen Dank! Dein GitHub Issue${numLabel} wurde erfolgreich erstellt.`,
+        `Vielen Dank! Deine Meldung${numLabel} wurde gesendet – Status & Antworten erscheinen unter „Meine Meldungen“.`,
         result.issueUrl,
+        { showInboxShortcut: Boolean(result.issueNumber) },
       );
-      showToast(`Feedback als GitHub Issue${numLabel} gespeichert!`, '#15803d');
+      showToast(`Feedback${numLabel} erfolgreich gesendet!`, '#15803d');
     } else {
       lastFallbackIssueUrl = result.issueUrl;
       openExternalGitHubUrl(result.issueUrl);

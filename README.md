@@ -16,7 +16,7 @@ Ein First-Person 3D Incremental & Prestige-Runner mit **Three.js**, **Vite** und
 - **Logistik & Automatisierung:** Von Handarbeit über **Helfer-Bots** (angeführt von **Thomas** samt Spezi-Pausen) sowie **EG-Fließbänder** (Lv. 1) und den **1.-Stock-Geld-Aufzug** (Lv. 2) bis zur **Vollautomatik** ab Lv. 3 mit Rohrpost & 6 fliegenden Geld-Drohnen.
 - **Geheime Hinterkammer & Slotmachine:** Versteckt hinter dem durchlaufbaren *„Huebenthaler werden hier akzeptiert!“*-Poster im Erdgeschoss – mit Cashback spielbar (**max. 10 Spins pro Run**) und Chance auf hohe Cashback-Gewinne sowie Bonus-Kronkorken.
 - **Performante 3D-Engine:** `InstancedMesh`-Rendering für Cash-Partikel, Rolltreppenstufen, Truck-Paletten, Hand-Geldstapel & Förderband-Kisten, geteilte Charakter-Geometrien/-Materialien, Lazy-`UnrealBloomPass`, 0-%-GPU-Idle in Menüs & Hintergrund-Tabs sowie `three`-Vendor-Chunk-Splitting.
-- **Sicherheit, Updates & Feedback:** Gehärtete **Electron-Sandbox**, strenge Produktions-CSP, **Cloudflare-Worker-Feedback-Proxy** mit Rate-Limiting & Markdown-Sanitizing, signierter Savegame-Integritätsschutz, **In-App-Update-Hinweis** sowie SHA-gepinnte Release-Workflows mit `SHA256SUMS`.
+- **Sicherheit, Updates & 2-Wege-Feedback:** Gehärtete **Electron-Sandbox**, strenge Produktions-CSP, **2-Wege-Feedback im Spiel** (**„Meine Meldungen“** mit Ungelesen-Badge, Status, Support-Antworten & direkter Antwort-Box per zustandslosem `HMAC-SHA256`-Issue-Token über den Cloudflare-Worker-Proxy), signierter Savegame-Integritätsschutz, **In-App-Update-Hinweis** sowie SHA-gepinnte Release-Workflows mit `SHA256SUMS`.
 
 ## Steuerung
 

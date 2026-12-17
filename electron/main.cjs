@@ -209,8 +209,8 @@ app.whenReady().then(() => {
     }
   });
 
-  // Sicherer Main-Process-Feedback-Versand (eliminiert `Origin: null` aus file://-Kontext!)
-  ipcMain.handle('desktop:submitFeedback', async (event, webhookUrl, payload) => {
+  // Sicherer Main-Process-Feedback-Versand (POST /, /status, /reply ohne `Origin: null`!)
+  async function performFeedbackPost(event, webhookUrl, payload) {
     if (!isTrustedIpcSender(event)) {
       return { ok: false, error: 'Nicht autorisierte Anfrage.' };
     }
@@ -240,14 +240,11 @@ app.whenReady().then(() => {
       if (!res.ok || !data?.ok) {
         return {
           ok: false,
+          status: res.status,
           error: data?.error || `Webhook-Antwort fehlgeschlagen (HTTP ${res.status}).`,
         };
       }
-      return {
-        ok: true,
-        issueNumber: data.issueNumber ?? null,
-        issueUrl: data.issueUrl ?? null,
-      };
+      return data;
     } catch (err) {
       return {
         ok: false,
@@ -257,7 +254,14 @@ app.whenReady().then(() => {
             : 'Webhook aktuell nicht erreichbar.',
       };
     }
-  });
+  }
+
+  ipcMain.handle('desktop:submitFeedback', (event, webhookUrl, payload) =>
+    performFeedbackPost(event, webhookUrl, payload),
+  );
+  ipcMain.handle('desktop:feedbackRequest', (event, endpointUrl, payload) =>
+    performFeedbackPost(event, endpointUrl, payload),
+  );
 
   setupMenu();
   createMainWindow();

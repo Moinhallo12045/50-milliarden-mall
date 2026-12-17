@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker, {
+  PLAYER_REPLY_PREFIX,
   buildServerIssuePayload,
+  createReplyToken,
   isAllowedOrigin,
   sanitizeMarkdownText,
+  verifyReplyToken,
 } from '../worker/feedback-worker.js';
 
 describe('Cloudflare feedback-worker security & sanitization', () => {
@@ -190,5 +193,124 @@ describe('Cloudflare feedback-worker security & sanitization', () => {
     );
     expect(res504.status).toBe(504);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('supports stateless HMAC replyToken creation/verification, /status & /reply endpoints', async () => {
+    const env = {
+      GITHUB_TOKEN: 'ghp_test_secret_token_xyz',
+      FEEDBACK_RATE_LIMITER: { limit: vi.fn().mockResolvedValue({ success: true }) },
+    };
+
+    const tok = await createReplyToken(42, env.GITHUB_TOKEN);
+    expect(typeof tok).toBe('string');
+    expect(await verifyReplyToken(42, tok, env.GITHUB_TOKEN)).toBe(true);
+    expect(await verifyReplyToken(43, tok, env.GITHUB_TOKEN)).toBe(false);
+    expect(await verifyReplyToken(42, 'tampered_token_1234567890123456', env.GITHUB_TOKEN)).toBe(false);
+
+    // 1. /status liefert Support- vs. Spieler-Rolle sauber getrennt
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            number: 42,
+            title: '[Bug] Test-Issue',
+            state: 'closed',
+            state_reason: 'completed',
+            html_url: 'https://github.com/Moinhallo12045/50-milliarden-mall/issues/42',
+            updated_at: '2026-12-17T19:00:00Z',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify([
+            {
+              id: 101,
+              body: 'Ist registriert – wir schauen uns das an!',
+              created_at: '2026-12-17T19:05:00Z',
+            },
+            {
+              id: 102,
+              body: `${PLAYER_REPLY_PREFIX}\n\nDanke, passiert nach Run 3!`,
+              created_at: '2026-12-17T19:10:00Z',
+            },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: 103,
+            body: `${PLAYER_REPLY_PREFIX}\n\nAlles klar, klappt jetzt!`,
+            created_at: '2026-12-17T19:15:00Z',
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+
+    const statusRes = await worker.fetch(
+      new Request('https://worker.example/status', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://moinhallo12045.github.io',
+          'Content-Type': 'application/json',
+          'CF-Connecting-IP': '198.51.100.10',
+        },
+        body: JSON.stringify({ issues: [42, -5, 'abc'] }),
+      }),
+      env,
+    );
+    expect(statusRes.status).toBe(200);
+    const statusJson = await statusRes.json();
+    expect(statusJson.ok).toBe(true);
+    expect(statusJson.issues).toHaveLength(1);
+    expect(statusJson.issues[0].comments[0].role).toBe('support');
+    expect(statusJson.issues[0].comments[1].role).toBe('player');
+    expect(statusJson.issues[0].comments[1].body).toBe('Danke, passiert nach Run 3!');
+
+    // 2. Gefälschter replyToken -> 403
+    const badReply = await worker.fetch(
+      new Request('https://worker.example/reply', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://moinhallo12045.github.io',
+          'Content-Type': 'application/json',
+          'CF-Connecting-IP': '198.51.100.11',
+        },
+        body: JSON.stringify({
+          issueNumber: 42,
+          replyToken: 'forged_token_12345678901234567890',
+          message: 'Unbefugter Kommentar',
+        }),
+      }),
+      env,
+    );
+    expect(badReply.status).toBe(403);
+
+    // 3. Gültiger replyToken -> 201 + sanitizing
+    const okReply = await worker.fetch(
+      new Request('https://worker.example/reply', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://moinhallo12045.github.io',
+          'Content-Type': 'application/json',
+          'CF-Connecting-IP': '198.51.100.12',
+        },
+        body: JSON.stringify({
+          issueNumber: 42,
+          replyToken: tok,
+          message: 'Alles klar @admin, klappt jetzt!',
+        }),
+      }),
+      env,
+    );
+    expect(okReply.status).toBe(201);
+    const okReplyJson = await okReply.json();
+    expect(okReplyJson.ok).toBe(true);
+    expect(okReplyJson.comment.role).toBe('player');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });
