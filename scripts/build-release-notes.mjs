@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+/**
+ * Erzeugt eine übersichtliche, ansprechende GitHub-Release-Beschreibung
+ * direkt aus dem passenden Abschnitt in `CHANGELOG.md` + Web-Link, Download-Tabelle
+ * und SHA-256-Prüfsummen-Hinweis.
+ *
+ * Aufruf:
+ *   node scripts/build-release-notes.mjs v3.7.3 [v3.7.2]
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+const REPO = 'Moinhallo12045/50-milliarden-mall';
+const WEB_URL = 'https://moinhallo12045.github.io/50-milliarden-mall/';
+
+function formatDisplayVersion(rawTag) {
+  const cleaned = String(rawTag || '').trim().replace(/^v/i, '');
+  const parts = cleaned.split('.').map((p) => Number.parseInt(p, 10));
+  if (parts.some((n) => !Number.isFinite(n))) return cleaned;
+  while (parts.length > 2 && parts[parts.length - 1] === 0) {
+    parts.pop();
+  }
+  return parts.join('.');
+}
+
+function extractChangelogSection(changelogText, rawTag) {
+  const fullVer = String(rawTag || '').trim().replace(/^v/i, '');
+  const shortVer = formatDisplayVersion(fullVer);
+  const candidates = new Set([fullVer, shortVer]);
+
+  const lines = changelogText.split(/\r?\n/);
+  let collecting = false;
+  const collected = [];
+
+  for (const line of lines) {
+    const headerMatch = /^##\s+([0-9]+(?:\.[0-9]+)*)(?:\s+[–-]\s+.*)?$/.exec(line.trim());
+    if (headerMatch) {
+      if (collecting) break;
+      if (candidates.has(headerMatch[1])) {
+        collecting = true;
+        continue;
+      }
+    } else if (collecting) {
+      collected.push(line);
+    }
+  }
+
+  return collected.join('\n').trim();
+}
+
+export function buildReleaseNotes({ tag, prevTag = '', includeChecksums = true } = {}) {
+  const cleanTag = tag.startsWith('v') ? tag : `v${tag}`;
+  const fullVer = cleanTag.replace(/^v/i, '');
+  const displayVer = formatDisplayVersion(fullVer);
+
+  const changelogPath = path.join(ROOT, 'CHANGELOG.md');
+  const changelogText = fs.existsSync(changelogPath)
+    ? fs.readFileSync(changelogPath, 'utf8')
+    : '';
+  const section = extractChangelogSection(changelogText, cleanTag);
+
+  const dl = (file) => `[${file}](https://github.com/${REPO}/releases/download/${cleanTag}/${file})`;
+
+  const blocks = [
+    `> [!TIP]`,
+    `> **🌐 Direkt im Browser spielen (ohne Installation):** ${WEB_URL}`,
+    ``,
+    `## ✨ Was ist neu in Version ${displayVer}?`,
+    ``,
+    section || `- Wartungs- und Qualitäts-Release **${cleanTag}**.`,
+    ``,
+    `## 📦 Desktop-Apps (1-Klick-Downloads · Offline spielbar)`,
+    ``,
+    `| Plattform | Empfohlener Installer | Alternative |`,
+    `| --- | --- | --- |`,
+    `| **🍎 macOS (Apple Silicon · M1–M4)** | ${dl(`50-Milliarden-Mall-${fullVer}-mac-arm64.dmg`)} | ${dl(`50-Milliarden-Mall-${fullVer}-mac-arm64.zip`)} |`,
+    `| **🍎 macOS (Intel)** | ${dl(`50-Milliarden-Mall-${fullVer}-mac-x64.dmg`)} | ${dl(`50-Milliarden-Mall-${fullVer}-mac-x64.zip`)} |`,
+    `| **🪟 Windows (64-Bit)** | ${dl(`50-Milliarden-Mall-${fullVer}-win-x64-Setup.exe`)} | ${dl(`50-Milliarden-Mall-${fullVer}-win-x64-Portable.exe`)} |`,
+    `| **🐧 Linux (64-Bit)** | ${dl(`50-Milliarden-Mall-${fullVer}-linux-x86_64.AppImage`)} | ${dl(`50-Milliarden-Mall-${fullVer}-linux-amd64.deb`)} |`,
+    ``,
+    `<details>`,
+    `<summary>💡 Installations-Hinweise &amp; Prüfsummen</summary>`,
+    ``,
+    `- **macOS:** Die App ist ad-hoc signiert (ohne kostenpflichtige Apple-Notarisierung). Falls Gatekeeper beim ersten Start warnt, einfach **Rechtsklick auf die App → Öffnen** wählen.`,
+    `- **Windows:** Falls SmartScreen nachfragt, auf *„Weitere Informationen“ → „Trotzdem ausführen“* klicken.`,
+  ];
+
+  if (includeChecksums) {
+    blocks.push(
+      `- **SHA-256-Prüfsummen:** ${dl('SHA256SUMS-macos.txt')} · ${dl('SHA256SUMS-windows.txt')} · ${dl('SHA256SUMS-linux.txt')}`,
+    );
+  }
+
+  blocks.push(`</details>`, ``);
+
+  if (prevTag) {
+    blocks.push(
+      `---`,
+      `🔗 **Vollständiger Commit-Vergleich:** https://github.com/${REPO}/compare/${prevTag}...${cleanTag}`,
+    );
+  }
+
+  return `${blocks.join('\n').trim()}\n`;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const tag = process.argv[2];
+  const prevTag = process.argv[3] || '';
+  const noChecksums = process.argv.includes('--no-checksums');
+  if (!tag) {
+    console.error('Usage: node scripts/build-release-notes.mjs <tag> [prevTag] [--no-checksums]');
+    process.exit(1);
+  }
+  const resolvedPrev = prevTag === '--no-checksums' ? '' : prevTag;
+  process.stdout.write(buildReleaseNotes({ tag, prevTag: resolvedPrev, includeChecksums: !noChecksums }));
+}

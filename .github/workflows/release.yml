@@ -19,6 +19,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -53,10 +54,17 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v$(node -p "require('./package.json').version")"
+          DISPLAY_VER="$(node -e 'const p=process.argv[1].replace(/^v/,"").split("."); while(p.length>2&&p[p.length-1]==="0")p.pop(); console.log(p.join("."));' "$TAG")"
+          PREV_TAG="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
+          node scripts/build-release-notes.mjs "$TAG" "$PREV_TAG" > /tmp/release-notes.md
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" \
-              --title "50-Milliarden-Mall $TAG" \
-              --generate-notes
+              --title "50-Milliarden-Mall ${DISPLAY_VER}" \
+              --notes-file /tmp/release-notes.md
+          else
+            gh release edit "$TAG" \
+              --title "50-Milliarden-Mall ${DISPLAY_VER}" \
+              --notes-file /tmp/release-notes.md
           fi
 
   build-release:
@@ -86,6 +94,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
