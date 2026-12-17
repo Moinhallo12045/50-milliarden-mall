@@ -193,6 +193,17 @@ export function createAudioEngine(initialMuted = false, initialVolume = 0.75) {
     }
   }
 
+  function playTireScreech() {
+    playTone({ freq: 1420, endFreq: 980, duration: 0.36, type: 'sawtooth', gain: 0.055 });
+    playTone({ freq: 1860, endFreq: 1240, duration: 0.32, type: 'triangle', gain: 0.04, delay: 0.04 });
+    playNoiseBurst(0.32, 0.09, 0.01);
+  }
+
+  function playPoliceDoorOpen() {
+    playTone({ freq: 210, endFreq: 115, duration: 0.08, type: 'triangle', gain: 0.08 });
+    playTone({ freq: 520, endFreq: 340, duration: 0.055, type: 'sine', gain: 0.05, delay: 0.04 });
+  }
+
   function playVictoryFanfare() {
     const chord = [523.25, 659.25, 783.99, 1046.5, 1318.5];
     chord.forEach((freq, idx) => {
@@ -232,6 +243,8 @@ export function createAudioEngine(initialMuted = false, initialVolume = 0.75) {
     playError,
     playCountdownTick,
     playPoliceSiren,
+    playTireScreech,
+    playPoliceDoorOpen,
     playVictoryFanfare,
   };
 }

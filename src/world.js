@@ -1704,38 +1704,142 @@ function buildArmoredTruck() {
   return truck;
 }
 
-function buildOutsidePoliceCruiser() {
+function createPoliceCruiserAssets() {
+  const whiteMat = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.28, metalness: 0.32 });
+  const blueMat = new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.28, metalness: 0.42 });
+  const neonStripeMat = new THREE.MeshStandardMaterial({
+    color: '#facc15',
+    emissive: '#eab308',
+    emissiveIntensity: 0.35,
+    roughness: 0.3,
+  });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: '#0f172a',
+    roughness: 0.12,
+    metalness: 0.65,
+  });
+  const tireMat = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.8 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.85, roughness: 0.22 });
+  const bumperMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.45, metalness: 0.5 });
+  const headlightMat = new THREE.MeshStandardMaterial({
+    color: '#fef9c3',
+    emissive: '#fef08a',
+    emissiveIntensity: 2.2,
+  });
+
+  // "POLIZEI" Motorhauben- & Seiten-Label
+  const labelCanvas = document.createElement('canvas');
+  labelCanvas.width = 256;
+  labelCanvas.height = 64;
+  const ctx = labelCanvas.getContext('2d');
+  ctx.fillStyle = '#1d4ed8';
+  ctx.fillRect(0, 0, 256, 64);
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(0, 0, 256, 7);
+  ctx.fillRect(0, 57, 256, 7);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 34px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('POLIZEI', 128, 33);
+  const labelTex = new THREE.CanvasTexture(labelCanvas);
+  labelTex.colorSpace = THREE.SRGBColorSpace;
+  const labelMat = new THREE.MeshStandardMaterial({ map: labelTex, roughness: 0.3, metalness: 0.25 });
+
+  return {
+    whiteMat,
+    blueMat,
+    neonStripeMat,
+    glassMat,
+    tireMat,
+    rimMat,
+    bumperMat,
+    headlightMat,
+    labelMat,
+    tireGeo: new THREE.CylinderGeometry(0.38, 0.38, 0.28, 16),
+    rimGeo: new THREE.CylinderGeometry(0.22, 0.22, 0.3, 12),
+    spokeGeo: new THREE.BoxGeometry(0.32, 0.38, 0.06),
+  };
+}
+
+function buildPoliceCruiser(assets, startPos, startYaw) {
   const car = new THREE.Group();
-  // Starts far down the street and drives in ONLY during the final 16 seconds!
-  car.position.set(42, 0, 21.5);
-  car.rotation.y = -Math.PI / 2;
+  car.position.set(startPos.x, 0, startPos.z);
+  car.rotation.y = startYaw;
   car.visible = false;
 
-  const whiteMat = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.28, metalness: 0.35 });
-  const blueMat = new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.3, metalness: 0.4 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.5 });
+  // Chassis-Pivot für realistisches Brems-Nicken & Kurvenneigung
+  const chassis = new THREE.Group();
+  car.add(chassis);
 
-  const body = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.85, 4.6), whiteMat);
-  body.position.y = 0.72;
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.28, 4.62), blueMat);
-  stripe.position.y = 0.72;
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.65, 2.2), blueMat);
-  cabin.position.set(0, 1.42, -0.15);
-  car.add(body, stripe, cabin);
+  const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.68, 4.7), assets.whiteMat);
+  lowerBody.position.set(0, 0.66, 0);
+  const blueStripe = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.28, 4.72), assets.blueMat);
+  blueStripe.position.set(0, 0.72, 0);
+  const yellowAccent = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.07, 4.74), assets.neonStripeMat);
+  yellowAccent.position.set(0, 0.56, 0);
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.66, 2.25), assets.whiteMat);
+  cabin.position.set(0, 1.32, -0.18);
+  const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.56, 0.14), assets.glassMat);
+  windshield.position.set(0, 1.32, 0.94);
+  windshield.rotation.x = -0.34;
+  const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.52, 0.12), assets.glassMat);
+  rearGlass.position.set(0, 1.32, -1.28);
+  rearGlass.rotation.x = 0.28;
+  const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.48, 1.95), assets.glassMat);
+  sideGlass.position.set(0, 1.33, -0.18);
 
-  const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 16);
-  for (const [wx, wz] of [
-    [-1.05, 1.35],
-    [1.05, 1.35],
-    [-1.05, -1.35],
-    [1.05, -1.35],
-  ]) {
-    const w = new THREE.Mesh(wheelGeo, darkMat);
-    w.rotation.z = Math.PI / 2;
-    w.position.set(wx, 0.38, wz);
-    car.add(w);
+  // POLIZEI-Schriftzug auf Motorhaube & Seiten
+  const hoodSign = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 0.34), assets.labelMat);
+  hoodSign.rotation.x = -Math.PI / 2;
+  hoodSign.position.set(0, 1.015, 1.55);
+  const leftSign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.34), assets.labelMat);
+  leftSign.rotation.y = -Math.PI / 2;
+  leftSign.position.set(-1.095, 0.72, -0.82);
+  const rightSign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.34), assets.labelMat);
+  rightSign.rotation.y = Math.PI / 2;
+  rightSign.position.set(1.095, 0.72, -0.82);
+
+  // Stoßfänger + Rammschutz vorne
+  const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.34, 0.26), assets.bumperMat);
+  frontBumper.position.set(0, 0.44, 2.38);
+  const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.32, 0.22), assets.bumperMat);
+  rearBumper.position.set(0, 0.44, -2.36);
+
+  // Scheinwerfer (+Z = vorne) & Rück-/Bremslichter (-Z = hinten)
+  const brakeLightMat = new THREE.MeshStandardMaterial({
+    color: '#dc2626',
+    emissive: '#ef4444',
+    emissiveIntensity: 0.7,
+  });
+  for (const sx of [-0.74, 0.74]) {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.12), assets.headlightMat);
+    hl.position.set(sx, 0.76, 2.34);
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.2, 0.12), brakeLightMat);
+    tl.position.set(sx, 0.76, -2.34);
+    chassis.add(hl, tl);
   }
 
+  // Bewegliche Vordertüren (Scharnier vorn bei z = +0.62, schwingen nach außen auf!)
+  const leftDoorPivot = new THREE.Group();
+  leftDoorPivot.position.set(-1.06, 0.82, 0.62);
+  const leftDoorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.78, 1.18), assets.blueMat);
+  leftDoorPanel.position.set(0, -0.08, -0.59);
+  const leftDoorWindow = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 0.96), assets.glassMat);
+  leftDoorWindow.position.set(0.03, 0.48, -0.58);
+  leftDoorPivot.add(leftDoorPanel, leftDoorWindow);
+
+  const rightDoorPivot = new THREE.Group();
+  rightDoorPivot.position.set(1.06, 0.82, 0.62);
+  const rightDoorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.78, 1.18), assets.blueMat);
+  rightDoorPanel.position.set(0, -0.08, -0.59);
+  const rightDoorWindow = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 0.96), assets.glassMat);
+  rightDoorWindow.position.set(-0.03, 0.48, -0.58);
+  rightDoorPivot.add(rightDoorPanel, rightDoorWindow);
+
+  // Dach-Blaulichtbalken mit unabhängigen Emissive-Materialien
+  const lightBarBase = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.08, 0.36), assets.bumperMat);
+  lightBarBase.position.set(0, 1.69, -0.1);
   const redBarMat = new THREE.MeshStandardMaterial({
     color: '#ef4444',
     emissive: '#ef4444',
@@ -1746,14 +1850,65 @@ function buildOutsidePoliceCruiser() {
     emissive: '#3b82f6',
     emissiveIntensity: 2.6,
   });
-  const redBar = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.18, 0.32), redBarMat);
-  redBar.position.set(-0.36, 1.84, -0.1);
-  const blueBar = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.18, 0.32), blueBarMat);
-  blueBar.position.set(0.36, 1.84, -0.1);
-  car.add(redBar, blueBar);
+  const redBar = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.2, 0.32), redBarMat);
+  redBar.position.set(-0.38, 1.82, -0.1);
+  const blueBar = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.2, 0.32), blueBarMat);
+  blueBar.position.set(0.38, 1.82, -0.1);
+
+  chassis.add(
+    lowerBody,
+    blueStripe,
+    yellowAccent,
+    cabin,
+    windshield,
+    rearGlass,
+    sideGlass,
+    hoodSign,
+    leftSign,
+    rightSign,
+    frontBumper,
+    rearBumper,
+    leftDoorPivot,
+    rightDoorPivot,
+    lightBarBase,
+    redBar,
+    blueBar,
+  );
+
+  // 4 einzeln drehende Räder mit sichtbaren Felgenspeichen
+  const wheels = [];
+  for (const [wx, wz] of [
+    [-1.06, 1.42],
+    [1.06, 1.42],
+    [-1.06, -1.42],
+    [1.06, -1.42],
+  ]) {
+    const wheelPivot = new THREE.Group();
+    wheelPivot.position.set(wx, 0.38, wz);
+    const tire = new THREE.Mesh(assets.tireGeo, assets.tireMat);
+    tire.rotation.z = Math.PI / 2;
+    const rim = new THREE.Mesh(assets.rimGeo, assets.rimMat);
+    rim.rotation.z = Math.PI / 2;
+    const spoke = new THREE.Mesh(assets.spokeGeo, assets.bumperMat);
+    wheelPivot.add(tire, rim, spoke);
+    car.add(wheelPivot);
+    wheels.push(wheelPivot);
+  }
 
   enableShadows(car, true, true);
-  car.userData = { redBarMat, blueBarMat };
+  car.userData = {
+    chassis,
+    wheels,
+    leftDoorPivot,
+    rightDoorPivot,
+    redBarMat,
+    blueBarMat,
+    brakeLightMat,
+    prevX: startPos.x,
+    prevZ: startPos.z,
+    screechPlayed: false,
+    doorPlayed: false,
+  };
   return car;
 }
 
@@ -3490,8 +3645,38 @@ export function buildMallWorld(scene) {
   const truck = buildArmoredTruck();
   mallGroup.add(truck);
 
-  const cruiser = buildOutsidePoliceCruiser();
-  mallGroup.add(cruiser);
+  const policeAssets = createPoliceCruiserAssets();
+  const policeCruisers = [
+    {
+      mesh: buildPoliceCruiser(policeAssets, { x: 42, z: 21.0 }, -Math.PI / 2),
+      startTime: 16.0,
+      arriveDuration: 5.4,
+      doorDelay: 0.2,
+      startX: 42,
+      endX: 6.2,
+      startZ: 21.0,
+      endZ: 17.6,
+      startYaw: -Math.PI / 2,
+      endYaw: -2.28,
+      turnSign: 1,
+    },
+    {
+      mesh: buildPoliceCruiser(policeAssets, { x: -44, z: 25.2 }, Math.PI / 2),
+      startTime: 13.8,
+      arriveDuration: 5.4,
+      doorDelay: 0.2,
+      startX: -44,
+      endX: -3.8,
+      startZ: 25.2,
+      endZ: 19.0,
+      startYaw: Math.PI / 2,
+      endYaw: 2.38,
+      turnSign: -1,
+    },
+  ];
+  for (const unit of policeCruisers) {
+    mallGroup.add(unit.mesh);
+  }
 
   const crashShards = buildCrashShards();
   mallGroup.add(crashShards);
@@ -3931,7 +4116,12 @@ export function buildMallWorld(scene) {
   const TERMINAL_COLOR_IDLE = new THREE.Color('#d4a843');
   let lastTerminalReady = null;
 
-  function update(dt, timeRemaining, activeZoneId, { upgradeAffordable = false } = {}) {
+  function update(
+    dt,
+    timeRemaining,
+    activeZoneId,
+    { upgradeAffordable = false, onPoliceAudio = null, bustedMode = false } = {},
+  ) {
     animTime += dt;
 
     // Sanfter Wolkenzug
@@ -3963,26 +4153,108 @@ export function buildMallWorld(scene) {
     const blink = Math.sin(animTime * 8) > 0;
     truck.userData.beaconMat.emissiveIntensity = blink ? 2.2 : 0.2;
 
-    // POLIZEI-LOGIK: Ab timeRemaining <= 16 s rollt der Streifenwagen an (PointLights bleiben visible -> 0 Shader-Stutter!)
+    // POLIZEI-EINSATZ: 2 Streifenwagen rasen in den letzten 16 s mit drehenden Rädern, Brems-Nicken & öffnenden Türen vor die Mall!
     const policeArriving = timeRemaining <= 16;
-    cruiser.visible = policeArriving;
     if (policeArriving) {
-      const arrivalProgress = THREE.MathUtils.clamp((16 - timeRemaining) / 14, 0, 1);
-      const eased = 1 - Math.pow(1 - arrivalProgress, 2.2);
-      cruiser.position.set(
-        THREE.MathUtils.lerp(36, 3.6, eased),
-        0,
-        THREE.MathUtils.lerp(22.2, 16.5, eased),
-      );
-      cruiser.rotation.y = THREE.MathUtils.lerp(-Math.PI / 2, -0.38, eased);
+      let maxEased = 0;
+      const strobeSpeed = bustedMode ? 30 : 18;
+      const redOn = Math.sin(animTime * strobeSpeed) > 0;
 
-      const redOn = Math.sin(animTime * 18) > 0;
-      const intensity = 1.8 + eased * 3.0;
+      for (let i = 0; i < policeCruisers.length; i++) {
+        const unit = policeCruisers[i];
+        const car = unit.mesh;
+        const ud = car.userData;
+        const unitElapsed = unit.startTime - timeRemaining;
+        const active = bustedMode || unitElapsed >= 0;
+        car.visible = active;
+        if (!active) {
+          ud.screechPlayed = false;
+          ud.doorPlayed = false;
+          continue;
+        }
+
+        const rawT = bustedMode ? 1 : THREE.MathUtils.clamp(unitElapsed / unit.arriveDuration, 0, 1);
+        const eased = 1 - Math.pow(1 - rawT, 2.35);
+        maxEased = Math.max(maxEased, eased);
+
+        const nextX = THREE.MathUtils.lerp(unit.startX, unit.endX, eased);
+        // Leichter Schlenker am Ende beim Einbiegen auf den Vorplatz
+        const swerveT = THREE.MathUtils.smoothstep(rawT, 0.45, 1.0);
+        const nextZ = THREE.MathUtils.lerp(unit.startZ, unit.endZ, swerveT);
+        const yawT = THREE.MathUtils.smoothstep(rawT, 0.56, 0.98);
+        const nextYaw = THREE.MathUtils.lerp(unit.startYaw, unit.endYaw, yawT);
+
+        const moveDist = Math.hypot(nextX - ud.prevX, nextZ - ud.prevZ);
+        ud.prevX = nextX;
+        ud.prevZ = nextZ;
+
+        car.position.set(nextX, 0, nextZ);
+        car.rotation.y = nextYaw;
+
+        // Drehende Räder proportional zur zurückgelegten Distanz
+        if (moveDist > 0.0005 && !bustedMode) {
+          const wheelSpin = moveDist / 0.38;
+          for (let wi = 0; wi < ud.wheels.length; wi++) {
+            ud.wheels[wi].rotation.x += wheelSpin;
+          }
+        }
+
+        // Dynamisches Brems-Nicken & Kurven-Wanken kurz vor dem Stillstand
+        const braking = !bustedMode && rawT > 0.66 && rawT < 1.0;
+        const brakePhase = braking ? (rawT - 0.66) / 0.34 : 0;
+        const brakePulse = braking ? Math.sin(brakePhase * Math.PI) : 0;
+        const turnRoll = !bustedMode && rawT > 0.52 && rawT < 0.96
+          ? Math.sin(((rawT - 0.52) / 0.44) * Math.PI) * 0.055 * unit.turnSign
+          : 0;
+        ud.chassis.rotation.x = brakePulse * 0.072;
+        ud.chassis.position.y = -brakePulse * 0.045;
+        ud.chassis.rotation.z = turnRoll;
+        ud.brakeLightMat.emissiveIntensity = 0.65 + brakePulse * 3.4;
+
+        if (braking && !ud.screechPlayed) {
+          ud.screechPlayed = true;
+          onPoliceAudio?.('screech', i);
+        }
+
+        // Türen schwingen nach dem Abbremsen auf!
+        const doorElapsed = bustedMode ? 1 : unitElapsed - unit.arriveDuration - unit.doorDelay;
+        const doorT = THREE.MathUtils.clamp(doorElapsed / 0.72, 0, 1);
+        const doorOpen = 1 - Math.pow(1 - doorT, 3);
+        ud.leftDoorPivot.rotation.y = doorOpen * 1.18;
+        ud.rightDoorPivot.rotation.y = -doorOpen * 1.18;
+        if (doorT > 0.15 && !ud.doorPlayed && !bustedMode) {
+          ud.doorPlayed = true;
+          onPoliceAudio?.('door', i);
+        }
+
+        // Versetztes Stroboskop-Blaulicht zwischen Wagen 1 und Wagen 2
+        const unitRed = i % 2 === 0 ? redOn : !redOn;
+        ud.redBarMat.emissiveIntensity = unitRed ? 3.5 : 0.15;
+        ud.blueBarMat.emissiveIntensity = unitRed ? 0.15 : 3.5;
+      }
+
+      const intensity = bustedMode ? 6.5 : 2.0 + maxEased * 3.4;
       policeRedLight.intensity = redOn ? intensity : 0.1;
       policeBlueLight.intensity = redOn ? 0.1 : intensity;
-      cruiser.userData.redBarMat.emissiveIntensity = redOn ? 3.0 : 0.2;
-      cruiser.userData.blueBarMat.emissiveIntensity = redOn ? 0.2 : 3.0;
     } else {
+      for (const unit of policeCruisers) {
+        const car = unit.mesh;
+        const ud = car.userData;
+        if (car.visible) {
+          car.visible = false;
+          car.position.set(unit.startX, 0, unit.startZ);
+          car.rotation.y = unit.startYaw;
+          ud.prevX = unit.startX;
+          ud.prevZ = unit.startZ;
+          ud.chassis.rotation.set(0, 0, 0);
+          ud.chassis.position.y = 0;
+          ud.leftDoorPivot.rotation.y = 0;
+          ud.rightDoorPivot.rotation.y = 0;
+          ud.brakeLightMat.emissiveIntensity = 0.65;
+          ud.screechPlayed = false;
+          ud.doorPlayed = false;
+        }
+      }
       policeRedLight.intensity = 0;
       policeBlueLight.intensity = 0;
     }

@@ -265,6 +265,9 @@ export function createPlayerController(camera) {
   }
 
   function onMouseMove(dx, dy) {
+    // Filtert vereinzelte Browser-/PointerLock-Acquire-Spikes nach dem Schließen von Menüs
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+    if (Math.abs(dx) > 220 || Math.abs(dy) > 220) return;
     const sensitivity = 0.0021 * mouseSensitivity;
     yaw -= dx * sensitivity;
     pitch = THREE.MathUtils.clamp(pitch - dy * sensitivity, -1.3, 1.3);

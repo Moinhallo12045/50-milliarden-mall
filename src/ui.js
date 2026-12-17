@@ -477,6 +477,27 @@ export function createUIController({
   }
   applyTheme(gameState.meta.theme || 'dark');
 
+  function syncPauseSubModalVisibility() {
+    if (gameState.phase !== 'paused') return;
+    const anySub = howtoOpen || settingsOpen || creditsOpen || feedbackOpen;
+    el.overlayPause.classList.toggle('hidden', anySub);
+  }
+
+  function getOpenSubModal() {
+    if (feedbackOpen) return 'feedback';
+    if (creditsOpen) return 'credits';
+    if (settingsOpen) return 'settings';
+    if (howtoOpen) return 'howto';
+    return null;
+  }
+
+  function closeSubModal(modalName = getOpenSubModal()) {
+    if (modalName === 'feedback') closeFeedback();
+    else if (modalName === 'credits') closeCredits();
+    else if (modalName === 'settings') closeSettings();
+    else if (modalName === 'howto') closeHowto();
+  }
+
   function openCredits() {
     creditsOpen = true;
     el.creditsTokensInput.textContent = formatInteger(CREDITS_TOKEN_STATS.inputTokens);
@@ -489,11 +510,13 @@ export function createUIController({
       `Direkte neue Tokens (Input + Output): ${formatInteger(CREDITS_TOKEN_STATS.totalBilledTokens)} • ` +
       `${CREDITS_TOKEN_STATS.agentTurns} KI-Schritte • ${CREDITS_TOKEN_STATS.subagentsUsed} Subagenten${versionTag}${dateTag}`;
     el.overlayCredits.classList.remove('hidden');
+    syncPauseSubModalVisibility();
   }
 
   function closeCredits() {
     creditsOpen = false;
     el.overlayCredits.classList.add('hidden');
+    syncPauseSubModalVisibility();
   }
 
   function setFeedbackStatus(kind, message, issueUrl = '') {
@@ -534,12 +557,14 @@ export function createUIController({
     lastFallbackIssueUrl = '';
     el.feedbackCharCount.textContent = `${el.feedbackDesc.value.length} / ${FEEDBACK_DESC_MAX}`;
     el.overlayFeedback.classList.remove('hidden');
+    syncPauseSubModalVisibility();
     window.setTimeout(() => el.feedbackTitle?.focus(), 40);
   }
 
   function closeFeedback() {
     feedbackOpen = false;
     el.overlayFeedback.classList.add('hidden');
+    syncPauseSubModalVisibility();
   }
 
   for (const catBtn of el.feedbackCatBtns) {
@@ -725,22 +750,26 @@ export function createUIController({
   function openHowto() {
     howtoOpen = true;
     el.overlayHowto.classList.remove('hidden');
+    syncPauseSubModalVisibility();
   }
 
   function closeHowto() {
     howtoOpen = false;
     el.overlayHowto.classList.add('hidden');
+    syncPauseSubModalVisibility();
   }
 
   function openSettings() {
     settingsOpen = true;
     renderSettingsModal();
     el.overlaySettings.classList.remove('hidden');
+    syncPauseSubModalVisibility();
   }
 
   function closeSettings() {
     settingsOpen = false;
     el.overlaySettings.classList.add('hidden');
+    syncPauseSubModalVisibility();
   }
 
   function disarmConfirmButtons() {
@@ -857,6 +886,37 @@ export function createUIController({
   });
   el.btnVictoryEndless.addEventListener('click', onContinueEndless);
   el.btnVictoryPrestige.addEventListener('click', onVictoryPrestige);
+
+  // Klick auf den abgedunkelten Overlay-Hintergrund schließt schließbare Menüs sauber
+  el.overlayHowto.addEventListener('click', (e) => {
+    if (e.target === el.overlayHowto) closeHowto();
+  });
+  el.overlaySettings.addEventListener('click', (e) => {
+    if (e.target === el.overlaySettings) closeSettings();
+  });
+  el.overlayCredits.addEventListener('click', (e) => {
+    if (e.target === el.overlayCredits) closeCredits();
+  });
+  el.overlayFeedback.addEventListener('click', (e) => {
+    if (e.target === el.overlayFeedback) closeFeedback();
+  });
+  el.overlayPause.addEventListener('click', (e) => {
+    if (e.target === el.overlayPause) onResume();
+  });
+  el.overlaySlot.addEventListener('click', (e) => {
+    if (e.target === el.overlaySlot && !slotSpinning) {
+      cancelSlotSpin();
+      onCloseSlotmachine();
+    }
+  });
+  el.overlayPrestige.addEventListener('click', (e) => {
+    if (e.target !== el.overlayPrestige) return;
+    if (gameState.phase === 'upgrades') {
+      onCloseUpgrades();
+    } else if (gameState.phase === 'prestige' && gameState.skilltreeContext === 'title') {
+      onReturnToMainMenu();
+    }
+  });
 
   // Settings sliders & toggles
   el.settingVolume.addEventListener('input', () => {
@@ -1586,11 +1646,13 @@ export function createUIController({
 
   function syncPhase() {
     const { phase, meta } = gameState;
-    const inCutscene = phase === 'intro';
+    const isBusted = phase === 'busted';
+    const inCutscene = phase === 'intro' || isBusted;
     const inSkilltree = phase === 'prestige' || phase === 'upgrades';
     const ctx = phase === 'upgrades' ? 'terminal' : (gameState.skilltreeContext || 'police');
 
     el.cutsceneOverlay.classList.toggle('hidden', !inCutscene);
+    el.cutsceneOverlay.classList.toggle('police-raid', isBusted);
     el.hud.classList.toggle(
       'hidden',
       phase === 'title' || inCutscene || (phase === 'prestige' && ctx === 'title'),
@@ -1601,11 +1663,13 @@ export function createUIController({
     el.overlayPrestige.classList.toggle('hidden', !inSkilltree);
     el.overlayVictory.classList.toggle('hidden', phase !== 'victory');
 
-    // Warn-Vignette sofort aktualisieren (auch in statischen Menüs!)
+    // Warn-Vignette sofort aktualisieren (auch in statischen Menüs & bei Zugriff!)
     const showPoliceVignette =
+      isBusted ||
       (phase === 'prestige' && ctx === 'police') ||
       (phase === 'playing' && !gameState.run?.endlessContinued && (gameState.run?.timeRemaining ?? 999) <= 15);
     el.vignette.classList.toggle('hidden', !showPoliceVignette);
+    el.vignette.classList.toggle('intense', isBusted);
 
     if (phase !== 'slotmachine') {
       cancelSlotSpin();
@@ -2069,6 +2133,8 @@ export function createUIController({
     setCutsceneCaption,
     updateEventArrow,
     applyTheme,
+    getOpenSubModal,
+    closeSubModal,
     openHowto,
     closeHowto,
     isHowtoOpen: () => howtoOpen,

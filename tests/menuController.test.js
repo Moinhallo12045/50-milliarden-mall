@@ -1,0 +1,137 @@
+import { describe, expect, it } from 'vitest';
+import {
+  PAUSE_ESC_DEBOUNCE_MS,
+  RESUME_UNLOCK_GRACE_MS,
+  isTextEditingElement,
+  resolveMenuKeyAction,
+  shouldPauseOnPointerUnlock,
+} from '../src/menuController.js';
+
+describe('menuController – deterministische Menü-Navigation & Keybindings', () => {
+  it('verhindert, dass Slider, Checkboxen oder Buttons das Esc-Schließen blockieren', () => {
+    expect(isTextEditingElement({ tagName: 'INPUT', type: 'range' })).toBe(false);
+    expect(isTextEditingElement({ tagName: 'INPUT', type: 'checkbox' })).toBe(false);
+    expect(isTextEditingElement({ tagName: 'BUTTON' })).toBe(false);
+    expect(isTextEditingElement({ tagName: 'INPUT', type: 'text' })).toBe(true);
+    expect(isTextEditingElement({ tagName: 'TEXTAREA' })).toBe(true);
+  });
+
+  it('schließt mit Esc immer genau das aktive Menü und springt niemals ungewollt in Pause', () => {
+    // Terminal / Skilltree schließen -> direkt ins Spiel (nicht Pause)
+    expect(
+      resolveMenuKeyAction({ code: 'Escape', phase: 'upgrades', nowMs: 1000 }),
+    ).toMatchObject({ type: 'closeUpgrades', fromKeyboard: true, preventDefault: true });
+
+    // Slotmachine schließen -> direkt ins Spiel
+    expect(
+      resolveMenuKeyAction({ code: 'Escape', phase: 'slotmachine', nowMs: 1000 }),
+    ).toMatchObject({ type: 'closeSlotmachine', fromKeyboard: true, preventDefault: true });
+
+    // Hauptmenü -> Skilltree -> Esc -> zurück ins Hauptmenü
+    expect(
+      resolveMenuKeyAction({
+        code: 'Escape',
+        phase: 'prestige',
+        skilltreeContext: 'title',
+        nowMs: 1000,
+      }),
+    ).toMatchObject({ type: 'returnToMainMenu', preventDefault: true });
+
+    // Untermenü (Einstellungen) schließen trotz fokussiertem Slider -> nur Untermenü schließen
+    expect(
+      resolveMenuKeyAction({
+        code: 'Escape',
+        phase: 'paused',
+        openSubModal: 'settings',
+        isTextInputFocused: false,
+        nowMs: 1000,
+      }),
+    ).toMatchObject({ type: 'closeSubModal', modal: 'settings', preventDefault: true });
+
+    // Auch bei fokussiertem Feedback-Textfeld schließt Esc das Feedback-Modal sauber
+    expect(
+      resolveMenuKeyAction({
+        code: 'Escape',
+        phase: 'title',
+        openSubModal: 'feedback',
+        isTextInputFocused: true,
+        nowMs: 1000,
+      }),
+    ).toMatchObject({ type: 'closeSubModal', modal: 'feedback', preventDefault: true });
+  });
+
+  it('schließt Pause mit Esc ohne sofortiges Wiederöffnen & ignoriert Doppel-Events', () => {
+    // Doppel-Escape 20 ms nach PointerLock-Unlock -> Pause bleibt stabil offen (kein Flackern!)
+    expect(
+      resolveMenuKeyAction({
+        code: 'Escape',
+        phase: 'paused',
+        nowMs: 1020,
+        lastPauseOpenedAt: 1000,
+      }),
+    ).toMatchObject({ type: 'noop', preventDefault: true });
+
+    // Reguläres Esc in der Pause nach Debounce -> Pause schließen & weiterspielen!
+    expect(
+      resolveMenuKeyAction({
+        code: 'Escape',
+        phase: 'paused',
+        nowMs: 1000 + PAUSE_ESC_DEBOUNCE_MS + 10,
+        lastPauseOpenedAt: 1000,
+      }),
+    ).toMatchObject({ type: 'resumePlaying', fromKeyboard: true, preventDefault: true });
+
+    // Nach dem Schließen eines Menüs blockiert die Grace-Zeit versehentliches Wieder-Pausieren
+    expect(
+      shouldPauseOnPointerUnlock({
+        phase: 'playing',
+        wasPointerLocked: true,
+        wasProgrammatic: false,
+        nowMs: 1100,
+        ignoreUnlockPauseUntil: 1000 + RESUME_UNLOCK_GRACE_MS,
+      }),
+    ).toBe(false);
+
+    // Nach Ablauf der Grace-Zeit pausiert ein echter Nutzer-Unlock wieder regulär
+    expect(
+      shouldPauseOnPointerUnlock({
+        phase: 'playing',
+        wasPointerLocked: true,
+        wasProgrammatic: false,
+        nowMs: 1000 + RESUME_UNLOCK_GRACE_MS + 50,
+        ignoreUnlockPauseUntil: 1000 + RESUME_UNLOCK_GRACE_MS,
+      }),
+    ).toBe(true);
+  });
+
+  it('behandelt [F], [Tab] und [U] symmetrisch beim Öffnen & Schließen und überspringt Zugriffs-Sequenz', () => {
+    expect(
+      resolveMenuKeyAction({ code: 'KeyF', phase: 'playing', activeZoneType: 'terminal' }).type,
+    ).toBe('openUpgrades');
+    expect(resolveMenuKeyAction({ code: 'KeyF', phase: 'upgrades' }).type).toBe('closeUpgrades');
+
+    expect(
+      resolveMenuKeyAction({ code: 'KeyF', phase: 'playing', activeZoneType: 'slotmachine' }).type,
+    ).toBe('openSlotmachine');
+    expect(resolveMenuKeyAction({ code: 'KeyF', phase: 'slotmachine' }).type).toBe(
+      'closeSlotmachine',
+    );
+
+    expect(resolveMenuKeyAction({ code: 'Tab', phase: 'upgrades' }).type).toBe('closeUpgrades');
+    expect(resolveMenuKeyAction({ code: 'KeyU', phase: 'upgrades' }).type).toBe('closeUpgrades');
+    expect(
+      resolveMenuKeyAction({ code: 'KeyU', phase: 'prestige', skilltreeContext: 'title' }).type,
+    ).toBe('returnToMainMenu');
+
+    expect(resolveMenuKeyAction({ code: 'Space', phase: 'busted' }).type).toBe('skipBusted');
+    expect(resolveMenuKeyAction({ code: 'Escape', phase: 'busted' }).type).toBe('skipBusted');
+  });
+
+  it('lässt bei offenem Untermenü keine Spiel-Hotkeys (U / F / Q / 1-5 / WASD) durch', () => {
+    for (const code of ['KeyW', 'KeyF', 'KeyU', 'Tab', 'KeyQ', 'Digit1', 'KeyM']) {
+      expect(
+        resolveMenuKeyAction({ code, phase: 'paused', openSubModal: 'settings' }).type,
+      ).toBe('noop');
+    }
+  });
+});

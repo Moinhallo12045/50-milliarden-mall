@@ -20,6 +20,12 @@ import {
   getMaxCapacity,
   isShopUnlocked,
 } from './economy.js';
+import {
+  RESUME_UNLOCK_GRACE_MS,
+  isTextEditingElement,
+  resolveMenuKeyAction,
+  shouldPauseOnPointerUnlock,
+} from './menuController.js';
 import { createNPCManager } from './npcs.js';
 import { createPlayerController } from './player.js';
 import { createGameState } from './state.js';
@@ -27,6 +33,7 @@ import { createUIController } from './ui.js';
 import { SHOP_LAYOUTS, TRUCK_CRASH_IMPACT_T, WORLD_CONFIG, buildMallWorld } from './world.js';
 
 const INTRO_DURATION = 4.9;
+const BUSTED_DURATION = 1.85;
 
 const canvas = document.getElementById('game-canvas');
 
@@ -115,18 +122,22 @@ let spendPopupAccum = 0;
 let spendPopupTimer = 0;
 let spendPopupShopId = null;
 
-// Automatisches Maus-Capturing (PointerLock + nahtloser Free-Look-Fallback ohne Klick-Zwang)
+// Automatisches Maus-Capturing (PointerLock + Free-Look-Fallback) & Menü-Schutz
 let suppressPauseOnUnlock = false;
 let wasPointerLocked = false;
 let lastEscapeUnlockAt = 0;
+let lastPauseOpenedAt = 0;
+let ignoreUnlockPauseUntil = 0;
 let lastFallbackMouse = null;
 let relockTimerId = null;
+let deferredLockTimerId = null;
 let slotSoundTimerId = null;
 let lastCapturingState = null;
 
 let titleOrbitTime = 0;
 let nextGoldCaseSpawnIn = 12;
 let cutsceneTimer = 0;
+let bustedTimer = 0;
 let crashCueTriggered = false;
 let crashShakeTimer = 0;
 let recentShopEvent = null; // { shop, timer }
@@ -262,25 +273,40 @@ function exitPointerLockSafe() {
     window.clearTimeout(relockTimerId);
     relockTimerId = null;
   }
+  if (deferredLockTimerId) {
+    window.clearTimeout(deferredLockTimerId);
+    deferredLockTimerId = null;
+  }
   lastFallbackMouse = null;
   try {
     if (document.pointerLockElement && document.exitPointerLock) {
       suppressPauseOnUnlock = true;
       document.exitPointerLock();
+    } else {
+      wasPointerLocked = false;
+      suppressPauseOnUnlock = false;
     }
   } catch {
-    // ignore
+    wasPointerLocked = false;
+    suppressPauseOnUnlock = false;
   }
   syncCaptureMode();
 }
 
-function pauseFromFocusLoss() {
+function openPauseMenu() {
   if (gameState.phase !== 'playing') return;
+  lastPauseOpenedAt = performance.now();
   player.clearKeys();
   gameState.save();
   gameState.setPhase('paused');
   exitPointerLockSafe();
   ui.syncPhase();
+}
+
+function pauseFromFocusLoss() {
+  if (gameState.phase !== 'playing') return;
+  if (performance.now() < ignoreUnlockPauseUntil) return;
+  openPauseMenu();
 }
 
 const scratchPopupPos = new THREE.Vector3();
@@ -326,22 +352,54 @@ function handleVictoryTriggered() {
   ui.syncPhase();
 }
 
+const bustedLookFrom = new THREE.Vector3();
+const bustedLookTarget = new THREE.Vector3();
+const bustedLookCur = new THREE.Vector3();
+const bustedDirScratch = new THREE.Vector3();
+
+function handlePoliceAudioCallback(kind) {
+  if (kind === 'screech') audio.playTireScreech();
+  else if (kind === 'door') audio.playPoliceDoorOpen();
+}
+
+function finishBustedSequence() {
+  if (gameState.phase !== 'busted') return;
+  camera.fov = 72;
+  camera.updateProjectionMatrix();
+  gameState.setPhase('prestige');
+  ui.syncPhase();
+}
+
 function handleRunExpired() {
   flushSpendPopup(true);
   audio.playPoliceSiren();
   player.clearKeys();
+  player.setHandVisible(false);
   exitPointerLockSafe();
+
+  // Startet die kurze, überspringbare Polizei-Zugriffs-Sequenz (~1,85 s) vor der Abrechnung
+  camera.getWorldDirection(bustedDirScratch);
+  bustedLookFrom.copy(camera.position).addScaledVector(bustedDirScratch, 4.0);
+  const leadTarget = npcs.beginPoliceBust(player.pos, player.yaw, handleNpcBubbleCallback);
+  bustedLookTarget.copy(leadTarget);
+  bustedTimer = 0;
+
+  gameState.setPhase('busted');
+  ui.setCutsceneCaption('🚨 POLIZEI-ZUGRIFF! „Hände hoch – die Zeit ist abgelaufen!“');
   ui.syncPhase();
 }
 
 function prepareRunWorld() {
   gameState.startNewRun();
+  camera.fov = 72;
+  camera.updateProjectionMatrix();
   player.resetToSpawn();
   world.resetShopVisuals();
   world.clearGoldCase();
   world.setTruckCrashProgress(1);
   world.updateTruckCashVisual(1);
   automation.reset();
+  npcs.resetPolice();
   ui.clearFloatingTexts();
   bots.syncCount(gameState.meta.permUpgrades.bots ?? 0, gameState.meta.botNames);
   bots.resetAllBots();
@@ -393,17 +451,44 @@ function finishIntroCutscene() {
 function skipCutscene() {
   if (gameState.phase === 'intro') {
     finishIntroCutscene();
+  } else if (gameState.phase === 'busted') {
+    finishBustedSequence();
   }
 }
 
-function resumePlaying() {
+function resumePlaying({ fromKeyboard = false } = {}) {
   audio.unlock();
+  if (document.activeElement && typeof document.activeElement.blur === 'function') {
+    document.activeElement.blur();
+  }
+  player.clearKeys();
+  lastFallbackMouse = null;
+  ignoreUnlockPauseUntil = performance.now() + RESUME_UNLOCK_GRACE_MS;
   gameState.setPhase('playing');
   ui.syncPhase();
-  requestPointerLockSafe();
+  syncCaptureMode();
+
+  if (deferredLockTimerId) {
+    window.clearTimeout(deferredLockTimerId);
+    deferredLockTimerId = null;
+  }
+  if (fromKeyboard) {
+    // Kurz nach Escape-/Hotkey-Verarbeitung locken, damit der Browser Escape nicht als PointerLock-Abbruch wertet!
+    deferredLockTimerId = window.setTimeout(() => {
+      deferredLockTimerId = null;
+      if (gameState.phase === 'playing') {
+        requestPointerLockSafe();
+      }
+    }, 45);
+  } else {
+    requestPointerLockSafe();
+  }
 }
 
 function returnToMainMenu() {
+  if (document.activeElement && typeof document.activeElement.blur === 'function') {
+    document.activeElement.blur();
+  }
   player.clearKeys();
   gameState.save();
   exitPointerLockSafe();
@@ -431,9 +516,9 @@ function openUpgradesModal() {
   ui.syncPhase();
 }
 
-function closeUpgradesModal() {
+function closeUpgradesModal({ fromKeyboard = false } = {}) {
   if (gameState.phase !== 'upgrades') return;
-  resumePlaying();
+  resumePlaying({ fromKeyboard });
 }
 
 function openSlotmachineModal() {
@@ -444,13 +529,13 @@ function openSlotmachineModal() {
   ui.syncPhase();
 }
 
-function closeSlotmachineModal() {
+function closeSlotmachineModal({ fromKeyboard = false } = {}) {
   if (gameState.phase !== 'slotmachine') return;
   if (slotSoundTimerId) {
     window.clearTimeout(slotSoundTimerId);
     slotSoundTimerId = null;
   }
-  resumePlaying();
+  resumePlaying({ fromKeyboard });
 }
 
 function handleSpinSlotmachine(betFraction) {
@@ -636,6 +721,9 @@ function resetSave() {
   world.setTruckCrashProgress(1);
   world.updateTruckCashVisual(1);
   automation.reset();
+  npcs.resetPolice();
+  camera.fov = 72;
+  camera.updateProjectionMatrix();
   ui.clearFloatingTexts();
   player.resetToSpawn();
   spendHistory.length = 0;
@@ -726,15 +814,23 @@ document.addEventListener('pointerlockchange', () => {
     syncCaptureMode();
     return;
   }
+  const nowMs = performance.now();
   const wasProgrammatic = suppressPauseOnUnlock;
-  if (!wasProgrammatic) {
-    lastEscapeUnlockAt = performance.now();
+  if (!wasProgrammatic && gameState.phase === 'playing') {
+    lastEscapeUnlockAt = nowMs;
   }
   player.clearKeys();
-  const shouldPause = wasPointerLocked && !wasProgrammatic;
+  const shouldPause = shouldPauseOnPointerUnlock({
+    phase: gameState.phase,
+    wasPointerLocked,
+    wasProgrammatic,
+    nowMs,
+    ignoreUnlockPauseUntil,
+  });
   wasPointerLocked = false;
   suppressPauseOnUnlock = false;
-  if (shouldPause && gameState.phase === 'playing') {
+  if (shouldPause) {
+    lastPauseOpenedAt = nowMs;
     gameState.save();
     gameState.setPhase('paused');
     ui.syncPhase();
@@ -806,146 +902,89 @@ window.addEventListener('blur', () => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (ui.isFeedbackOpen()) {
-    if (e.code === 'Escape' && !e.repeat) {
-      ui.closeFeedback();
-    }
-    return;
-  }
+  const action = resolveMenuKeyAction({
+    code: e.code,
+    repeat: e.repeat,
+    phase: gameState.phase,
+    skilltreeContext: gameState.skilltreeContext,
+    activeZoneType: activeZone?.type ?? null,
+    isPointerLocked: document.pointerLockElement === canvas,
+    openSubModal: ui.getOpenSubModal(),
+    isTextInputFocused: isTextEditingElement(document.activeElement),
+    nowMs: performance.now(),
+    lastPauseOpenedAt,
+  });
 
-  const tag = document.activeElement?.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA') {
-    return;
-  }
-
-  if (ui.isCreditsOpen()) {
-    if (e.code === 'Escape' && !e.repeat) {
-      ui.closeCredits();
-    }
-    return;
-  }
-
-  if (ui.isSettingsOpen()) {
-    if (e.code === 'Escape' && !e.repeat) {
-      ui.closeSettings();
-    }
-    return;
-  }
-
-  if (ui.isHowtoOpen()) {
-    if (e.code === 'Escape' && !e.repeat) {
-      ui.closeHowto();
-    }
-    return;
-  }
-
-  if (gameState.phase === 'intro') {
-    if (!e.repeat && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) {
-      e.preventDefault();
-      skipCutscene();
-    }
-    return;
-  }
-
-  if (e.code === 'Tab') {
+  if (action.preventDefault) {
     e.preventDefault();
-    if (gameState.phase === 'playing') openUpgradesModal();
-    else if (gameState.phase === 'upgrades') closeUpgradesModal();
-    return;
   }
 
-  if (e.code === 'KeyU' && !e.repeat) {
-    if (gameState.phase === 'playing') {
+  switch (action.type) {
+    case 'closeSubModal':
+      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+      ui.closeSubModal(action.modal);
+      return;
+    case 'skipCutscene':
+      skipCutscene();
+      return;
+    case 'skipBusted':
+      finishBustedSequence();
+      return;
+    case 'openUpgrades':
       openUpgradesModal();
       return;
-    }
-    if (gameState.phase === 'upgrades') {
-      closeUpgradesModal();
+    case 'closeUpgrades':
+      closeUpgradesModal({ fromKeyboard: action.fromKeyboard });
       return;
-    }
-  }
-
-  // [F] im Terminal oder an der geheimen Slotmachine öffnet das jeweilige Menü
-  if (e.code === 'KeyF' && !e.repeat && gameState.phase === 'playing') {
-    if (activeZone?.type === 'terminal') {
-      openUpgradesModal();
-      return;
-    }
-    if (activeZone?.type === 'slotmachine') {
+    case 'openSlotmachine':
       openSlotmachineModal();
       return;
-    }
-  }
-
-  // Aktive [Q]-Turbo-Taste
-  if (e.code === 'KeyQ' && !e.repeat && gameState.phase === 'playing') {
-    const res = gameState.activateTurboSkill();
-    if (res.ok) {
-      audio.playTurboBoost();
-      ui.showToast('⚡ TURBO AKTIV! 6 Sek. lang 3× Kassier-Tempo!', '#0369a1');
-    } else if (res.reason === 'cooldown') {
-      audio.playError();
-      ui.showToast(`Turbo lädt noch (${res.remaining.toFixed(1).replace('.', ',')} s)`, '#787163');
-    } else if (res.reason === 'locked') {
-      audio.playError();
-      ui.showToast('⚡ Turbo [Q] erst im Skilltree (Ast „Kraft & Turbo“) freischalten!', '#b8892e');
-    }
-    return;
-  }
-
-  if (e.code === 'KeyM' && !e.repeat) {
-    toggleMute();
-    return;
-  }
-
-  if (e.code === 'Escape' && !e.repeat) {
-    if (gameState.phase === 'upgrades') {
-      closeUpgradesModal();
+    case 'closeSlotmachine':
+      closeSlotmachineModal({ fromKeyboard: action.fromKeyboard });
+      return;
+    case 'openPause':
+      openPauseMenu();
+      return;
+    case 'resumePlaying':
+      resumePlaying({ fromKeyboard: action.fromKeyboard });
+      return;
+    case 'returnToMainMenu':
+      returnToMainMenu();
+      return;
+    case 'activateTurbo': {
+      const res = gameState.activateTurboSkill();
+      if (res.ok) {
+        audio.playTurboBoost();
+        ui.showToast('⚡ TURBO AKTIV! 6 Sek. lang 3× Kassier-Tempo!', '#0369a1');
+      } else if (res.reason === 'cooldown') {
+        audio.playError();
+        ui.showToast(`Turbo lädt noch (${res.remaining.toFixed(1).replace('.', ',')} s)`, '#787163');
+      } else if (res.reason === 'locked') {
+        audio.playError();
+        ui.showToast('⚡ Turbo [Q] erst im Skilltree (Ast „Kraft & Turbo“) freischalten!', '#b8892e');
+      }
       return;
     }
-    if (gameState.phase === 'slotmachine') {
-      closeSlotmachineModal();
+    case 'toggleMute':
+      toggleMute();
       return;
-    }
-    if (gameState.phase === 'paused') {
-      resumePlaying();
-      return;
-    }
-    if (gameState.phase === 'playing' && document.pointerLockElement !== canvas) {
-      player.clearKeys();
-      gameState.save();
-      gameState.setPhase('paused');
-      syncCaptureMode();
-      ui.syncPhase();
-      return;
-    }
-  }
-
-  if (!e.repeat && (gameState.phase === 'playing' || gameState.phase === 'upgrades' || gameState.phase === 'prestige')) {
-    const checkAccess = gameState.phase === 'playing';
-    const keyMap = {
-      Digit1: 'capacity',
-      Digit2: 'speed',
-      Digit3: 'checkout',
-      Digit4: 'automation',
-      Digit5: 'pickup',
-    };
-    const upgId = keyMap[e.code];
-    if (upgId) {
-      buyPermUpgrade(upgId, { checkAccess });
+    case 'quickBuy':
+      buyPermUpgrade(action.upgradeId, { checkAccess: action.checkAccess });
       if (gameState.phase === 'upgrades' || gameState.phase === 'prestige') {
         ui.renderPrestigeModal();
       }
       return;
-    }
-  }
-
-  if (gameState.phase === 'playing') {
-    if (document.pointerLockElement !== canvas) {
-      audio.unlock();
-      requestPointerLockSafe({ allowDeferredRetry: false });
-    }
-    player.setKey(e.code, true);
+    case 'gameKey':
+      if (document.pointerLockElement !== canvas) {
+        audio.unlock();
+        requestPointerLockSafe({ allowDeferredRetry: false });
+      }
+      player.setKey(e.code, true);
+      return;
+    default:
+      return;
   }
 });
 
@@ -1148,6 +1187,25 @@ function updateIntroCutscene(dt) {
   }
 }
 
+function updateBustedSequence(dt) {
+  bustedTimer += dt;
+  const lookT = smoothstep(bustedTimer / 0.72);
+  bustedLookCur.lerpVectors(bustedLookFrom, bustedLookTarget, lookT);
+  camera.lookAt(bustedLookCur);
+
+  const zoomT = smoothstep(bustedTimer / 0.95);
+  camera.fov = THREE.MathUtils.lerp(72, 64, zoomT);
+  camera.updateProjectionMatrix();
+
+  npcs.updatePoliceBust(dt, bustedTimer, player.pos);
+  world.update(dt, 0, null, { upgradeAffordable: false, bustedMode: true });
+  ui.updateFloatingTexts(dt, camera);
+
+  if (bustedTimer >= BUSTED_DURATION) {
+    finishBustedSequence();
+  }
+}
+
 let lastRenderAt = 0;
 
 function tick(now = performance.now()) {
@@ -1222,6 +1280,13 @@ function tick(now = performance.now()) {
     return;
   }
 
+  if (phase === 'busted') {
+    player.setHandVisible(false);
+    updateBustedSequence(dt);
+    renderFrame();
+    return;
+  }
+
   player.setHandVisible(true);
 
   if (phase === 'playing') {
@@ -1229,7 +1294,7 @@ function tick(now = performance.now()) {
     const timerRes = gameState.tickTimer(dt);
     if (timerRes.expired) {
       handleRunExpired();
-      world.update(dt, 0, null, { upgradeAffordable: false });
+      world.update(dt, 0, null, { upgradeAffordable: false, bustedMode: true });
       ui.updateFloatingTexts(dt, camera);
       renderFrame();
       return;
@@ -1443,6 +1508,7 @@ function tick(now = performance.now()) {
     });
     world.update(dt, effectivePoliceTimer, activeZone?.id ?? null, {
       upgradeAffordable,
+      onPoliceAudio: handlePoliceAudioCallback,
     });
     ui.updateFloatingTexts(dt, camera);
     ui.updateEventArrow(computeEventArrowInfo());

@@ -22,7 +22,12 @@ const REACTION_LINES = [
   'Luxus pur! ✨',
 ];
 
-const POLICE_URGENT_LINES = ['STEHEN BLEIBEN! 🚨', 'ZUGRIFF IN KÜRZE!', 'UMSTELLT DIE MALL!'];
+const POLICE_URGENT_LINES = [
+  'POLIZEI! STEHEN BLEIBEN! 🚨',
+  'HÄNDE HOCH! 🚔',
+  'UMSTELLT DIE MALL!',
+  'KEINE BEWEGUNG!',
+];
 
 const SHOPKEEPER_SPECS = [
   {
@@ -516,14 +521,67 @@ export function createNPCManager(scene) {
     visitors.push(visitor);
   }
 
-  // 3. Polizisten (2) — erscheinen ERST ab timeRemaining <= 16 s mit dem Streifenwagen!
+  // 3. Polizisten (4) — steigen erst nach dem Abbremsen der 2 Streifenwagen aus den offenen Türen
+  //    und sprinten mit echter Lauf-Animation durch die Eingangstüren & das zersprungene Glas in die Mall!
   const officers = [];
   const officerSpecs = [
-    { x: 0.4, z: 13.8, rotY: Math.PI - 0.15 },
-    { x: 4.8, z: 14.0, rotY: Math.PI + 0.2 },
+    {
+      // Wagen 1 (Ost, Mall-seitige Tür bei 7.3 / 16.3) -> durch geöffnete Schiebetüren ins zentrale Foyer
+      deployAt: 9.9,
+      speed: 6.4,
+      waypoints: [
+        { x: 7.3, z: 16.3 },
+        { x: 9.0, z: 14.0 },
+        { x: 9.5, z: 11.2 },
+        { x: 9.0, z: 6.0 },
+        { x: 4.2, z: 2.0 },
+        { x: 2.4, z: -4.8 },
+      ],
+    },
+    {
+      // Wagen 1 (Ost, Straßen-seitige Tür bei 5.1 / 18.9) -> um das Heck herum zur Ost-Promenade
+      deployAt: 9.5,
+      speed: 6.2,
+      waypoints: [
+        { x: 5.1, z: 18.9 },
+        { x: 8.6, z: 19.6 },
+        { x: 10.4, z: 14.6 },
+        { x: 10.4, z: 11.2 },
+        { x: 9.5, z: 5.2 },
+        { x: 8.6, z: -6.2 },
+        { x: 8.4, z: -15.5 },
+      ],
+    },
+    {
+      // Wagen 2 (West, Mall-seitige Tür bei -5.0 / 17.8) -> direkt durch die zersprungene Glasfront!
+      deployAt: 7.7,
+      speed: 6.6,
+      waypoints: [
+        { x: -5.0, z: 17.8 },
+        { x: -2.6, z: 14.2 },
+        { x: -2.5, z: 11.0 },
+        { x: -1.6, z: 6.2 },
+        { x: 0.2, z: 0.4 },
+        { x: -7.2, z: -5.2 },
+      ],
+    },
+    {
+      // Wagen 2 (West, Straßen-seitige Tür bei -2.6 / 20.2) -> sichert Eingang, Terminal & Fluchtweg
+      deployAt: 7.3,
+      speed: 6.2,
+      waypoints: [
+        { x: -2.6, z: 20.2 },
+        { x: 0.8, z: 17.4 },
+        { x: 6.2, z: 14.2 },
+        { x: 9.6, z: 11.2 },
+        { x: 4.8, z: 6.8 },
+        { x: 1.2, z: 3.0 },
+      ],
+    },
   ];
   for (let i = 0; i < officerSpecs.length; i++) {
     const sp = officerSpecs[i];
+    const startPt = sp.waypoints[0];
     const mesh = buildStylizedCharacter({
       shirtColor: '#1e3a8a',
       pantsColor: '#0f172a',
@@ -531,11 +589,156 @@ export function createNPCManager(scene) {
       skinColor: SKIN_TONES[(i + 1) % SKIN_TONES.length],
       isPolice: true,
     });
-    mesh.position.set(sp.x, 0, sp.z);
-    mesh.rotation.y = sp.rotY;
+    mesh.position.set(startPt.x, 0, startPt.z);
+    mesh.rotation.y = Math.PI;
     mesh.visible = false;
     npcGroup.add(mesh);
-    officers.push({ mesh, targetX: sp.x, targetZ: sp.z, phase: i * 2.1, shoutCooldown: 4 + i * 3 });
+    officers.push({
+      mesh,
+      deployAt: sp.deployAt,
+      speed: sp.speed,
+      waypoints: sp.waypoints,
+      wpIndex: 1,
+      walkPhase: i * 1.4,
+      stancePhase: i * 1.7,
+      shoutCooldown: 1.5 + i * 1.4,
+      deployed: false,
+      bustStartX: 0,
+      bustStartZ: 0,
+      bustEndX: 0,
+      bustEndZ: 0,
+      bustY: 0,
+      bustActive: false,
+    });
+  }
+
+  function poseOfficerHaltStance(mesh, phase) {
+    const { leftLeg, rightLeg, leftArm, rightArm, body } = mesh.userData;
+    const breathe = Math.sin(phase * 3.2) * 0.04;
+    if (body) body.position.y = 1.07 + breathe * 0.25;
+    leftLeg.hipPivot.rotation.x = -0.18;
+    leftLeg.kneePivot.rotation.x = 0.2;
+    rightLeg.hipPivot.rotation.x = 0.22;
+    rightLeg.kneePivot.rotation.x = 0.12;
+    // Rechter Arm gestreckt nach vorn/oben („HALT! HÄNDE HOCH!“), linker Arm am Funkgerät/Gürtel
+    rightArm.shoulderPivot.rotation.x = -1.78 + Math.sin(phase * 5.5) * 0.14;
+    rightArm.elbowPivot.rotation.x = -0.22;
+    leftArm.shoulderPivot.rotation.x = -0.68 + breathe;
+    leftArm.elbowPivot.rotation.x = -1.15;
+  }
+
+  function resetPolice() {
+    for (let i = 0; i < officers.length; i++) {
+      const off = officers[i];
+      const startPt = off.waypoints[0];
+      off.mesh.visible = false;
+      off.mesh.position.set(startPt.x, 0, startPt.z);
+      off.mesh.rotation.y = Math.PI;
+      off.wpIndex = 1;
+      off.walkPhase = i * 1.4;
+      off.shoutCooldown = 1.5 + i * 1.4;
+      off.deployed = false;
+      off.bustActive = false;
+      relaxCharacterLimbs(off.mesh, false);
+    }
+  }
+
+  /**
+   * Positioniert die 2 vordersten Polizisten für die kurze Zugriffs-Sequenz (1,85 s)
+   * auf der aktuellen Etage des Spielers, sodass sie direkt auf die Kamera zustürmen!
+   */
+  function beginPoliceBust(playerPos, playerYaw, onBubble) {
+    const { bounds } = WORLD_CONFIG;
+    const isUpper = playerPos.y > 2.5;
+    const floorY = isUpper ? WORLD_CONFIG.floor2Y : 0;
+
+    // Bevorzugt in Richtung Blickrichtung (oder Richtung Hallenmitte, falls nahe einer Wand)
+    let dirX = -Math.sin(playerYaw);
+    let dirZ = -Math.cos(playerYaw);
+    const probeX = playerPos.x + dirX * 4.4;
+    const probeZ = playerPos.z + dirZ * 4.4;
+    if (
+      probeX < bounds.minX + 1.0 ||
+      probeX > bounds.maxX - 1.0 ||
+      probeZ < bounds.minZ + 1.0 ||
+      probeZ > bounds.maxZ - 1.0
+    ) {
+      const toCenterX = 0 - playerPos.x;
+      const toCenterZ = -22 - playerPos.z;
+      const len = Math.hypot(toCenterX, toCenterZ) || 1;
+      dirX = toCenterX / len;
+      dirZ = toCenterZ / len;
+    }
+    const sideX = -dirZ;
+    const sideZ = dirX;
+
+    const leadTarget = new THREE.Vector3();
+    for (let i = 0; i < officers.length; i++) {
+      const off = officers[i];
+      if (i < 2) {
+        const lateral = i === 0 ? -0.65 : 0.95;
+        const startDist = i === 0 ? 4.8 : 5.5;
+        const endDist = i === 0 ? 2.15 : 2.65;
+        off.bustStartX = THREE.MathUtils.clamp(
+          playerPos.x + dirX * startDist + sideX * lateral,
+          bounds.minX + 0.8,
+          bounds.maxX - 0.8,
+        );
+        off.bustStartZ = THREE.MathUtils.clamp(
+          playerPos.z + dirZ * startDist + sideZ * lateral,
+          bounds.minZ + 0.8,
+          bounds.maxZ - 0.8,
+        );
+        off.bustEndX = THREE.MathUtils.clamp(
+          playerPos.x + dirX * endDist + sideX * lateral * 0.85,
+          bounds.minX + 0.8,
+          bounds.maxX - 0.8,
+        );
+        off.bustEndZ = THREE.MathUtils.clamp(
+          playerPos.z + dirZ * endDist + sideZ * lateral * 0.85,
+          bounds.minZ + 0.8,
+          bounds.maxZ - 0.8,
+        );
+        off.bustY = floorY;
+        off.bustActive = true;
+        off.mesh.visible = true;
+        off.mesh.position.set(off.bustStartX, floorY, off.bustStartZ);
+        off.mesh.rotation.y = Math.atan2(playerPos.x - off.bustStartX, playerPos.z - off.bustStartZ);
+        if (i === 0) {
+          leadTarget.set(off.bustEndX, floorY + 1.55, off.bustEndZ);
+        }
+      } else {
+        off.bustActive = false;
+      }
+    }
+
+    if (onBubble) {
+      scratchBubblePos.set(leadTarget.x, leadTarget.y + 0.85, leadTarget.z);
+      onBubble(scratchBubblePos, 'POLIZEI! HÄNDE HOCH! 🚨', '#ef4444', true);
+    }
+    return leadTarget;
+  }
+
+  function updatePoliceBust(dt, elapsed, playerPos) {
+    const sprintT = THREE.MathUtils.clamp(elapsed / 0.88, 0, 1);
+    const eased = 1 - Math.pow(1 - sprintT, 2.4);
+    for (let i = 0; i < 2; i++) {
+      const off = officers[i];
+      if (!off?.bustActive) continue;
+      const nx = THREE.MathUtils.lerp(off.bustStartX, off.bustEndX, eased);
+      const nz = THREE.MathUtils.lerp(off.bustStartZ, off.bustEndZ, eased);
+      off.mesh.position.set(nx, off.bustY, nz);
+      const faceYaw = Math.atan2(playerPos.x - nx, playerPos.z - nz);
+      off.mesh.rotation.y = lerpAngle(off.mesh.rotation.y, faceYaw, dt * 12);
+
+      if (sprintT < 0.94) {
+        off.walkPhase += dt * 19.5;
+        animateCharacterWalk(off.mesh, off.walkPhase, false, 1.38);
+      } else {
+        off.stancePhase += dt;
+        poseOfficerHaltStance(off.mesh, off.stancePhase);
+      }
+    }
   }
 
   let time = 0;
@@ -651,30 +854,82 @@ export function createNPCManager(scene) {
       }
     }
 
-    // Polizisten erscheinen erst, wenn der Streifenwagen in den letzten 16 Sekunden eintrifft!
-    const policeArriving = timeRemaining <= 16;
-    const arriveT = policeArriving ? THREE.MathUtils.clamp((16 - timeRemaining) / 11, 0, 1) : 0;
-    for (let i = 0; i < officers.length; i++) {
-      const off = officers[i];
-      off.mesh.visible = policeArriving;
-      if (!policeArriving) continue;
+    // Polizisten steigen nach dem Abbremsen der 2 Streifenwagen aus und sprinten mit echter Lauf-Animation in die Mall!
+    if (timeRemaining > 16) {
+      if (officers[0]?.deployed || officers[0]?.mesh.visible) {
+        resetPolice();
+      }
+    } else {
+      for (let i = 0; i < officers.length; i++) {
+        const off = officers[i];
+        const shouldDeploy = timeRemaining <= off.deployAt;
+        if (!shouldDeploy) {
+          off.mesh.visible = false;
+          continue;
+        }
+        if (!off.deployed) {
+          off.deployed = true;
+          const startPt = off.waypoints[0];
+          off.mesh.position.set(startPt.x, 0, startPt.z);
+          off.wpIndex = 1;
+          off.mesh.visible = true;
+        }
 
-      off.mesh.position.x = THREE.MathUtils.lerp(off.targetX + 12, off.targetX, arriveT);
-      off.mesh.position.z = THREE.MathUtils.lerp(20.5, off.targetZ, arriveT);
-      off.phase += dt * 11;
-      off.shoutCooldown = Math.max(0, off.shoutCooldown - dt);
-      const { leftArm, rightArm } = off.mesh.userData;
-      rightArm.shoulderPivot.rotation.x = -1.6 + Math.sin(off.phase) * 0.7;
-      rightArm.elbowPivot.rotation.x = -0.35;
-      leftArm.shoulderPivot.rotation.x = -1.35 - Math.sin(off.phase) * 0.5;
-      leftArm.elbowPivot.rotation.x = -0.25;
+        const pos = off.mesh.position;
+        off.shoutCooldown = Math.max(0, off.shoutCooldown - dt);
+        let moving = false;
 
-      if (arriveT > 0.35 && onBubble && globalBubbleCooldown <= 0 && off.shoutCooldown <= 0) {
-        off.shoutCooldown = 6;
-        globalBubbleCooldown = 3.2;
-        const line = POLICE_URGENT_LINES[i % POLICE_URGENT_LINES.length];
-        scratchBubblePos.set(off.mesh.position.x, 2.35, off.mesh.position.z);
-        onBubble(scratchBubblePos, line, '#ef4444', true);
+        if (off.wpIndex < off.waypoints.length) {
+          const wp = off.waypoints[off.wpIndex];
+          const dx = wp.x - pos.x;
+          const dz = wp.z - pos.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 0.32) {
+            off.wpIndex += 1;
+          } else {
+            const step = Math.min(dist, off.speed * dt);
+            pos.x += (dx / dist) * step;
+            pos.z += (dz / dist) * step;
+            const targetYaw = Math.atan2(dx, dz);
+            off.mesh.rotation.y = lerpAngle(off.mesh.rotation.y, targetYaw, dt * 10);
+            moving = true;
+          }
+        } else if (playerPos) {
+          // Nach Betreten der Mall direkt auf den Spieler ausrichten & im EG langsam weiter vorrücken
+          const dx = playerPos.x - pos.x;
+          const dz = playerPos.z - pos.z;
+          const dist = Math.hypot(dx, dz);
+          const faceYaw = Math.atan2(dx, dz);
+          off.mesh.rotation.y = lerpAngle(off.mesh.rotation.y, faceYaw, dt * 9);
+          if (playerPos.y < 1.5 && dist > 3.6 && pos.z > -40 && pos.z < 9.5) {
+            const step = Math.min(dist - 3.6, off.speed * 0.72 * dt);
+            const nextX = THREE.MathUtils.clamp(pos.x + (dx / dist) * step, -11.5, 11.5);
+            const nextZ = THREE.MathUtils.clamp(pos.z + (dz / dist) * step, -42, 9.5);
+            // Nicht in Rolltreppen-Mittelblock laufen
+            const hitsRamp = Math.abs(nextX) >= 2.2 && Math.abs(nextX) <= 5.9 && nextZ <= -1.2 && nextZ >= -22.8;
+            if (!hitsRamp) {
+              pos.x = nextX;
+              pos.z = nextZ;
+              moving = true;
+            }
+          }
+        }
+
+        if (moving) {
+          off.walkPhase += dt * off.speed * 3.3;
+          animateCharacterWalk(off.mesh, off.walkPhase, false, 1.32);
+        } else {
+          off.stancePhase += dt;
+          poseOfficerHaltStance(off.mesh, off.stancePhase);
+        }
+
+        if (onBubble && globalBubbleCooldown <= 0 && off.shoutCooldown <= 0) {
+          off.shoutCooldown = 4.6;
+          globalBubbleCooldown = 2.6;
+          const line = POLICE_URGENT_LINES[i % POLICE_URGENT_LINES.length];
+          scratchBubblePos.set(pos.x, pos.y + 2.35, pos.z);
+          onBubble(scratchBubblePos, line, '#ef4444', true);
+        }
       }
     }
   }
@@ -682,6 +937,9 @@ export function createNPCManager(scene) {
   return {
     triggerShopCheer,
     triggerAllCheer,
+    resetPolice,
+    beginPoliceBust,
+    updatePoliceBust,
     update,
     get totalCount() {
       return shopkeepers.size + visitors.length + officers.length;

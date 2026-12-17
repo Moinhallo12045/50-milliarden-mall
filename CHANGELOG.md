@@ -2,6 +2,18 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.7.3 – 2026-12-17
+
+### Saubere Menü-Steuerung & Polizei-Einsatz-Animation
+- **Deterministische Menü-Navigation & Keybindings (`menuController.js`):**
+  - `Esc` schließt jetzt zuverlässig immer genau die oberste Menü-Ebene (Untermenüs, Terminal-Skilltree, Slotmachine, Hauptmenü-Skilltree, Pause) und springt nie mehr ungewollt in die Pause oder öffnet die Pause nach dem Schließen erneut (behoben durch Debounce + Resume-Grace-Fenster + verzögertes Re-Lock nach Keyboard-Exit).
+  - Symmetrische Tasten: `[F]` schließt Terminal & Slotmachine nun genauso wieder, wie es sie öffnet; `[Tab]`/`[U]` schließen auch den Hauptmenü-Skilltree; Klick auf den abgedunkelten Hintergrund schließt alle abbrechbaren Menüs.
+  - Fokussierte Slider (`Lautstärke`, `Maus-Empfindlichkeit`), Checkboxen oder Buttons blockieren `Esc` nicht mehr; Untermenüs aus der Pause überlagern das Pause-Fenster nicht mehr doppelt; Fokus-Bereinigung & Mouse-Spike-Filter beim Zurückkehren ins Spiel.
+- **Volle Polizei-Animation (2 Streifenwagen + 4 sprintende Polizisten + Zugriffs-Sequenz):**
+  - In den letzten 16 Sekunden rasen nun **2 detaillierte Streifenwagen** (Ost & West) mit drehenden Rädern, Scheinwerfern, aufleuchtenden Bremslichtern, Brems-Nicken, Reifenquietschen und danach aufschwingenden Vordertüren vor die Mall.
+  - **4 Polizisten** steigen aus den offenen Türen aus und sprinten mit echter Lauf-Animation durch die geöffneten Schiebetüren sowie die zersprungene Glasfront in die Mall hinein und nehmen am Ziel eine „Halt! Hände hoch!“-Pose ein.
+  - Bei `00:00.0` startet eine kurze, jederzeit überspringbare **Zugriffs-Sequenz (~1,85 s)** mit Blaulicht-Stroboskop, Kamera-Schwenk auf die anstürmenden Polizisten und anschließendem Übergang in die Run-Abrechnung.
+
 ## 3.7.2 – 2026-12-16
 
 ### Text- & Präsentations-Feinschliff (aus einem Guss)
