@@ -2,6 +2,21 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.8 – 2026-12-17
+
+### Tiefer 34-Knoten-Skilltree & interaktive Pan-&-Zoom-Karte
+- **Echter 4–5-Stufen-Baum statt langer Level-Wiederholungen:** Der Skilltree wurde auf **34 spezialisierte Knoten** über 4 Äste mit **4 bis 5 Tiefenstufen** ausgebaut. Jeder Knoten hat höchstens **Lv. 1 bis Lv. 5** (statt 12–30 identischer Stufen) und führt über verzweigte Pfade bis zu 4 Endgame-Meilensteinen (**Mall-Phantom**, **Platin-Schwarz-Karte**, **Goldene Hände**, **Quanten-Logistik**):
+  - **Komfort & Tempo:** *Laufschuhe* → *Geld-Staubsauger* → *Smartphone-Banking* → *Rolltreppen-Express* sowie *Sprint-Sohlen* → *Polizei-Verzögerung* → *Innenstadt-Stau* → *Mall-Phantom*.
+  - **Kasse & Bonus:** *Schnellkasse* → *Große Scheine* → *Goldkoffer (5×)* → *Goldkoffer-Magnet* / *Edel-Scheine* → *Platin-Schwarz-Karte* sowie *Express-Scanner* → *VIP-Cashback-Karte* (bis 20 % Cashback) → *VIP-Privatkasse*.
+  - **Kraft & Turbo:** *Geld-Rucksack* → *Schnell-Greifer* → *Turbo-Taste `[Q]`* → *Turbo-Overclock* / *Saug-Greifer* sowie *Geld-Trolley* → *Hubwagen-Palette* → *Goldene Hände*.
+  - **Automation & Crew:** *EG-Fließbänder* → *1.-OG-Geld-Aufzug* → *Vollautomatik ab Van* → *Turbo-Rohrpost* / *Drohnen-Schwarm* → *Quanten-Logistik* sowie *Thomas & Starter-Crew* → *Spezi-Koffein* (stärkere Bots & kürzere Thomas-Pausen) / *Profi-Crew* (bis 12 Bots).
+- **Interaktive Pan-&-Zoom-Karte & vollständige visuelle Überarbeitung:**
+  - Kollisionsfreie virtuelle `1760×660`-Bühne mit genau 4 Wurzel-Verbindungen aus dem Kronkorken-Kern, garantiert ohne Linienkreuzungen, Knoten-Durchquerungen oder überlappende Ast-Labels (`overflow: clip` verhindert unerwünschtes Fokus-Scrollen am Rand).
+  - Flüssiges Ziehen zum Verschieben, Cursor-verankerter Mausrad-Zoom, Zoom-Buttons (`− / % / +`), Schnell-Fokus-Leiste (**Zentrum**, **Übersicht**, **Komfort**, **Kasse**, **Kraft**, **Automation**) und größere dynamische Board-Höhe ohne Scrollen auf `1280×800` und `1440×900`.
+  - Kontraststarke Darkmode- und Lightmode-Knotenrahmen, Stufen-/Meilenstein-Badges (`✦`), `ue`-Logo & Kronkorken-SVG im Inspektor, klickbare Voraussetzungs-Sprünge zum Eltern-Knoten sowie bereinigte Button-Abstände.
+- **Bewusstes Upgraden im Skilltree (ohne `[1]`–`[5]`-Schnellkauf):** Die 5 Schnellkauf-Chips und `[1]`–`[5]`-Hotkeys wurden aus HUD, 3D-Terminal und Menüsteuerung entfernt; alle Upgrades laufen übersichtlich über den Skilltree (`[F]` am Terminal oder `[Tab]`/`[U]` mit *Smartphone-Banking*).
+- **Verlustfreie Best-Effort-Migration bestehender Spielstände:** Spielstände aus älteren Versionen (`v3.0–v3.7.4`) werden fälschungssicher in das neue 34-Knoten-Schema übertragen, übernehmen erreichte Meilensteine bestmöglich und erstatten sämtliches Restguthaben exakt (Cashback & Kronkorken).
+
 ## 3.7.4 – 2026-12-17
 
 ### 2-Wege-In-Game-Feedback („Meine Meldungen“)

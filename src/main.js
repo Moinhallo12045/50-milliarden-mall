@@ -9,15 +9,16 @@ import { createAudioEngine } from './audio.js';
 import { createAutomationSystem } from './automation.js';
 import { createBotManager } from './bots.js';
 import {
-  GOLD_CASE_LIFETIME_SEC,
-  GOLD_CASE_SPAWN_MAX_SEC,
-  GOLD_CASE_SPAWN_MIN_SEC,
   GOAL_AMOUNT,
   PERM_UPGRADES,
   formatAmountNumber,
   formatInteger,
   getAutomationStats,
+  getEffectiveBillTier,
+  getGoldCaseConfig,
   getMaxCapacity,
+  getTotalBotCount,
+  getTurboConfig,
   isShopUnlocked,
 } from './economy.js';
 import {
@@ -176,11 +177,9 @@ function getLiveSpendPerSec() {
 }
 
 function scheduleNextGoldCaseSpawn(initial = false) {
-  if (initial) return 11 + Math.random() * 4;
-  return (
-    GOLD_CASE_SPAWN_MIN_SEC +
-    Math.random() * (GOLD_CASE_SPAWN_MAX_SEC - GOLD_CASE_SPAWN_MIN_SEC)
-  );
+  const cfg = getGoldCaseConfig(gameState.meta.permUpgrades);
+  if (initial) return Math.min(cfg.spawnMinSec, 11) + Math.random() * 4;
+  return cfg.spawnMinSec + Math.random() * (cfg.spawnMaxSec - cfg.spawnMinSec);
 }
 
 function hasMobileBanking() {
@@ -401,7 +400,7 @@ function prepareRunWorld() {
   automation.reset();
   npcs.resetPolice();
   ui.clearFloatingTexts();
-  bots.syncCount(gameState.meta.permUpgrades.bots ?? 0, gameState.meta.botNames);
+  bots.syncCount(getTotalBotCount(gameState.meta.permUpgrades), gameState.meta.botNames);
   bots.resetAllBots();
   lastCountdownWhole = Math.ceil(gameState.run.timeRemaining);
   activeZone = null;
@@ -568,35 +567,29 @@ function handleSpinSlotmachine(betFraction) {
 function showUpgradeBoughtToast(upgradeId, newLevel, boughtCount = 1) {
   const def = PERM_UPGRADES[upgradeId];
   if (!def) return;
-  if (upgradeId === 'automation' && newLevel === 1) {
+  if (upgradeId === 'conveyorEG') {
     ui.showToast('Freigeschaltet: EG-Fließbänder (Einwurf-Station)!', '#14422f');
-  } else if (upgradeId === 'automation' && newLevel === 2) {
+  } else if (upgradeId === 'moneyElevator') {
     ui.showToast('Freigeschaltet: Geld-Aufzug in den 1. Stock!', '#14422f');
-  } else if (upgradeId === 'automation' && newLevel === 3) {
+  } else if (upgradeId === 'fullAutomation') {
     ui.showToast('Freigeschaltet: Vollautomatik ab Van & Geld-Drohnen!', '#b8892e');
+  } else if (def.isKeystone) {
+    ui.showToast(`Meilenstein freigeschaltet: ${def.name}!`, '#b8892e');
   } else if (boughtCount > 1) {
     ui.showToast(`${def.name} +${boughtCount} Lv. (MAX-Kauf auf Lv. ${newLevel})!`, '#14422f');
   } else if (def.maxLevel === 1) {
-    ui.showToast(`Perk freigeschaltet: ${def.name}!`, '#14422f');
+    ui.showToast(`Freigeschaltet: ${def.name}!`, '#14422f');
   } else {
     ui.showToast(`${def.name} auf Lv. ${newLevel} verbessert!`, '#14422f');
   }
 }
 
-function buyPermUpgrade(upgradeId, { checkAccess = false } = {}) {
-  if (checkAccess && !canAccessRunUpgrades()) {
-    audio.playError();
-    ui.showToast(
-      'Schnell-Kauf [1]–[5] nur am Terminal oder mit „Smartphone-Banking“!',
-      '#b8892e',
-    );
-    return;
-  }
+function buyPermUpgrade(upgradeId) {
   const res = gameState.buyPermUpgrade(upgradeId);
   if (res.ok) {
     audio.playUpgradeBuy();
-    if (upgradeId === 'bots') {
-      bots.syncCount(gameState.meta.permUpgrades.bots, gameState.meta.botNames);
+    if (upgradeId === 'bots' || upgradeId === 'crewExpansion') {
+      bots.syncCount(getTotalBotCount(gameState.meta.permUpgrades), gameState.meta.botNames);
     }
     showUpgradeBoughtToast(upgradeId, res.newLevel, 1);
   } else {
@@ -608,8 +601,8 @@ function buyMaxPermUpgrade(upgradeId) {
   const res = gameState.buyMaxPermUpgrade(upgradeId);
   if (res.ok) {
     audio.playUpgradeBuy();
-    if (upgradeId === 'bots') {
-      bots.syncCount(gameState.meta.permUpgrades.bots, gameState.meta.botNames);
+    if (upgradeId === 'bots' || upgradeId === 'crewExpansion') {
+      bots.syncCount(getTotalBotCount(gameState.meta.permUpgrades), gameState.meta.botNames);
     }
     showUpgradeBoughtToast(upgradeId, res.newLevel, res.bought);
   } else {
@@ -746,7 +739,7 @@ const ui = createUIController({
   onResume: resumePlaying,
   onReturnToMainMenu: returnToMainMenu,
   onCloseUpgrades: closeUpgradesModal,
-  onBuyPermUpgrade: (id) => buyPermUpgrade(id, { checkAccess: false }),
+  onBuyPermUpgrade: (id) => buyPermUpgrade(id),
   onBuyMaxPermUpgrade: buyMaxPermUpgrade,
   onRespecKronkorken: handleRespecKronkorken,
   onBotNameChange: handleBotNameChange,
@@ -776,8 +769,8 @@ ui.syncPhase();
   const tips = [
     'Gerücht aus der Mall: Hinter dem großen Huebenthaler-Poster im Erdgeschoss soll noch eine alte Maschine stehen…',
     'Tipp: Bot #1 ist Thomas – rechne damit, dass er zwischendurch eine kleine Spezi-Pause macht!',
-    'Tipp: Auf Lv. 1 & 2 lädst du Bargeld blitzschnell an den Bändern und am Aufzug ab – ab Lv. 3 übernehmen Rohrpost & Drohnen komplett ab Van!',
-    'Tipp: Mit den Tasten [1]–[5] kaufst du Basis-Upgrades direkt am Terminal – oder mit Smartphone-Banking von überall!',
+    'Tipp: Über EG-Fließbänder und den 1.-Stock-Aufzug lädst du blitzschnell ab – danach übernimmt die Vollautomatik direkt ab Van!',
+    'Tipp: Öffne den Skilltree am Terminal mit [F]/[U] (oder überall mit Smartphone-Banking) – per Mausrad und Ziehen erkundest du alle 4 Äste!',
     'Tipp: Nutze rechts die Hoch-Rolltreppe für einen Tempo-Boost ins Luxus-Obergeschoss!',
   ];
   // Zeige den geheimen Poster-Hinweis bevorzugt beim Start & rotiere alle Tipps auch auf dem Start-Screen!
@@ -792,6 +785,13 @@ ui.syncPhase();
     ui.hideLoadingScreen();
     if (gameState.tamperDetected) {
       ui.showToast('Spielstand-Integrität verletzt – Stand wurde sicher zurückgesetzt.', '#b91c1c');
+    } else if (gameState.migrationSummary?.migrated) {
+      const m = gameState.migrationSummary;
+      const parts = [];
+      if (m.remainingCashback > 0) parts.push(`+${formatAmountNumber(m.remainingCashback)} Cashback`);
+      if (m.remainingKronkorken > 0) parts.push(`+${formatInteger(m.remainingKronkorken)} KK`);
+      const suffix = parts.length > 0 ? ` (${parts.join(' & ')} Restguthaben erstattet)` : '';
+      ui.showToast(`Spielstand in den Skilltree übertragen${suffix}`, '#14422f');
     }
   }, 900);
 }
@@ -956,8 +956,11 @@ window.addEventListener('keydown', (e) => {
     case 'activateTurbo': {
       const res = gameState.activateTurboSkill();
       if (res.ok) {
+        const multFmt = Number.isInteger(res.multiplier)
+          ? String(res.multiplier)
+          : res.multiplier.toFixed(1).replace('.', ',');
         audio.playTurboBoost();
-        ui.showToast('⚡ TURBO AKTIV! 6 Sek. lang 3× Kassier-Tempo!', '#0369a1');
+        ui.showToast(`⚡ TURBO AKTIV! ${res.duration} Sek. lang ${multFmt}× Kassier-Tempo!`, '#0369a1');
       } else if (res.reason === 'cooldown') {
         audio.playError();
         ui.showToast(`Turbo lädt noch (${res.remaining.toFixed(1).replace('.', ',')} s)`, '#787163');
@@ -969,12 +972,6 @@ window.addEventListener('keydown', (e) => {
     }
     case 'toggleMute':
       toggleMute();
-      return;
-    case 'quickBuy':
-      buyPermUpgrade(action.upgradeId, { checkAccess: action.checkAccess });
-      if (gameState.phase === 'upgrades' || gameState.phase === 'prestige') {
-        ui.renderPrestigeModal();
-      }
       return;
     case 'gameKey':
       if (document.pointerLockElement !== canvas) {
@@ -1080,7 +1077,7 @@ function handleBotSpendCallback(shopId, amount, originVec, emitParticles, popupA
     world.cashParticles.spawn(
       originVec,
       SHOP_LAYOUTS[shopId].counterTarget,
-      gameState.meta.permUpgrades.billSize,
+      getEffectiveBillTier(gameState.meta.permUpgrades),
       1,
     );
     if (popupAmount > 0) {
@@ -1099,7 +1096,7 @@ function handleBotBubbleCallback(worldPos, text, color) {
 }
 
 function handleAutoDeliverFX(fromPos, toPos, shop) {
-  world.cashParticles.spawn(fromPos, toPos, gameState.meta.permUpgrades.billSize, 3);
+  world.cashParticles.spawn(fromPos, toPos, getEffectiveBillTier(gameState.meta.permUpgrades), 3);
   if (shop) npcs.triggerShopCheer(shop.id);
 }
 
@@ -1318,9 +1315,10 @@ function tick(now = performance.now()) {
 
     // 2. Spielerbewegung & Zonenerkennung
     const maxCap = getMaxCapacity(gameState.meta.permUpgrades);
+    const effectiveBillTier = getEffectiveBillTier(gameState.meta.permUpgrades);
     activeZone = player.update(dt, {
       permUpgrades: gameState.meta.permUpgrades,
-      billSizeLevel: gameState.meta.permUpgrades.billSize,
+      billSizeLevel: effectiveBillTier,
       carriedCash: gameState.run.carriedCash,
       maxCapacity: maxCap,
       activeAction,
@@ -1328,18 +1326,22 @@ function tick(now = performance.now()) {
 
     // 2b. Goldkoffer-Bonus spawnen & einsammeln
     if ((gameState.meta.permUpgrades.goldCaseDrops ?? 0) >= 1) {
+      const gcCfg = getGoldCaseConfig(gameState.meta.permUpgrades);
       if (!world.isGoldCaseActive()) {
         nextGoldCaseSpawnIn -= dt;
         if (nextGoldCaseSpawnIn <= 0) {
-          world.spawnGoldCase(GOLD_CASE_LIFETIME_SEC);
+          world.spawnGoldCase(gcCfg.lifetimeSec);
           audio.playGoldCaseSpawn();
           ui.showToast('💼 GOLDKOFFER am Geldtransporter gespawnt! (5× Tempo)', '#b8892e');
           nextGoldCaseSpawnIn = scheduleNextGoldCaseSpawn(false);
         }
-      } else if (world.checkGoldCasePickup(player.pos)) {
-        gameState.triggerGoldCaseDrop();
+      } else if (world.checkGoldCasePickup(player.pos, gcCfg.pickupRadius)) {
+        const dropRes = gameState.triggerGoldCaseDrop();
         audio.playGoldCasePickup();
-        ui.showToast('💼 GOLDKOFFER EINGESAMMELT! 10 Sek. lang 5× Ausgabetempo!', '#b8892e');
+        ui.showToast(
+          `💼 GOLDKOFFER EINGESAMMELT! ${dropRes.duration} Sek. lang ${dropRes.multiplier}× Ausgabetempo!`,
+          '#b8892e',
+        );
         nextGoldCaseSpawnIn = scheduleNextGoldCaseSpawn(false);
       }
     }
@@ -1374,7 +1376,7 @@ function tick(now = performance.now()) {
             activeZone.type === 'belt'
               ? automation.getBeltTargetPos()
               : automation.getElevatorTargetPos(),
-            gameState.meta.permUpgrades.billSize,
+            effectiveBillTier,
             2,
           );
         }
@@ -1397,7 +1399,7 @@ function tick(now = performance.now()) {
             world.cashParticles.spawn(
               WORLD_CONFIG.pickupZone.particleOrigin,
               handWorldPos,
-              gameState.meta.permUpgrades.billSize,
+              effectiveBillTier,
               2,
             );
           }
@@ -1424,7 +1426,7 @@ function tick(now = performance.now()) {
               world.cashParticles.spawn(
                 handWorldPos,
                 layout.counterTarget,
-                gameState.meta.permUpgrades.billSize,
+                effectiveBillTier,
                 2,
               );
             }
@@ -1468,7 +1470,7 @@ function tick(now = performance.now()) {
       automation.update(dt, {
         stats: autoStats,
         unlockedShopIds: gameState.run.unlockedShopIds,
-        billSizeLevel: gameState.meta.permUpgrades.billSize,
+        billSizeLevel: effectiveBillTier,
         activeZoneId: activeZone?.id ?? null,
         spentThisTick: autoRes.spent,
         onDeliverFX: handleAutoDeliverFX,

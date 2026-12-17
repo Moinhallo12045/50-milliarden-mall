@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import {
   SHOPS,
-  SPRINT_MULTIPLIER,
   getBillStyle,
   getEscalatorConveyorVz,
+  getSprintMultiplier,
   getWalkSpeed,
 } from './economy.js';
 import { drawTintedUELogo, onUELogoReady } from './ueLogo.js';
@@ -448,7 +448,7 @@ export function createPlayerController(camera) {
 
     if (isMoving) {
       const baseSpeed = getWalkSpeed(permUpgrades);
-      const speed = keys.sprint ? baseSpeed * SPRINT_MULTIPLIER : baseSpeed;
+      const speed = keys.sprint ? baseSpeed * getSprintMultiplier(permUpgrades) : baseSpeed;
 
       const forwardX = -Math.sin(yaw);
       const forwardZ = -Math.cos(yaw);
@@ -463,7 +463,7 @@ export function createPlayerController(camera) {
     }
 
     // Gegenläufige Rolltreppen-Physik mit weichem Einstiegs-Puffer (man ist am unteren/oberen Ende NIE gefangen!)
-    let conveyorVz = getEscalatorConveyorVz(surface);
+    let conveyorVz = getEscalatorConveyorVz(surface, permUpgrades);
     if (conveyorVz !== 0) {
       const distFromBottom = WORLD_CONFIG.rampStartZ - pos.z;
       const distFromTop = pos.z - WORLD_CONFIG.rampEndZ;

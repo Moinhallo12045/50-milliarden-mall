@@ -106,19 +106,13 @@
         </div>
       </div>
 
-      <!-- Oben Rechts: Banking-Modus, Hotkeys & 5 Schnell-Kauf-Chips -->
+      <!-- Oben Rechts: Banking-Modus & kompakte Hotkeys -->
       <div class="hud-card hud-top-right">
         <div class="hotkey-strip">
           <span id="hud-banking-mode" class="banking-pill">🖥️ Terminal am Van</span>
+          <span><kbd>U</kbd> Skilltree</span>
           <span><kbd>M</kbd> <span id="hud-mute-text">Ton An</span></span>
           <span><kbd>Esc</kbd> Pause</span>
-        </div>
-        <div class="quick-buy-row">
-          <span id="qb-capacity" class="qb-chip"><kbd>1</kbd> Kapa <b class="qb-cost">50</b></span>
-          <span id="qb-speed" class="qb-chip"><kbd>2</kbd> Speed <b class="qb-cost">180</b></span>
-          <span id="qb-checkout" class="qb-chip"><kbd>3</kbd> Kasse <b class="qb-cost">250</b></span>
-          <span id="qb-automation" class="qb-chip"><kbd>4</kbd> Auto <b class="qb-cost">1.200</b></span>
-          <span id="qb-pickup" class="qb-chip"><kbd>5</kbd> Aufheb. <b class="qb-cost">140</b></span>
         </div>
       </div>
 
@@ -157,7 +151,7 @@
       <!-- Unten Mitte: Aktive [Q]-Turbo-Anzeige -->
       <div id="hud-turbo-widget" class="hud-card hud-bottom-center hidden">
         <div class="turbo-head">
-          <span><kbd>Q</kbd> TURBO-BOOST (3× Kasse)</span>
+          <span><kbd>Q</kbd> TURBO-BOOST</span>
           <span id="hud-turbo-status" class="turbo-status">BEREIT</span>
         </div>
         <div class="progress-track thin">
@@ -168,7 +162,7 @@
       <!-- Unten Rechts: Cashback & Kronkorken -->
       <div class="hud-card hud-bottom-right">
         <div class="card-header-row">
-          <span class="card-label">CASHBACK (10 %)</span>
+          <span id="hud-cashback-label" class="card-label">CASHBACK (10 %)</span>
           <span id="hud-upgrade-ready" class="tag tag-brass hidden">Ab zum Terminal!</span>
         </div>
         <div id="hud-cashback" class="currency-value brass">0</div>
@@ -297,9 +291,9 @@
             <h3>1. Bargeld &amp; Skilltree</h3>
             <p>
               Hole Huebenthaler am gecrashten Transporter (<kbd>F</kbd>), gib sie in den Läden aus
-              und investiere dein <strong>10 %-Cashback</strong> am <strong>Terminal</strong> rechts
-              neben dem Van im <strong>Skilltree</strong> (oder per Schnell-Kauf
-              <kbd>1</kbd>–<kbd>5</kbd>).
+              und investiere dein <strong>Cashback</strong> am <strong>Terminal</strong> rechts
+              neben dem Van (oder überall mit <em>Smartphone-Banking</em> per <kbd>Tab</kbd>/<kbd>U</kbd>)
+              im <strong>Skilltree</strong>.
             </p>
           </div>
           <div class="howto-card">
@@ -315,10 +309,9 @@
             <div class="howto-icon">⚙️</div>
             <h3>3. Logistik &amp; Automatisierung</h3>
             <p>
-              Starte per Hand → heuere <strong>Helfer-Bots</strong> an (angeführt von Thomas) →
-              nutze <strong>Fließbänder</strong> (Lv. 1) und den <strong>1.-Stock-Aufzug</strong>
-              (Lv. 2) zum schnellen Abladen → ab <strong>Lv. 3</strong> übernimmt die
-              <strong>Vollautomatik</strong> direkt ab Van.
+              Starte per Hand → schalte <strong>EG-Fließbänder</strong>, den <strong>1.-Stock-Aufzug</strong>
+              und die <strong>Vollautomatik</strong> samt <strong>Drohnen-Schwarm</strong> frei –
+              flankiert von deiner <strong>Helfer-Crew</strong> rund um Thomas.
             </p>
           </div>
           <div class="howto-card">
@@ -567,8 +560,9 @@
           <div class="skilltree-legend-wrap">
             <h3>Skilltree</h3>
             <div class="skilltree-legend">
-              <span class="legend-chip legend-cashback">Gold = Basis-Stats (Cashback · [1]–[5])</span>
-              <span class="legend-chip legend-kk">Smaragd = Perks &amp; Crew (Kronkorken)</span>
+              <span class="legend-chip legend-cashback">Gold = Cashback</span>
+              <span class="legend-chip legend-kk">Smaragd = Kronkorken</span>
+              <span class="legend-chip legend-keystone">✦ = Meilenstein</span>
             </div>
           </div>
           <button id="btn-respec-kk" class="btn btn-ivory btn-sm" type="button">
@@ -576,14 +570,35 @@
           </button>
         </div>
 
-        <div class="skilltree-board">
-          <svg id="skilltree-svg" class="skilltree-svg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
-          <div class="skilltree-branch-tag branch-tl">Komfort &amp; Tempo</div>
-          <div class="skilltree-branch-tag branch-tr">Kasse &amp; Bonus</div>
-          <div class="skilltree-branch-tag branch-br">Kraft &amp; Turbo</div>
-          <div class="skilltree-branch-tag branch-bl">Automation &amp; Crew</div>
-          <div id="skilltree-core" class="skilltree-core"></div>
-          <div id="skilltree-nodes" class="skilltree-nodes"></div>
+        <div id="skilltree-board" class="skilltree-board">
+          <div class="skilltree-viewport">
+            <div id="skilltree-stage" class="skilltree-stage">
+              <svg id="skilltree-svg" class="skilltree-svg" viewBox="0 0 1760 660"></svg>
+              <div class="skilltree-quadrant-label q-tl">Komfort &amp; Tempo</div>
+              <div class="skilltree-quadrant-label q-tr">Kasse &amp; Bonus</div>
+              <div class="skilltree-quadrant-label q-bl">Automation &amp; Crew</div>
+              <div class="skilltree-quadrant-label q-br">Kraft &amp; Turbo</div>
+              <div id="skilltree-core" class="skilltree-core"></div>
+              <div id="skilltree-nodes" class="skilltree-nodes"></div>
+            </div>
+          </div>
+
+          <div class="skilltree-nav-bar" role="group" aria-label="Skilltree-Ansicht">
+            <button type="button" class="tree-pill active" data-tree-focus="center">Zentrum</button>
+            <button type="button" class="tree-pill" data-tree-focus="fit">Übersicht</button>
+            <button type="button" class="tree-pill pill-comfort" data-tree-focus="comfort">Komfort</button>
+            <button type="button" class="tree-pill pill-cash" data-tree-focus="cash">Kasse</button>
+            <button type="button" class="tree-pill pill-active" data-tree-focus="active">Kraft</button>
+            <button type="button" class="tree-pill pill-automation" data-tree-focus="automation">Automation</button>
+          </div>
+
+          <div class="skilltree-zoom-controls" role="group" aria-label="Zoom-Steuerung">
+            <button id="btn-tree-zoom-out" type="button" class="tree-zoom-btn" title="Herauszoomen">−</button>
+            <button id="btn-tree-zoom-label" type="button" class="tree-zoom-btn tree-zoom-readout" title="Auf 100 % setzen">100 %</button>
+            <button id="btn-tree-zoom-in" type="button" class="tree-zoom-btn" title="Heranzoomen">+</button>
+          </div>
+
+          <div class="skilltree-pan-hint">Ziehen zum Verschieben · Mausrad zoomt</div>
         </div>
 
         <div id="skilltree-inspector" class="skilltree-inspector">
@@ -591,8 +606,9 @@
             <div class="inspector-title-row">
               <strong id="insp-title">Wähle einen Skill-Knoten</strong>
               <span id="insp-branch" class="tag tag-ivory">Ast</span>
+              <span id="insp-tier" class="tag tag-ivory">Stufe 1</span>
               <span id="insp-currency" class="tag tag-brass">Cashback</span>
-              <span id="insp-level" class="upg-level">Lv. 0</span>
+              <span id="insp-level" class="upg-level">Lv. 0 / 1</span>
             </div>
             <div id="insp-desc" class="upg-effect">
               Klick wählt einen Knoten aus · Doppelklick oder Buttons rechts zum Kaufen (+1 / MAX).

@@ -101,7 +101,7 @@ export function resolveMenuKeyAction({
     return { type: 'ignore', preventDefault: false };
   }
 
-  // Bei offenem Untermenü keine Spiel-Hotkeys (U / Tab / F / Q / M / 1–5 / WASD) durchreichen!
+  // Bei offenem Untermenü keine Spiel-Hotkeys (U / Tab / F / Q / M / WASD) durchreichen!
   if (openSubModal) {
     return { type: 'noop', preventDefault: code === 'Tab' };
   }
@@ -160,25 +160,6 @@ export function resolveMenuKeyAction({
   // [M] Stummschalten (überall außer in Textfeldern/Untermenüs)
   if (code === 'KeyM' && !repeat) {
     return { type: 'toggleMute', preventDefault: false };
-  }
-
-  // [1]–[5] Basis-Upgrades (im Spiel, Terminal oder Skilltree)
-  if (!repeat && (phase === 'playing' || phase === 'upgrades' || phase === 'prestige')) {
-    const keyMap = {
-      Digit1: 'capacity',
-      Digit2: 'speed',
-      Digit3: 'checkout',
-      Digit4: 'automation',
-      Digit5: 'pickup',
-    };
-    if (keyMap[code]) {
-      return {
-        type: 'quickBuy',
-        upgradeId: keyMap[code],
-        checkAccess: phase === 'playing',
-        preventDefault: false,
-      };
-    }
   }
 
   // Alle anderen Tasten nur im Spiel an die Bewegungssteuerung weitergeben

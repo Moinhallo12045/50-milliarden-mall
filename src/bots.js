@@ -8,11 +8,13 @@ import {
 } from './characterRig.js';
 import {
   DEFAULT_BOT_NAMES,
-  ESCALATOR_SPEED,
   LOCKED_FIRST_BOT_NAME,
   getBillStyle,
   getBotStats,
+  getEscalatorSpeed,
   getHighestUnlockedShop,
+  getThomasBreakDuration,
+  getTotalBotCount,
 } from './economy.js';
 import { SHOP_LAYOUTS, WORLD_CONFIG, getRampY } from './world.js';
 
@@ -282,7 +284,7 @@ export function createBotManager(scene) {
     }
   }
 
-  function moveAlongWaypoints(bot, speed, dt, holdingCash) {
+  function moveAlongWaypoints(bot, speed, dt, holdingCash, escalatorSpeed) {
     if (bot.wpIndex >= bot.waypoints.length) return true;
     const wp = bot.waypoints[bot.wpIndex];
     const pos = bot.mesh.position;
@@ -291,7 +293,7 @@ export function createBotManager(scene) {
     const dist = Math.hypot(dx, dz);
 
     const isOnEscalator = wp.mode === 'rampUp' || wp.mode === 'rampDown';
-    const effectiveSpeed = isOnEscalator ? speed + ESCALATOR_SPEED : speed;
+    const effectiveSpeed = isOnEscalator ? speed + escalatorSpeed : speed;
 
     if (dist < 0.25) {
       pos.x = wp.x;
@@ -323,14 +325,16 @@ export function createBotManager(scene) {
   }
 
   function update(dt, { permUpgrades, runSpent, buffs, botNames, onBotSpend, onBotBubble }) {
-    const targetCount = permUpgrades.bots ?? 0;
+    const targetCount = getTotalBotCount(permUpgrades);
     if (bots.length !== targetCount) {
       syncCount(targetCount, botNames);
     }
     if (bots.length === 0) return;
 
     const bestShop = getHighestUnlockedShop(runSpent);
-    const billStyle = getBillStyle(permUpgrades.billSize);
+    const billStyle = getBillStyle(permUpgrades);
+    const escalatorSpeed = getEscalatorSpeed(permUpgrades);
+    const thomasBreakDur = getThomasBreakDuration(permUpgrades);
     const billColorChanged = lastBillColor !== billStyle.color;
     if (billColorChanged) {
       lastBillColor = billStyle.color;
@@ -353,7 +357,7 @@ export function createBotManager(scene) {
         }
         bot.thomasBreakCooldown -= dt;
         if (bot.thomasBreakCooldown <= 0) {
-          bot.thomasBreakTimer = 3.2;
+          bot.thomasBreakTimer = thomasBreakDur;
           bot.thomasBreakCooldown = 17 + Math.random() * 8;
           if (onBotBubble) {
             const line =
@@ -380,7 +384,7 @@ export function createBotManager(scene) {
         }
       } else if (bot.state === 'toShop') {
         bot.mesh.userData.cashStack.visible = true;
-        const arrived = moveAlongWaypoints(bot, stats.moveSpeed, dt, true);
+        const arrived = moveAlongWaypoints(bot, stats.moveSpeed, dt, true, escalatorSpeed);
         if (arrived) {
           bot.state = 'spending';
         }
@@ -420,7 +424,7 @@ export function createBotManager(scene) {
         }
       } else if (bot.state === 'toTruck') {
         bot.mesh.userData.cashStack.visible = false;
-        const arrived = moveAlongWaypoints(bot, stats.moveSpeed, dt, false);
+        const arrived = moveAlongWaypoints(bot, stats.moveSpeed, dt, false, escalatorSpeed);
         if (arrived) {
           bot.state = 'pickingUp';
         }

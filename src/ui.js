@@ -19,20 +19,21 @@ import {
 } from './feedback.js';
 import { checkForAppUpdate } from './updates.js';
 import {
-  CASHBACK_UPGRADE_IDS,
   DEFAULT_BOT_NAMES,
   GOAL_AMOUNT,
   LOCKED_FIRST_BOT_NAME,
+  MALL_PHANTOM_DELAY_BONUS,
   PERM_UPGRADES,
   PERM_UPGRADE_IDS,
   POLICE_DELAY_PER_LEVEL,
   SHOPS,
+  SKILLTREE_STAGE,
   SKILL_BRANCHES,
   SLOT_MAX_SPINS_PER_RUN,
   SLOT_MIN_BET,
   SPEEDRUN_LEGEND_SECONDS,
   SPEEDRUN_TARGET_SECONDS,
-  TURBO_COOLDOWN,
+  TRAFFIC_JAM_DELAY_PER_LEVEL,
   calculateKronkorken,
   calculateMaxAffordableUpgrade,
   calculateTotalInvested,
@@ -42,8 +43,11 @@ import {
   getAutomationStats,
   getBillStyle,
   getBillValueMultiplier,
+  getBotEfficiencyMultiplier,
+  getCashbackRate,
   getCheckoutMultiplier,
-  getEffectiveAutomationLevel,
+  getEscalatorSpeed,
+  getGoldCaseConfig,
   getHighestUnlockedShop,
   getLogisticsCapacityMultiplier,
   getLogisticsSpeedMultiplier,
@@ -53,6 +57,10 @@ import {
   getPickupRate,
   getRunDuration,
   getShopSpendRate,
+  getSprintMultiplier,
+  getThomasBreakDuration,
+  getTotalBotCount,
+  getTurboConfig,
   getWalkSpeed,
   isPermUpgradeUnlocked,
   isShopUnlocked,
@@ -279,12 +287,6 @@ export function createUIController({
     eventArrowText: document.getElementById('hud-event-arrow-text'),
     bankingMode: document.getElementById('hud-banking-mode'),
     muteText: document.getElementById('hud-mute-text'),
-    quickBuyRow: document.querySelector('.quick-buy-row'),
-    qbCapacity: document.getElementById('qb-capacity'),
-    qbSpeed: document.getElementById('qb-speed'),
-    qbCheckout: document.getElementById('qb-checkout'),
-    qbAutomation: document.getElementById('qb-automation'),
-    qbPickup: document.getElementById('qb-pickup'),
     crosshair: document.getElementById('crosshair'),
     prompt: document.getElementById('hud-prompt'),
     promptText: document.getElementById('hud-prompt-text'),
@@ -300,6 +302,7 @@ export function createUIController({
     turboWidget: document.getElementById('hud-turbo-widget'),
     turboStatus: document.getElementById('hud-turbo-status'),
     turboFill: document.getElementById('hud-turbo-fill'),
+    cashbackLabel: document.getElementById('hud-cashback-label'),
     cashback: document.getElementById('hud-cashback'),
     upgradeReady: document.getElementById('hud-upgrade-ready'),
     kronkorken: document.getElementById('hud-kronkorken'),
@@ -422,11 +425,18 @@ export function createUIController({
     prestigeBestRun: document.getElementById('prestige-best-run'),
     prestigeBotSpent: document.getElementById('prestige-bot-spent'),
     btnRespecKk: document.getElementById('btn-respec-kk'),
+    skilltreeBoard: document.getElementById('skilltree-board'),
+    skilltreeStage: document.getElementById('skilltree-stage'),
     skilltreeCore: document.getElementById('skilltree-core'),
     skilltreeSvg: document.getElementById('skilltree-svg'),
     skilltreeNodes: document.getElementById('skilltree-nodes'),
+    btnTreeZoomIn: document.getElementById('btn-tree-zoom-in'),
+    btnTreeZoomOut: document.getElementById('btn-tree-zoom-out'),
+    btnTreeZoomLabel: document.getElementById('btn-tree-zoom-label'),
+    treeFocusBtns: Array.from(document.querySelectorAll('.tree-pill')),
     inspTitle: document.getElementById('insp-title'),
     inspBranch: document.getElementById('insp-branch'),
+    inspTier: document.getElementById('insp-tier'),
     inspCurrency: document.getElementById('insp-currency'),
     inspLevel: document.getElementById('insp-level'),
     inspDesc: document.getElementById('insp-desc'),
@@ -1402,7 +1412,7 @@ export function createUIController({
     }
 
     // Bot-Namen-Editor: Bot #1 ist IMMER gesperrt auf „Thomas“!
-    const countToShow = Math.max(6, Math.min(DEFAULT_BOT_NAMES.length, (meta.permUpgrades.bots || 0) + 4));
+    const countToShow = Math.max(6, Math.min(DEFAULT_BOT_NAMES.length, getTotalBotCount(meta.permUpgrades) + 4));
     el.settingsBotNamesList.textContent = '';
 
     for (let i = 0; i < countToShow; i++) {
@@ -1440,13 +1450,250 @@ export function createUIController({
     }
   }
 
+  // =========================================================================
+  // INTERAKTIVE PAN-&-ZOOM-KAMERA FÜR DEN SKILLTREE
+  // =========================================================================
+  const treeCam = {
+    x: 0,
+    y: 0,
+    scale: 0.84,
+    initialized: false,
+    wasOpen: false,
+    activeFocus: 'center',
+    pointerId: null,
+    dragging: false,
+    startX: 0,
+    startY: 0,
+    originX: 0,
+    originY: 0,
+    suppressClickUntil: 0,
+  };
+
+  function getTreeBoardMetrics() {
+    const bw = el.skilltreeBoard?.clientWidth || 1140;
+    const bh = el.skilltreeBoard?.clientHeight || 360;
+    const padTop = 44;
+    const padBottom = 18;
+    const padX = 20;
+    const fitScale = Math.min(
+      (bw - padX * 2) / SKILLTREE_STAGE.width,
+      (bh - padTop - padBottom) / SKILLTREE_STAGE.height,
+    );
+    return { bw, bh, fitScale: Math.max(0.35, Math.min(1.0, fitScale)) };
+  }
+
+  function setActiveTreeFocusPill(focusName) {
+    treeCam.activeFocus = focusName;
+    for (const btn of el.treeFocusBtns) {
+      btn.classList.toggle('active', Boolean(focusName) && btn.dataset.treeFocus === focusName);
+    }
+  }
+
+  function clampTreeCamera(x, y, scale) {
+    const { bw, bh, fitScale } = getTreeBoardMetrics();
+    const minScale = Math.max(0.42, fitScale * 0.86);
+    const maxScale = 1.65;
+    const s = Math.max(minScale, Math.min(maxScale, scale));
+    const sw = SKILLTREE_STAGE.width * s;
+    const sh = SKILLTREE_STAGE.height * s;
+    const marginX = 90;
+    const marginY = 72;
+
+    let nx = x;
+    let ny = y;
+    if (sw <= bw - 24) {
+      nx = (bw - sw) * 0.5;
+    } else {
+      const minX = bw - sw - marginX;
+      const maxX = marginX;
+      nx = Math.max(minX, Math.min(maxX, x));
+    }
+    if (sh <= bh - 48) {
+      ny = 24 + (bh - 24 - sh) * 0.5;
+    } else {
+      const minY = bh - sh - marginY;
+      const maxY = marginY;
+      ny = Math.max(minY, Math.min(maxY, y));
+    }
+    return { x: nx, y: ny, scale: s };
+  }
+
+  function applyTreeTransform(smooth = false) {
+    if (!el.skilltreeStage) return;
+    el.skilltreeStage.classList.toggle('smooth-pan', smooth);
+    el.skilltreeStage.style.transform = `translate3d(${treeCam.x.toFixed(1)}px, ${treeCam.y.toFixed(1)}px, 0) scale(${treeCam.scale.toFixed(4)})`;
+    if (el.btnTreeZoomLabel) {
+      el.btnTreeZoomLabel.textContent = `${Math.round(treeCam.scale * 100)} %`;
+    }
+  }
+
+  function focusTreePoint(stageX, stageY, targetScale, { smooth = true, focusTag = null } = {}) {
+    const { bw, bh } = getTreeBoardMetrics();
+    const rawX = bw * 0.5 - stageX * targetScale;
+    const rawY = bh * 0.5 + 14 - stageY * targetScale;
+    const clamped = clampTreeCamera(rawX, rawY, targetScale);
+    treeCam.x = clamped.x;
+    treeCam.y = clamped.y;
+    treeCam.scale = clamped.scale;
+    treeCam.initialized = true;
+    setActiveTreeFocusPill(focusTag);
+    applyTreeTransform(smooth);
+  }
+
+  function focusTreeFit({ smooth = true } = {}) {
+    const { bw, bh, fitScale } = getTreeBoardMetrics();
+    const sw = SKILLTREE_STAGE.width * fitScale;
+    const sh = SKILLTREE_STAGE.height * fitScale;
+    const clamped = clampTreeCamera((bw - sw) * 0.5, 22 + (bh - 22 - sh) * 0.5, fitScale);
+    treeCam.x = clamped.x;
+    treeCam.y = clamped.y;
+    treeCam.scale = clamped.scale;
+    treeCam.initialized = true;
+    setActiveTreeFocusPill('fit');
+    applyTreeTransform(smooth);
+  }
+
+  function focusTreeCenter({ smooth = true } = {}) {
+    const { bw, fitScale } = getTreeBoardMetrics();
+    const comfortableScale = Math.max(fitScale * 1.18, Math.min(0.92, bw / 1360));
+    focusTreePoint(SKILLTREE_STAGE.coreX - 18, SKILLTREE_STAGE.coreY, comfortableScale, {
+      smooth,
+      focusTag: 'center',
+    });
+  }
+
+  function focusTreeBranch(branchId, { smooth = true } = {}) {
+    const b = SKILL_BRANCHES[branchId];
+    if (!b) return;
+    const { bw, bh } = getTreeBoardMetrics();
+    const branchScale = Math.min(0.96, Math.max(0.72, Math.min(bw / 1180, bh / 410)));
+    focusTreePoint(b.focusX, b.focusY, branchScale, { smooth, focusTag: branchId });
+  }
+
+  function zoomTreeAt(factor, clientX = null, clientY = null, { smooth = false } = {}) {
+    if (!el.skilltreeBoard) return;
+    const rect = el.skilltreeBoard.getBoundingClientRect();
+    const anchorX = clientX !== null ? clientX - rect.left : rect.width * 0.5;
+    const anchorY = clientY !== null ? clientY - rect.top : rect.height * 0.5;
+    const stageX = (anchorX - treeCam.x) / treeCam.scale;
+    const stageY = (anchorY - treeCam.y) / treeCam.scale;
+    const nextScale = treeCam.scale * factor;
+    const prelim = clampTreeCamera(
+      anchorX - stageX * nextScale,
+      anchorY - stageY * nextScale,
+      nextScale,
+    );
+    // Wenn Scale an Grenze geklemmt wurde, Anker exakt auf geklemmte Scale nachrechnen
+    const finalCam = clampTreeCamera(
+      anchorX - stageX * prelim.scale,
+      anchorY - stageY * prelim.scale,
+      prelim.scale,
+    );
+    treeCam.x = finalCam.x;
+    treeCam.y = finalCam.y;
+    treeCam.scale = finalCam.scale;
+    setActiveTreeFocusPill(null);
+    applyTreeTransform(smooth);
+  }
+
+  // Pan-&-Zoom-Events am Skilltree-Board
+  if (el.skilltreeBoard) {
+    el.skilltreeBoard.addEventListener(
+      'wheel',
+      (ev) => {
+        ev.preventDefault();
+        const factor = ev.deltaY < 0 ? 1.13 : 1 / 1.13;
+        zoomTreeAt(factor, ev.clientX, ev.clientY, { smooth: false });
+      },
+      { passive: false },
+    );
+
+    el.skilltreeBoard.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0) return;
+      if (ev.target.closest('.skilltree-nav-bar, .skilltree-zoom-controls')) return;
+      treeCam.pointerId = ev.pointerId;
+      treeCam.dragging = false;
+      treeCam.startX = ev.clientX;
+      treeCam.startY = ev.clientY;
+      treeCam.originX = treeCam.x;
+      treeCam.originY = treeCam.y;
+    });
+
+    window.addEventListener('pointermove', (ev) => {
+      if (treeCam.pointerId === null || ev.pointerId !== treeCam.pointerId) return;
+      const dx = ev.clientX - treeCam.startX;
+      const dy = ev.clientY - treeCam.startY;
+      if (!treeCam.dragging && Math.hypot(dx, dy) > 5) {
+        treeCam.dragging = true;
+        el.skilltreeBoard.classList.add('dragging');
+      }
+      if (treeCam.dragging) {
+        const clamped = clampTreeCamera(treeCam.originX + dx, treeCam.originY + dy, treeCam.scale);
+        treeCam.x = clamped.x;
+        treeCam.y = clamped.y;
+        setActiveTreeFocusPill(null);
+        applyTreeTransform(false);
+      }
+    });
+
+    const endTreeDrag = (ev) => {
+      if (treeCam.pointerId === null || ev.pointerId !== treeCam.pointerId) return;
+      if (treeCam.dragging) {
+        treeCam.suppressClickUntil = performance.now() + 180;
+        el.skilltreeBoard.classList.remove('dragging');
+      }
+      treeCam.pointerId = null;
+      treeCam.dragging = false;
+    };
+    window.addEventListener('pointerup', endTreeDrag);
+    window.addEventListener('pointercancel', endTreeDrag);
+
+    el.skilltreeBoard.addEventListener('dblclick', (ev) => {
+      if (ev.target.closest('.skill-node, .skilltree-nav-bar, .skilltree-zoom-controls')) return;
+      focusTreeCenter({ smooth: true });
+    });
+  }
+
+  for (const btn of el.treeFocusBtns) {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.treeFocus;
+      if (target === 'fit') focusTreeFit({ smooth: true });
+      else if (target === 'center') focusTreeCenter({ smooth: true });
+      else focusTreeBranch(target, { smooth: true });
+    });
+  }
+  el.btnTreeZoomIn?.addEventListener('click', () => zoomTreeAt(1.2, null, null, { smooth: true }));
+  el.btnTreeZoomOut?.addEventListener('click', () => zoomTreeAt(1 / 1.2, null, null, { smooth: true }));
+  el.btnTreeZoomLabel?.addEventListener('click', () => {
+    focusTreePoint(SKILLTREE_STAGE.coreX - 18, SKILLTREE_STAGE.coreY, 1.0, {
+      smooth: true,
+      focusTag: null,
+    });
+  });
+
   function getPermUpgradePreviewText(key) {
     const { meta, run } = gameState;
     const perm = meta.permUpgrades;
     const def = PERM_UPGRADES[key];
     const level = perm[key] ?? 0;
     const isMax = level >= def.maxLevel;
+    const nextPerm = { ...perm, [key]: level + 1 };
 
+    // Ast 1: Komfort & Tempo
+    if (key === 'speed' || key === 'sprintShoes') {
+      const curSpd = getWalkSpeed(perm).toFixed(1).replace('.', ',');
+      const curSprint = getSprintMultiplier(perm).toFixed(2).replace('.', ',');
+      if (isMax) {
+        return key === 'sprintShoes'
+          ? `${curSpd} m/s • Sprint ×${curSprint} (MAX)`
+          : `${curSpd} m/s (MAX)`;
+      }
+      const nxtSpd = getWalkSpeed(nextPerm).toFixed(1).replace('.', ',');
+      const nxtSprint = getSprintMultiplier(nextPerm).toFixed(2).replace('.', ',');
+      return key === 'sprintShoes'
+        ? `${curSpd} m/s (Sprint ×${curSprint}) → ${nxtSpd} m/s (Sprint ×${nxtSprint})`
+        : `${curSpd} m/s → ${nxtSpd} m/s`;
+    }
     if (key === 'autoInteract') {
       return isMax
         ? 'Aktiv: Automatisches Aufnehmen & Ausgeben'
@@ -1454,100 +1701,174 @@ export function createUIController({
     }
     if (key === 'mobileBanking') {
       return isMax
-        ? 'Aktiv: Skilltree ([Tab]/[U]) & [1]–[5] überall nutzbar'
+        ? 'Aktiv: Skilltree ([Tab]/[U]) von überall nutzbar'
         : 'Nur am Van-Terminal → Überall in der Mall nutzbar';
     }
-    if (key === 'goldCaseDrops') {
+    if (key === 'escalatorExpress') {
+      const curEsc = getEscalatorSpeed(perm).toFixed(1).replace('.', ',');
+      const nxtEsc = getEscalatorSpeed(nextPerm).toFixed(1).replace('.', ',');
       return isMax
-        ? 'Aktiv: Goldkoffer alle 20–30 s (10 s lang 5× Tempo)'
-        : 'Aus → Goldkoffer am Van (10 s lang 5× Ausgabetempo)';
+        ? `Rolltreppen: ${curEsc} m/s • +18 % Lauftempo aktiv`
+        : `Rolltreppen: ${curEsc} m/s → ${nxtEsc} m/s (+18 % Lauftempo)`;
     }
-    if (key === 'turboSkill') {
+    if (key === 'policeDelay' || key === 'trafficJam') {
+      const curSec = getRunDuration(perm);
+      const step = key === 'policeDelay' ? POLICE_DELAY_PER_LEVEL : TRAFFIC_JAM_DELAY_PER_LEVEL;
       return isMax
-        ? 'Aktiv: [Q] gibt 6 s lang 3× Kassier-Tempo (25 s CD)'
-        : 'Aus → Aktive [Q]-Taste (6 s 3× Tempo, 25 s Cooldown)';
+        ? `${curSec} Sek. Laufzeit (MAX)`
+        : `${curSec} Sek. → ${curSec + step} Sek.`;
     }
-    if (key === 'billSize') {
-      const curStyle = getBillStyle(level);
+    if (key === 'mallPhantom') {
+      const curSec = getRunDuration(perm);
+      return isMax
+        ? `Aktiv: ${curSec} Sek. Laufzeit & Tempo-Boost`
+        : `${curSec} Sek. → ${curSec + MALL_PHANTOM_DELAY_BONUS} Sek. (+38 % Tempo & Sprint)`;
+    }
+
+    // Ast 2: Kasse & Bonus
+    if (key === 'checkout' || key === 'expressScanner' || key === 'vipCheckout') {
+      const curFmt = getCheckoutMultiplier(perm).toFixed(2).replace('.', ',');
+      if (isMax) return `Kassier-Multiplikator: ×${curFmt} (MAX)`;
+      const nxtFmt = getCheckoutMultiplier(nextPerm).toFixed(2).replace('.', ',');
+      return `Kassier-Multiplikator: ×${curFmt} → ×${nxtFmt}`;
+    }
+    if (key === 'billSize' || key === 'vipBills') {
+      const curStyle = getBillStyle(perm);
       const curMult = getBillValueMultiplier(perm);
       if (isMax) {
         return `${curStyle.name} (×${formatInteger(curMult)} – MAX)`;
       }
-      const nxtStyle = getBillStyle(level + 1);
-      return `${curStyle.name} (×${formatInteger(curMult)}) → ${nxtStyle.name} (×${formatInteger(curMult * 2)})`;
+      const nxtStyle = getBillStyle(nextPerm);
+      const nxtMult = getBillValueMultiplier(nextPerm);
+      return `${curStyle.name} (×${formatInteger(curMult)}) → ${nxtStyle.name} (×${formatInteger(nxtMult)})`;
     }
-    if (key === 'policeDelay') {
-      const curSec = getRunDuration(perm);
+    if (key === 'goldCaseDrops') {
+      const cfg = getGoldCaseConfig(perm);
       return isMax
-        ? `${curSec} Sek. Laufzeit (MAX)`
-        : `${curSec} Sek. → ${curSec + POLICE_DELAY_PER_LEVEL} Sek.`;
+        ? `Aktiv: Goldkoffer alle ${cfg.spawnMinSec}–${cfg.spawnMaxSec} s (${cfg.duration} s lang 5×)`
+        : 'Aus → Goldkoffer am Van (10 s lang 5× Ausgabetempo)';
     }
-    if (key === 'capacity') {
+    if (key === 'goldCaseMagnet') {
+      return isMax
+        ? 'Aktiv: Alle 14–22 s • 14 s Dauer • Magnet-Radius 3,8 m'
+        : '20–30 s / 10 s Dauer → 14–22 s / 14 s Dauer + Magnet-Radius';
+    }
+    if (key === 'cashbackCard') {
+      const curPct = Math.round(getCashbackRate(perm) * 100);
+      if (isMax) return `Cashback-Quote: ${curPct} % (MAX)`;
+      const nxtPct = Math.round(getCashbackRate(nextPerm) * 100);
+      return `Cashback-Quote: ${curPct} % → ${nxtPct} %`;
+    }
+    if (key === 'blackCard') {
+      const curPct = Math.round(getCashbackRate(perm) * 100);
+      const nxtPct = Math.round(getCashbackRate(nextPerm) * 100);
+      return isMax
+        ? `Aktiv: ×2 Scheinwert, +50 % Kasse & ${curPct} % Cashback`
+        : `Scheinwert ×2, Kasse +50 %, Cashback ${curPct} % → ${nxtPct} %`;
+    }
+
+    // Ast 3: Kraft & Turbo
+    if (key === 'capacity' || key === 'moneyTrolley') {
       const cur = getMaxCapacity(perm);
-      if (isMax) {
-        return `Tragekapazität: ${formatAmountNumber(cur)} Huebenthaler (MAX)`;
-      }
-      const nxt = getMaxCapacity({ ...perm, capacity: level + 1 });
+      if (isMax) return `Tragekapazität: ${formatAmountNumber(cur)} Huebenthaler (MAX)`;
+      const nxt = getMaxCapacity(nextPerm);
       return `Tragekapazität: ${formatAmountNumber(cur)} → ${formatAmountNumber(nxt)} Huebenthaler`;
     }
-    if (key === 'speed') {
-      const cur = getWalkSpeed(perm);
-      const curFmt = cur.toFixed(1).replace('.', ',');
-      if (isMax) return `${curFmt} m/s (MAX)`;
-      const nxtFmt = getWalkSpeed({ ...perm, speed: level + 1 }).toFixed(1).replace('.', ',');
-      return `${curFmt} m/s → ${nxtFmt} m/s`;
-    }
-    if (key === 'checkout') {
-      const cur = getCheckoutMultiplier(perm);
-      const curFmt = cur.toFixed(2).replace('.', ',');
-      if (isMax) return `Kassier-Multiplikator: ×${curFmt} (MAX)`;
-      const nxtFmt = getCheckoutMultiplier({ ...perm, checkout: level + 1 }).toFixed(2).replace('.', ',');
-      return `Kassier-Multiplikator: ×${curFmt} → ×${nxtFmt}`;
-    }
-    if (key === 'pickup') {
+    if (key === 'pickup' || key === 'bulkScoop') {
       const cur = getPickupRate(perm);
       if (isMax) return `Aufhebe-Tempo: ${formatAmountNumber(cur)}/s (MAX)`;
-      const nxt = getPickupRate({ ...perm, pickup: level + 1 });
+      const nxt = getPickupRate(nextPerm);
       return `Aufhebe-Tempo: ${formatAmountNumber(cur)}/s → ${formatAmountNumber(nxt)}/s`;
     }
-    if (key === 'automation') {
-      const effLv = getEffectiveAutomationLevel(perm);
-      const curStats = getAutomationStats(perm, run.runSpent);
-      const shopRef = curStats.targetShop?.shortName || 'Top-Laden';
+    if (key === 'forkliftPallet' || key === 'hyperHands') {
+      const curCap = getMaxCapacity(perm);
+      const curPick = getPickupRate(perm);
       if (isMax) {
-        return `Vollautomatik (an ${shopRef}): ${formatAmountNumber(curStats.throughputPerSec)}/s (MAX)`;
+        return `Kapa: ${formatAmountNumber(curCap)} • Aufheben: ${formatAmountNumber(curPick)}/s (MAX)`;
       }
-      const nxtStats = getAutomationStats({ ...perm, automation: level + 1 }, run.runSpent);
-      if (effLv === 0) {
-        return `Handarbeit → EG-Bänder-Einwurf (${formatAmountNumber(nxtStats.beltUnloadRate)}/s an ${nxtStats.targetShop.shortName})`;
-      }
-      if (effLv === 1) {
-        return `EG-Bänder → + 1.-OG-Aufzug (${formatAmountNumber(nxtStats.autoUnloadRate)}/s an ${nxtStats.targetShop.shortName})`;
-      }
-      if (effLv === 2) {
-        return `Teilautomatik → Vollautomatik ab Van (${formatAmountNumber(nxtStats.throughputPerSec)}/s an ${nxtStats.targetShop.shortName})`;
-      }
-      return `Vollautomatik (${shopRef}): ${formatAmountNumber(curStats.throughputPerSec)}/s → ${formatAmountNumber(nxtStats.throughputPerSec)}/s`;
+      const nxtCap = getMaxCapacity(nextPerm);
+      const nxtPick = getPickupRate(nextPerm);
+      return `Kapa: ${formatAmountNumber(curCap)} → ${formatAmountNumber(nxtCap)} • Aufheben: ${formatAmountNumber(curPick)}/s → ${formatAmountNumber(nxtPick)}/s`;
     }
-    if (key === 'bots') {
-      const nextCount = level + 1;
-      const curLabel = level === 1 ? '1 Bot' : `${level} Bots`;
-      const nextLabel = nextCount === 1 ? '1 Bot' : `${nextCount} Bots`;
+    if (key === 'turboSkill') {
+      const cfg = getTurboConfig(perm);
+      const multFmt = Number.isInteger(cfg.multiplier) ? cfg.multiplier : cfg.multiplier.toFixed(1).replace('.', ',');
       return isMax
-        ? `${level} aktive Bots (MAX)`
-        : `${curLabel} → ${nextLabel} (nächster: ${meta.botNames[level] ?? `Bot ${nextCount}`})`;
+        ? `Aktiv: [Q] gibt ${cfg.duration} s lang ${multFmt}× Kasse (${cfg.cooldown} s CD)`
+        : 'Aus → Aktive [Q]-Taste (6 s lang 3× Kasse, 25 s Cooldown)';
+    }
+    if (key === 'turboOverclock') {
+      const cur = getTurboConfig(perm);
+      const curM = cur.multiplier.toFixed(1).replace('.', ',');
+      if (isMax) return `Turbo: ${cur.duration} s • ×${curM} • ${cur.cooldown} s CD (MAX)`;
+      const nxt = getTurboConfig(nextPerm);
+      const nxtM = nxt.multiplier.toFixed(1).replace('.', ',');
+      return `${cur.duration} s (×${curM}, ${cur.cooldown} s CD) → ${nxt.duration} s (×${nxtM}, ${nxt.cooldown} s CD)`;
+    }
+
+    // Ast 4: Automation & Crew
+    if (key === 'conveyorEG') {
+      const nxtStats = getAutomationStats(nextPerm, run.runSpent);
+      return isMax
+        ? `Aktiv: EG-Band-Einwurf (${formatAmountNumber(getAutomationStats(perm, run.runSpent).beltUnloadRate)}/s)`
+        : `Handarbeit → EG-Bänder-Einwurf (${formatAmountNumber(nxtStats.beltUnloadRate)}/s an ${nxtStats.targetShop.shortName})`;
+    }
+    if (key === 'moneyElevator') {
+      const nxtStats = getAutomationStats(nextPerm, run.runSpent);
+      return isMax
+        ? `Aktiv: 1.-OG-Aufzug (${formatAmountNumber(getAutomationStats(perm, run.runSpent).autoUnloadRate)}/s)`
+        : `Nur EG → + 1.-OG-Aufzug (${formatAmountNumber(nxtStats.autoUnloadRate)}/s an ${nxtStats.targetShop.shortName})`;
+    }
+    if (key === 'fullAutomation') {
+      const curStats = getAutomationStats(perm, run.runSpent);
+      const nxtStats = getAutomationStats(nextPerm, run.runSpent);
+      return isMax
+        ? `Aktiv: Vollautomatik (${formatAmountNumber(curStats.throughputPerSec)}/s an ${curStats.targetShop.shortName})`
+        : `Teilautomatik → Vollautomatik ab Van (${formatAmountNumber(nxtStats.throughputPerSec)}/s an ${nxtStats.targetShop.shortName})`;
     }
     if (key === 'logisticsSpeed') {
       const curFmt = getLogisticsSpeedMultiplier(perm).toFixed(2).replace('.', ',');
-      if (isMax) return `×${curFmt} Tempo (MAX)`;
-      const nxtFmt = getLogisticsSpeedMultiplier({ ...perm, logisticsSpeed: level + 1 }).toFixed(2).replace('.', ',');
-      return `×${curFmt} Tempo → ×${nxtFmt} Tempo`;
+      if (isMax) return `×${curFmt} Logistik-Tempo (MAX)`;
+      const nxtFmt = getLogisticsSpeedMultiplier(nextPerm).toFixed(2).replace('.', ',');
+      return `×${curFmt} → ×${nxtFmt} Logistik-Tempo`;
     }
     if (key === 'logisticsCapacity') {
       const curFmt = getLogisticsCapacityMultiplier(perm).toFixed(2).replace('.', ',');
-      if (isMax) return `×${curFmt} Kapa (MAX)`;
-      const nxtFmt = getLogisticsCapacityMultiplier({ ...perm, logisticsCapacity: level + 1 }).toFixed(2).replace('.', ',');
-      return `×${curFmt} Kapa → ×${nxtFmt} Kapa`;
+      const curStats = getAutomationStats(perm, run.runSpent);
+      if (isMax) return `×${curFmt} Kapa • ${formatAmountNumber(curStats.throughputPerSec)}/s (MAX)`;
+      const nxtFmt = getLogisticsCapacityMultiplier(nextPerm).toFixed(2).replace('.', ',');
+      const nxtStats = getAutomationStats(nextPerm, run.runSpent);
+      return `×${curFmt} → ×${nxtFmt} Kapa (${formatAmountNumber(nxtStats.throughputPerSec)}/s)`;
+    }
+    if (key === 'quantumLogistics') {
+      const curStats = getAutomationStats(perm, run.runSpent);
+      const nxtStats = getAutomationStats(nextPerm, run.runSpent);
+      return isMax
+        ? `Aktiv: Quanten-Netz (${formatAmountNumber(curStats.throughputPerSec)}/s • 0,5 s Umschaltzeit)`
+        : `${formatAmountNumber(curStats.throughputPerSec)}/s → ${formatAmountNumber(nxtStats.throughputPerSec)}/s (Umschaltzeit halbiert)`;
+    }
+    if (key === 'bots') {
+      const totalCur = getTotalBotCount(perm);
+      const nextBotIdx = level;
+      const nextName = meta.botNames[nextBotIdx] ?? `Bot #${nextBotIdx + 1}`;
+      return isMax
+        ? `Starter-Crew voll (${totalCur} Bots aktiv)`
+        : `${totalCur} ${totalCur === 1 ? 'Bot' : 'Bots'} → ${totalCur + 1} Bots (nächster: ${nextName})`;
+    }
+    if (key === 'crewExpansion') {
+      const totalCur = getTotalBotCount(perm);
+      const totalNxt = getTotalBotCount(nextPerm);
+      return isMax
+        ? `Volle Profi-Crew (${totalCur} Bots aktiv – MAX)`
+        : `${totalCur} Bots → ${totalNxt} Bots (+2 Helfer)`;
+    }
+    if (key === 'speziFuel') {
+      const curEff = Math.round(getBotEfficiencyMultiplier(perm) * 100);
+      const curBreak = getThomasBreakDuration(perm).toFixed(1).replace('.', ',');
+      if (isMax) return `Crew-Power: ${curEff} % • Thomas-Pause: ${curBreak} s (MAX)`;
+      const nxtEff = Math.round(getBotEfficiencyMultiplier(nextPerm) * 100);
+      const nxtBreak = getThomasBreakDuration(nextPerm).toFixed(1).replace('.', ',');
+      return `Crew: ${curEff} % → ${nxtEff} % • Thomas-Pause: ${curBreak} s → ${nxtBreak} s`;
     }
     return '';
   }
@@ -1571,28 +1892,51 @@ export function createUIController({
         ? calculateMaxAffordableUpgrade(skillId, level, budget)
         : { count: 0, totalCost: 0 };
 
-    const hotkeySuffix = def.hotkey ? ` [${def.hotkey}]` : '';
-    el.inspTitle.textContent = `${def.icon} ${def.name}${hotkeySuffix}`;
+    el.inspTitle.textContent = `${def.icon} ${def.name}`;
     el.inspBranch.textContent = branch.label;
     el.inspBranch.style.background = `color-mix(in srgb, ${branch.color} 15%, transparent)`;
     el.inspBranch.style.color = branch.color;
 
+    if (el.inspTier) {
+      el.inspTier.textContent = def.isKeystone ? `✦ Meilenstein · Stufe ${def.tier}` : `Stufe ${def.tier}`;
+      el.inspTier.className = def.isKeystone ? 'tag tag-brass' : 'tag tag-ivory';
+    }
+
     if (el.inspCurrency) {
-      el.inspCurrency.textContent = isCashback ? '🪙 Cashback' : '🍾 Kronkorken';
-      el.inspCurrency.className = isCashback ? 'tag tag-brass' : 'tag tag-emerald';
+      el.inspCurrency.textContent = '';
+      if (isCashback) {
+        el.inspCurrency.className = 'tag tag-brass kk-inline';
+        el.inspCurrency.append(createUESymbolSpan(), document.createTextNode('Cashback'));
+      } else {
+        el.inspCurrency.className = 'tag tag-emerald kk-inline';
+        el.inspCurrency.append(createKronkorkenSVG(), document.createTextNode('Kronkorken'));
+      }
     }
 
     el.inspLevel.textContent =
       def.maxLevel === 1
         ? level >= 1
-          ? 'Freigeschaltet'
-          : 'Lv. 0 / 1'
-        : `Lv. ${level}${isMax ? ' MAX' : ''}`;
+          ? 'Aktiv ✓'
+          : '0 / 1'
+        : `Lv. ${level} / ${def.maxLevel}${isMax ? ' MAX' : ''}`;
     el.inspDesc.textContent = def.effectLabel;
 
+    el.inspPreview.textContent = '';
     if (!unlocked && def.parentId) {
-      const parentName = PERM_UPGRADES[def.parentId].name;
-      el.inspPreview.textContent = `🔒 Voraussetzung: Erst „${parentName}“ freischalten`;
+      const parentDef = PERM_UPGRADES[def.parentId];
+      const jumpBtn = document.createElement('button');
+      jumpBtn.type = 'button';
+      jumpBtn.className = 'insp-parent-jump';
+      jumpBtn.textContent = `„${parentDef.name}“`;
+      jumpBtn.addEventListener('click', () => {
+        renderSkillInspector(parentDef.id);
+        focusTreePoint(parentDef.x, parentDef.y, Math.max(treeCam.scale, 0.9), { smooth: true });
+      });
+      el.inspPreview.append(
+        document.createTextNode('🔒 Voraussetzung: Erst '),
+        jumpBtn,
+        document.createTextNode(' freischalten'),
+      );
     } else {
       el.inspPreview.textContent = getPermUpgradePreviewText(skillId);
     }
@@ -1610,12 +1954,18 @@ export function createUIController({
       el.btnInspBuy.textContent = 'Gesperrt';
     } else if (isCashback) {
       el.btnInspBuy.className = 'btn btn-brass';
-      setMoney(el.btnInspBuy, cost, { prefix: '+1 Kaufen (', suffix: ')' });
+      const label = def.maxLevel === 1 ? 'Freischalten (' : '+1 Kaufen (';
+      setMoney(el.btnInspBuy, cost, { prefix: label, suffix: ')' });
     } else {
-      el.btnInspBuy.className = 'btn btn-emerald kk-inline';
-      el.btnInspBuy.appendChild(document.createTextNode(`Kaufen (${formatInteger(cost)} `));
-      el.btnInspBuy.appendChild(createKronkorkenSVG());
-      el.btnInspBuy.appendChild(document.createTextNode(')'));
+      el.btnInspBuy.className = 'btn btn-emerald';
+      const costPair = document.createElement('span');
+      costPair.className = 'btn-cost-pair';
+      costPair.append(document.createTextNode(formatInteger(cost)), createKronkorkenSVG());
+      el.btnInspBuy.append(
+        document.createTextNode(def.maxLevel === 1 ? 'Freischalten (' : 'Kaufen ('),
+        costPair,
+        document.createTextNode(')'),
+      );
     }
 
     if (el.btnInspBuyMax) {
@@ -1635,11 +1985,14 @@ export function createUIController({
           });
         } else {
           el.btnInspBuyMax.textContent = '';
-          el.btnInspBuyMax.appendChild(
-            document.createTextNode(`MAX +${maxInfo.count} (${formatInteger(maxInfo.totalCost)} `),
+          const costPair = document.createElement('span');
+          costPair.className = 'btn-cost-pair';
+          costPair.append(document.createTextNode(formatInteger(maxInfo.totalCost)), createKronkorkenSVG());
+          el.btnInspBuyMax.append(
+            document.createTextNode(`MAX +${maxInfo.count} (`),
+            costPair,
+            document.createTextNode(')'),
           );
-          el.btnInspBuyMax.appendChild(createKronkorkenSVG());
-          el.btnInspBuyMax.appendChild(document.createTextNode(')'));
         }
       }
     }
@@ -1719,6 +2072,7 @@ export function createUIController({
 
     const showStats = !isTerminalMode && !isTitleMode;
     el.prestigeStatsGrid?.classList.toggle('hidden', !showStats);
+    el.overlayPrestige.querySelector('.modal')?.classList.toggle('modal-skilltree-tall', isTitleMode);
     el.skilltreeShopsBox?.classList.toggle('hidden', !isTerminalMode);
     el.skilltreeFooterTerminal?.classList.toggle('hidden', !isTerminalMode);
     el.skilltreeFooterPrestige?.classList.toggle('hidden', isTerminalMode);
@@ -1748,14 +2102,38 @@ export function createUIController({
       el.btnRespecKk.textContent = `↺ Zurücksetzen (${parts.join(' & ')})`;
     }
 
-    // SVG Bezier-Linien mit einheitlicher Strichstärke (`non-scaling-stroke`)
+    // SVG Bezier-Linien im exakten Stage-Koordinatensystem (1760×660, kollisionsfrei)
     const ns = 'http://www.w3.org/2000/svg';
     el.skilltreeSvg.textContent = '';
+
+    // Dezente Quadranten-Trennlinien im Hintergrund
+    const hAxis = document.createElementNS(ns, 'line');
+    hAxis.setAttribute('x1', '36');
+    hAxis.setAttribute('y1', String(SKILLTREE_STAGE.coreY));
+    hAxis.setAttribute('x2', String(SKILLTREE_STAGE.width - 36));
+    hAxis.setAttribute('y2', String(SKILLTREE_STAGE.coreY));
+    hAxis.setAttribute('stroke', 'var(--border-paper)');
+    hAxis.setAttribute('stroke-width', '1');
+    hAxis.setAttribute('stroke-dasharray', '4 8');
+    hAxis.setAttribute('opacity', '0.42');
+    el.skilltreeSvg.appendChild(hAxis);
+
+    const vAxis = document.createElementNS(ns, 'line');
+    vAxis.setAttribute('x1', String(SKILLTREE_STAGE.coreX));
+    vAxis.setAttribute('y1', '26');
+    vAxis.setAttribute('x2', String(SKILLTREE_STAGE.coreX));
+    vAxis.setAttribute('y2', String(SKILLTREE_STAGE.height - 26));
+    vAxis.setAttribute('stroke', 'var(--border-paper)');
+    vAxis.setAttribute('stroke-width', '1');
+    vAxis.setAttribute('stroke-dasharray', '4 8');
+    vAxis.setAttribute('opacity', '0.42');
+    el.skilltreeSvg.appendChild(vAxis);
+
     for (const id of PERM_UPGRADE_IDS) {
       const def = PERM_UPGRADES[id];
       const branch = SKILL_BRANCHES[def.branch];
-      const pX = def.parentId ? PERM_UPGRADES[def.parentId].x : 50;
-      const pY = def.parentId ? PERM_UPGRADES[def.parentId].y : 50;
+      const pX = def.parentId ? PERM_UPGRADES[def.parentId].x : SKILLTREE_STAGE.coreX;
+      const pY = def.parentId ? PERM_UPGRADES[def.parentId].y : SKILLTREE_STAGE.coreY;
       const unlocked = isPermUpgradeUnlocked(id, meta.permUpgrades);
       const owned = (meta.permUpgrades[id] ?? 0) > 0;
       const midX = (pX + def.x) / 2;
@@ -1764,7 +2142,6 @@ export function createUIController({
       const path = document.createElementNS(ns, 'path');
       path.setAttribute('d', d);
       path.setAttribute('fill', 'none');
-      path.setAttribute('vector-effect', 'non-scaling-stroke');
       path.setAttribute(
         'stroke',
         owned
@@ -1773,13 +2150,13 @@ export function createUIController({
             ? 'var(--tree-line-unlocked)'
             : 'var(--tree-line-locked)',
       );
-      path.setAttribute('stroke-width', owned ? '2.6' : '1.6');
+      path.setAttribute('stroke-width', owned ? '3.2' : unlocked ? '2.2' : '1.8');
       path.setAttribute('stroke-linecap', 'round');
-      if (!unlocked) path.setAttribute('stroke-dasharray', '5 4');
+      if (!unlocked) path.setAttribute('stroke-dasharray', '7 5');
       el.skilltreeSvg.appendChild(path);
     }
 
-    // 14 Skilltree-Knoten (Cashback-Basis-Stats + Kronkorken-Perks) sicher über DOM-API
+    // 34 Skilltree-Knoten über 4 Äste & 4–5 Tiefenstufen
     el.skilltreeNodes.textContent = '';
     for (const id of PERM_UPGRADE_IDS) {
       const def = PERM_UPGRADES[id];
@@ -1795,9 +2172,9 @@ export function createUIController({
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.dataset.skillId = id;
-      btn.className = `skill-node currency-${def.currency}${level > 0 ? ' owned' : ''}${affordable ? ' affordable' : ''}${unlocked ? '' : ' locked'}${id === selectedSkillId ? ' selected' : ''}`;
-      btn.style.left = `${def.x}%`;
-      btn.style.top = `${def.y}%`;
+      btn.className = `skill-node currency-${def.currency}${level > 0 ? ' owned' : ''}${isMax ? ' maxed' : ''}${affordable ? ' affordable' : ''}${unlocked ? '' : ' locked'}${def.isKeystone ? ' keystone' : ''}${id === selectedSkillId ? ' selected' : ''}`;
+      btn.style.left = `${def.x}px`;
+      btn.style.top = `${def.y}px`;
       btn.style.setProperty('--branch-color', branch.color);
 
       const topRow = document.createElement('div');
@@ -1805,23 +2182,19 @@ export function createUIController({
       const iconSpan = document.createElement('span');
       iconSpan.textContent = def.icon;
       const nameSpan = document.createElement('span');
+      nameSpan.className = 'skill-node-name';
       nameSpan.textContent = def.shortName;
       topRow.append(iconSpan, nameSpan);
-      if (def.hotkey) {
-        const hk = document.createElement('span');
-        hk.className = 'skill-node-kbd';
-        hk.textContent = def.hotkey;
-        topRow.appendChild(hk);
-      }
 
       const metaRow = document.createElement('div');
       metaRow.className = 'skill-node-meta';
       const lvSpan = document.createElement('span');
-      lvSpan.textContent = def.maxLevel === 1 ? (level >= 1 ? '✓' : '0/1') : `Lv.${level}`;
+      lvSpan.textContent =
+        def.maxLevel === 1 ? (level >= 1 ? '✓' : '0/1') : `${level}/${def.maxLevel}`;
       const costSpan = document.createElement('span');
       costSpan.className = 'skill-node-cost';
       if (isMax) {
-        costSpan.textContent = 'MAX';
+        costSpan.textContent = def.maxLevel === 1 ? 'AKTIV' : 'MAX';
       } else if (isCashback) {
         costSpan.appendChild(document.createTextNode(formatAmountNumber(cost)));
         costSpan.appendChild(createUESymbolSpan());
@@ -1832,13 +2205,17 @@ export function createUIController({
       metaRow.append(lvSpan, costSpan);
 
       btn.append(topRow, metaRow);
-      btn.addEventListener('mouseenter', () => renderSkillInspector(id));
+      btn.addEventListener('mouseenter', () => {
+        if (!treeCam.dragging) renderSkillInspector(id);
+      });
       btn.addEventListener('focus', () => renderSkillInspector(id));
-      // Einzelklick wählt immer nur aus (kein versehentlicher Sofortkauf beim Lesen!), Doppelklick kauft direkt!
+      // Einzelklick wählt sicher im Inspektor aus (Drag-Pan schützt vor Fehlklick), Doppelklick kauft direkt
       btn.addEventListener('click', () => {
+        if (performance.now() < treeCam.suppressClickUntil) return;
         renderSkillInspector(id);
       });
       btn.addEventListener('dblclick', () => {
+        if (performance.now() < treeCam.suppressClickUntil) return;
         renderSkillInspector(id);
         if (affordable) {
           onBuyPermUpgrade(id);
@@ -1849,6 +2226,11 @@ export function createUIController({
     }
 
     renderSkillInspector(selectedSkillId);
+    if (!treeCam.initialized) {
+      focusTreeCenter({ smooth: false });
+    } else {
+      applyTreeTransform(false);
+    }
   }
 
   function renderVictoryModal() {
@@ -2002,7 +2384,13 @@ export function createUIController({
     el.muteText.textContent = meta.muted ? 'Ton Aus' : 'Ton An';
 
     if (phase === 'title') renderTitleSummary();
-    if (inSkilltree) renderPrestigeModal();
+    if (inSkilltree) {
+      if (!treeCam.wasOpen) {
+        treeCam.initialized = false;
+      }
+      renderPrestigeModal();
+    }
+    treeCam.wasOpen = inSkilltree;
     if (phase === 'slotmachine') renderSlotmachineModal();
     if (phase === 'victory') renderVictoryModal();
   }
@@ -2013,6 +2401,19 @@ export function createUIController({
     window.addEventListener('resize', () => {
       viewportW = window.innerWidth;
       viewportH = window.innerHeight;
+      if (treeCam.wasOpen) {
+        if (treeCam.activeFocus === 'fit') focusTreeFit({ smooth: false });
+        else if (treeCam.activeFocus === 'center') focusTreeCenter({ smooth: false });
+        else if (treeCam.activeFocus && SKILL_BRANCHES[treeCam.activeFocus]) {
+          focusTreeBranch(treeCam.activeFocus, { smooth: false });
+        } else {
+          const clamped = clampTreeCamera(treeCam.x, treeCam.y, treeCam.scale);
+          treeCam.x = clamped.x;
+          treeCam.y = clamped.y;
+          treeCam.scale = clamped.scale;
+          applyTreeTransform(false);
+        }
+      }
     });
   }
 
@@ -2057,17 +2458,21 @@ export function createUIController({
       );
     }
     el.buffTurbo.classList.toggle('hidden', run.turboActiveTimer <= 0);
+    const turboCfg = getTurboConfig(meta.permUpgrades);
     if (run.turboActiveTimer > 0) {
+      const tMultFmt = Number.isInteger(turboCfg.multiplier)
+        ? String(turboCfg.multiplier)
+        : turboCfg.multiplier.toFixed(1).replace('.', ',');
       setTextCached(
         el.buffTurbo,
-        `⚡ TURBO 3× KASSE • ${run.turboActiveTimer.toFixed(1).replace('.', ',')}s`,
+        `⚡ TURBO ${tMultFmt}× KASSE • ${run.turboActiveTimer.toFixed(1).replace('.', ',')}s`,
       );
     }
 
     // Oben Links
     setTextCached(el.runBadge, `RUN #${meta.runNumber}`);
     setTextCached(el.floorBadge, floor === 2 ? 'OG (1. Stock)' : 'EG');
-    const botCount = meta.permUpgrades.bots ?? 0;
+    const botCount = getTotalBotCount(meta.permUpgrades);
     setTextCached(el.botsBadge, `${botCount} ${botCount === 1 ? 'Bot' : 'Bots'}`);
 
     const bestShop = getHighestUnlockedShop(run.runSpent);
@@ -2080,7 +2485,7 @@ export function createUIController({
     const autoStats = precomputedAutoStats || getAutomationStats(meta.permUpgrades, run.runSpent, buffs);
     el.autoBadge.classList.toggle('active', autoStats.beltsActive);
     if (!autoStats.beltsActive) {
-      setTextCached(el.autoBadge, `${autoStats.stageLabel} ([4] Maschinen)`);
+      setTextCached(el.autoBadge, `${autoStats.stageLabel} ([U] Skilltree)`);
     } else if (!autoStats.fullAutoActive) {
       setTextCached(el.autoBadge, `${autoStats.stageLabel} • Einwurf`);
     } else {
@@ -2148,7 +2553,7 @@ export function createUIController({
       setWidthPctCached(el.nextShopFill, 100);
     }
 
-    // Oben Rechts: Banking & 5 Schnell-Kauf-Chips
+    // Oben Rechts: Banking-Modus
     const inTerminal = activeZone?.type === 'terminal';
     const canUpgradeNow = hasMobile || inTerminal;
     el.bankingMode.classList.toggle('mobile', canUpgradeNow);
@@ -2161,53 +2566,21 @@ export function createUIController({
           : '🖥️ Terminal am Van',
     );
 
-    // Zeige die 5 Schnell-Kauf-Chips am Terminal oder mit Mobile-Banking
-    if (el.quickBuyRow) {
-      el.quickBuyRow.classList.toggle('hidden', !canUpgradeNow);
-    }
-
     let anyAffordable = false;
-    const chipMap = [
-      ['capacity', el.qbCapacity],
-      ['speed', el.qbSpeed],
-      ['checkout', el.qbCheckout],
-      ['automation', el.qbAutomation],
-      ['pickup', el.qbPickup],
-    ];
-    for (const [id, chip] of chipMap) {
+    for (const id of PERM_UPGRADE_IDS) {
       const def = PERM_UPGRADES[id];
       const level = meta.permUpgrades[id] ?? 0;
-      const isMax = level >= def.maxLevel;
+      if (level >= def.maxLevel || !isPermUpgradeUnlocked(id, meta.permUpgrades)) continue;
       const cost = getPermUpgradeCost(id, level);
-      const canBuy = !isMax && meta.cashback + 1e-6 >= cost;
-      if (canBuy) anyAffordable = true;
-
-      if (canUpgradeNow) {
-        chip.classList.toggle('affordable', canBuy);
-        chip.classList.toggle('maxed', isMax);
-        const costEl = chip.__costEl || (chip.__costEl = chip.querySelector('.qb-cost'));
-        if (isMax) {
-          setTextCached(costEl, 'MAX');
-        } else {
-          setMoney(costEl, cost);
-        }
-      }
-    }
-    if (!anyAffordable) {
-      for (const id of PERM_UPGRADE_IDS) {
-        if (CASHBACK_UPGRADE_IDS.includes(id)) continue;
-        const def = PERM_UPGRADES[id];
-        const level = meta.permUpgrades[id] ?? 0;
-        if (level >= def.maxLevel || !isPermUpgradeUnlocked(id, meta.permUpgrades)) continue;
-        if (meta.kronkorken >= getPermUpgradeCost(id, level)) {
-          anyAffordable = true;
-          break;
-        }
+      const budget = def.currency === 'cashback' ? meta.cashback : meta.kronkorken;
+      if (budget + 1e-6 >= cost) {
+        anyAffordable = true;
+        break;
       }
     }
 
     // Unten Links: Bargeld & Aufhebe-Rate
-    setTextCached(el.billBadge, getBillStyle(meta.permUpgrades.billSize).name);
+    setTextCached(el.billBadge, getBillStyle(meta.permUpgrades).name);
     setMoney(el.carried, run.carriedCash);
     setMoney(el.capacity, maxCap);
     setWidthPctCached(el.carryFill, fillRatio * 100);
@@ -2220,11 +2593,11 @@ export function createUIController({
       if (run.turboActiveTimer > 0) {
         setTextCached(el.turboStatus, `AKTIV ${run.turboActiveTimer.toFixed(1).replace('.', ',')}s`);
         el.turboStatus.className = 'turbo-status active';
-        setWidthPctCached(el.turboFill, (run.turboActiveTimer / 6) * 100);
+        setWidthPctCached(el.turboFill, (run.turboActiveTimer / turboCfg.duration) * 100);
       } else if (run.turboCooldown > 0) {
         setTextCached(el.turboStatus, `LÄDT ${run.turboCooldown.toFixed(1).replace('.', ',')}s`);
         el.turboStatus.className = 'turbo-status cooldown';
-        setWidthPctCached(el.turboFill, Math.max(0, 100 - (run.turboCooldown / TURBO_COOLDOWN) * 100));
+        setWidthPctCached(el.turboFill, Math.max(0, 100 - (run.turboCooldown / turboCfg.cooldown) * 100));
       } else {
         setTextCached(el.turboStatus, 'BEREIT [Q]');
         el.turboStatus.className = 'turbo-status';
@@ -2232,7 +2605,11 @@ export function createUIController({
       }
     }
 
-    // Unten Rechts: Dauerhaftes Cashback & Kronkorken
+    // Unten Rechts: Cashback & Kronkorken
+    const cbPct = Math.round(getCashbackRate(meta.permUpgrades) * 100);
+    if (el.cashbackLabel) {
+      setTextCached(el.cashbackLabel, `CASHBACK (${cbPct} %)`);
+    }
     setMoney(el.cashback, meta.cashback);
     el.upgradeReady.classList.toggle('hidden', !anyAffordable);
     setTextCached(el.upgradeReady, hasMobile ? 'Skilltree bereit! [U]' : 'Ab zum Terminal!');
@@ -2274,8 +2651,7 @@ export function createUIController({
       el.prompt.classList.remove('locked');
       setTextCached(el.promptText, '🖥️ [F] / [Tab] / [U] – Skilltree öffnen');
       setMoney(el.promptSub, meta.cashback, {
-        prefix: anyAffordable ? 'Cashback bereit: ' : 'Cashback: ',
-        suffix: ' • Schnell-Kauf [1]–[5]',
+        prefix: anyAffordable ? 'Upgrade bereit • Cashback: ' : 'Cashback: ',
       });
       el.promptBarWrap.classList.add('hidden');
     } else if (activeZone.type === 'slotmachine') {
@@ -2298,7 +2674,7 @@ export function createUIController({
         el.promptBarWrap.classList.add('hidden');
       } else {
         setTextCached(el.promptText, `⚡ Band-Einwurf lädt ab → ${autoStats.targetShop.name}`);
-        setMoney(el.promptSub, autoStats.beltUnloadRate, { prefix: 'Tempo: ', suffix: '/Sek. • +10 % Cashback' });
+        setMoney(el.promptSub, autoStats.beltUnloadRate, { prefix: 'Tempo: ', suffix: `/Sek. • +${cbPct} % Cashback` });
         el.promptBarWrap.classList.remove('hidden');
         setWidthPctCached(el.promptBar, fillRatio * 100);
       }
@@ -2309,8 +2685,8 @@ export function createUIController({
         setTextCached(
           el.promptSub,
           hasMobile
-            ? 'Kaufe „Maschinen & Logistik“ Lv. 2 mit [4] oder [U]'
-            : 'Am Terminal beim Van „Maschinen & Logistik“ Lv. 2 kaufen',
+            ? 'Im Skilltree ([U]) unter „Automation & Crew“ den 1.-OG-Geld-Aufzug freischalten'
+            : 'Am Terminal beim Van „1.-OG-Geld-Aufzug“ im Skilltree freischalten',
         );
         el.promptBarWrap.classList.add('hidden');
       } else if (run.carriedCash <= 0.01) {
@@ -2324,7 +2700,7 @@ export function createUIController({
       } else {
         el.prompt.classList.remove('locked');
         setTextCached(el.promptText, `⚡ Automatisches Abladen → ${autoStats.targetShop.name}`);
-        setMoney(el.promptSub, autoStats.autoUnloadRate, { prefix: 'Tempo: ', suffix: '/Sek. • +10 % Cashback' });
+        setMoney(el.promptSub, autoStats.autoUnloadRate, { prefix: 'Tempo: ', suffix: `/Sek. • +${cbPct} % Cashback` });
         el.promptBarWrap.classList.remove('hidden');
         setWidthPctCached(el.promptBar, fillRatio * 100);
       }
@@ -2353,7 +2729,7 @@ export function createUIController({
               ? `Gibst Huebenthaler aus bei ${shop.name}…`
               : `[F] gedrückt halten – Ausgeben bei ${shop.name}`,
         );
-        setMoney(el.promptSub, rate, { prefix: 'Tempo: ', suffix: '/Sek. • +10 % Cashback' });
+        setMoney(el.promptSub, rate, { prefix: 'Tempo: ', suffix: `/Sek. • +${cbPct} % Cashback` });
         el.promptBarWrap.classList.remove('hidden');
         setWidthPctCached(el.promptBar, fillRatio * 100);
       }

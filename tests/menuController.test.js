@@ -127,11 +127,16 @@ describe('menuController – deterministische Menü-Navigation & Keybindings', (
     expect(resolveMenuKeyAction({ code: 'Escape', phase: 'busted' }).type).toBe('skipBusted');
   });
 
-  it('lässt bei offenem Untermenü keine Spiel-Hotkeys (U / F / Q / 1-5 / WASD) durch', () => {
+  it('lässt bei offenem Untermenü keine Spiel-Hotkeys (U / F / Q / WASD) durch und löst kein [1]–[5]-QuickBuy mehr aus', () => {
     for (const code of ['KeyW', 'KeyF', 'KeyU', 'Tab', 'KeyQ', 'Digit1', 'KeyM']) {
       expect(
         resolveMenuKeyAction({ code, phase: 'paused', openSubModal: 'settings' }).type,
       ).toBe('noop');
+    }
+    for (const code of ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5']) {
+      expect(resolveMenuKeyAction({ code, phase: 'upgrades' }).type).toBe('noop');
+      expect(resolveMenuKeyAction({ code, phase: 'prestige' }).type).toBe('noop');
+      expect(resolveMenuKeyAction({ code, phase: 'playing' }).type).toBe('gameKey');
     }
   });
 });

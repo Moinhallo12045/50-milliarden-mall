@@ -2373,17 +2373,16 @@ function makeTerminalScreenTexture() {
 
   ctx.fillStyle = '#8a621c';
   ctx.font = '800 22px system-ui, -apple-system, sans-serif';
-  ctx.fillText('CASHBACK & KRONKORKEN', 256, 134);
+  ctx.fillText('SKILLTREE • CASHBACK & KRONKORKEN', 256, 134);
 
   ctx.fillStyle = '#1c1917';
-  ctx.font = '700 22px system-ui, -apple-system, sans-serif';
-  ctx.fillText('[1] Kapazität    [2] Tempo', 256, 186);
-  ctx.fillText('[3] Kasse        [4] Maschinen', 256, 224);
-  ctx.fillText('[5] Aufhebe-Tempo', 256, 262);
+  ctx.font = '700 21px system-ui, -apple-system, sans-serif';
+  ctx.fillText('Komfort & Tempo  •  Kasse & Bonus', 256, 194);
+  ctx.fillText('Kraft & Turbo  •  Automation & Crew', 256, 238);
 
   ctx.fillStyle = '#14422f';
   ctx.font = '900 27px system-ui, -apple-system, sans-serif';
-  ctx.fillText('[F] / [Tab] / [U] ÖFFNEN', 256, 322);
+  ctx.fillText('[F] / [Tab] / [U] ÖFFNEN', 256, 316);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -4085,13 +4084,13 @@ export function buildMallWorld(scene) {
     goldCaseBriefcase.visible = false;
   }
 
-  function checkGoldCasePickup(playerPos) {
+  function checkGoldCasePickup(playerPos, pickupRadius = 2.15) {
     if (!goldCaseActive || !playerPos || playerPos.y > 1.5) return false;
     const d = Math.hypot(
       playerPos.x - goldCaseBriefcase.position.x,
       playerPos.z - goldCaseBriefcase.position.z,
     );
-    if (d <= 2.15) {
+    if (d <= pickupRadius) {
       const origin = goldCaseBriefcase.position.clone().add(new THREE.Vector3(0, 1.0, 0));
       clearGoldCase();
       cashParticles.spawn(origin, origin.clone().add(new THREE.Vector3(0, 3.0, 0)), 7, 14);

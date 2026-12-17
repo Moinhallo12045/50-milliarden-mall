@@ -22,7 +22,14 @@
   --branch-active: #f472b6;
   --branch-automation: #4ade80;
   --tree-line-unlocked: rgba(212, 168, 67, 0.56);
-  --tree-line-locked: rgba(155, 148, 130, 0.34);
+  --tree-line-locked: rgba(155, 168, 158, 0.36);
+  --node-bg: #182620;
+  --node-bg-locked: rgba(15, 23, 19, 0.9);
+  --node-border-kk: rgba(52, 184, 127, 0.62);
+  --node-border-cb: rgba(212, 168, 67, 0.68);
+  --node-border-locked: rgba(148, 163, 154, 0.45);
+  --tree-grid-dot: rgba(212, 168, 67, 0.13);
+  --tree-ctrl-bg: rgba(14, 22, 18, 0.88);
   --turbo-active-ink: #38bdf8;
   --ink: #f4efe2;
   --ink-soft: #d4cdbb;
@@ -61,7 +68,14 @@
   --branch-active: #9d174d;
   --branch-automation: #15803d;
   --tree-line-unlocked: rgba(20, 66, 47, 0.48);
-  --tree-line-locked: rgba(120, 113, 99, 0.36);
+  --tree-line-locked: rgba(120, 113, 99, 0.42);
+  --node-bg: #fbf8ef;
+  --node-bg-locked: #ebe4d2;
+  --node-border-kk: rgba(20, 66, 47, 0.55);
+  --node-border-cb: rgba(184, 137, 46, 0.72);
+  --node-border-locked: rgba(110, 102, 88, 0.52);
+  --tree-grid-dot: rgba(20, 66, 47, 0.12);
+  --tree-ctrl-bg: rgba(247, 243, 232, 0.92);
   --turbo-active-ink: #0369a1;
   --ink: #191815;
   --ink-soft: #4d483e;
@@ -607,7 +621,7 @@ body.playing-capture * {
   transition: transform 0.08s linear;
 }
 
-/* Oben Rechts: Ultrakompakte Hotkeys + Quick-Buy (nur am Terminal / mit Mobile-Banking sichtbar!) */
+/* Oben Rechts: Ultrakompakte Hotkeys & Banking-Status */
 .hud-top-right {
   top: 10px;
   right: 10px;
@@ -638,43 +652,6 @@ body.playing-capture * {
   background: var(--tag-live-bg);
   color: var(--tag-live-ink);
   border-color: var(--emerald);
-}
-
-.quick-buy-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 4px;
-  max-width: 300px;
-  margin-top: 6px;
-}
-
-.qb-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 6px;
-  border-radius: 6px;
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--ink-soft);
-  background: var(--paper-deep);
-  border: 1px solid var(--border-paper);
-}
-
-.qb-chip b {
-  color: var(--ink);
-  font-weight: 800;
-}
-
-.qb-chip.affordable {
-  background: var(--tag-live-bg);
-  border-color: var(--emerald);
-  color: var(--tag-live-ink);
-}
-
-.qb-chip.maxed {
-  opacity: 0.45;
 }
 
 /* Center Reticle, PointerLock-Hinweis & Prompt */
@@ -1212,7 +1189,7 @@ kbd {
 }
 
 .modal-xl {
-  max-width: 1040px;
+  max-width: min(1220px, calc(100vw - 24px));
 }
 
 .modal-slot {
@@ -1686,81 +1663,235 @@ kbd {
 }
 
 /* =========================================================================
-   2D-KRONKORKEN-SKILLTREE (14 KNOTEN, BANKNOTEN-OPTIK)
+   INTERAKTIVE PAN-&-ZOOM-SKILLTREE-KARTE (34 KNOTEN, 4–5 TIEFENSTUFEN)
    ========================================================================= */
 .skilltree-board {
   position: relative;
   width: 100%;
-  height: 360px;
+  height: clamp(350px, calc(100vh - 385px), 520px);
   border-radius: 12px;
   background:
-    radial-gradient(circle at 50% 50%, rgba(20, 66, 47, 0.1), transparent 58%),
-    var(--paper);
+    radial-gradient(circle at 50% 50%, rgba(52, 184, 127, 0.08), transparent 62%),
+    radial-gradient(var(--tree-grid-dot) 1.2px, transparent 1.2px),
+    var(--paper-deep);
+  background-size: 100% 100%, 24px 24px, 100% 100%;
   border: 2px solid var(--emerald);
-  margin-bottom: 12px;
-  overflow: hidden;
+  margin-bottom: 10px;
+  overflow: clip;
+  cursor: grab;
+  touch-action: none;
+}
+
+.modal-skilltree-tall .skilltree-board {
+  height: clamp(390px, calc(100vh - 305px), 580px);
+}
+
+.skilltree-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+}
+
+.skilltree-board.dragging {
+  cursor: grabbing;
+}
+
+.skilltree-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1760px;
+  height: 660px;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.skilltree-stage.smooth-pan {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .skilltree-svg {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
+  width: 1760px;
+  height: 660px;
   pointer-events: none;
+  overflow: visible;
 }
 
-.skilltree-branch-tag {
+.skilltree-quadrant-label {
   position: absolute;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 900;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  padding: 2px 8px;
-  border-radius: 5px;
+  padding: 4px 11px;
+  border-radius: 6px;
   background: var(--paper-alt);
-  border: 1px solid var(--border-paper);
-  color: var(--ink-muted);
+  border: 1.5px solid var(--border-paper);
   pointer-events: none;
+  z-index: 1;
 }
 
-.branch-tl {
-  top: 7px;
+.q-tl {
+  top: 16px;
+  left: 30px;
+  color: var(--branch-comfort);
+  border-color: color-mix(in srgb, var(--branch-comfort) 42%, transparent);
+}
+
+.q-tr {
+  top: 16px;
+  right: 30px;
+  color: var(--branch-cash);
+  border-color: color-mix(in srgb, var(--branch-cash) 42%, transparent);
+}
+
+.q-bl {
+  bottom: 16px;
+  left: 30px;
+  color: var(--branch-automation);
+  border-color: color-mix(in srgb, var(--branch-automation) 42%, transparent);
+}
+
+.q-br {
+  bottom: 16px;
+  right: 30px;
+  color: var(--branch-active);
+  border-color: color-mix(in srgb, var(--branch-active) 42%, transparent);
+}
+
+/* Schwebende Ast-Navigation & Zoom-Steuerung */
+.skilltree-nav-bar {
+  position: absolute;
+  top: 10px;
   left: 10px;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 9px;
+  background: var(--tree-ctrl-bg);
+  border: 1px solid var(--border-paper);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+
+.tree-pill {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.tree-pill:hover {
+  background: var(--paper-alt);
+  color: var(--ink);
+}
+
+.tree-pill.active {
+  background: var(--emerald-fill);
+  color: #f7f3e8;
+  border-color: var(--brass);
+}
+
+.tree-pill.pill-comfort:not(.active) {
   color: var(--branch-comfort);
 }
 
-.branch-tr {
-  top: 7px;
-  right: 10px;
+.tree-pill.pill-cash:not(.active) {
   color: var(--branch-cash);
 }
 
-.branch-bl {
-  bottom: 7px;
-  left: 10px;
+.tree-pill.pill-active:not(.active) {
+  color: var(--branch-active);
+}
+
+.tree-pill.pill-automation:not(.active) {
   color: var(--branch-automation);
 }
 
-.branch-br {
-  bottom: 7px;
+.skilltree-zoom-controls {
+  position: absolute;
+  top: 10px;
   right: 10px;
-  color: var(--branch-active);
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--tree-ctrl-bg);
+  border: 1px solid var(--border-paper);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+
+.tree-zoom-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 900;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tree-zoom-btn:hover {
+  background: var(--paper-alt);
+  border-color: var(--border-paper);
+}
+
+.tree-zoom-readout {
+  font-size: 10.5px;
+  min-width: 46px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.skilltree-pan-hint {
+  position: absolute;
+  bottom: 8px;
+  right: 10px;
+  z-index: 9;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  background: var(--tree-ctrl-bg);
+  border: 1px solid var(--border-paper);
+  padding: 2px 8px;
+  border-radius: 999px;
+  pointer-events: none;
 }
 
 .skilltree-core {
   position: absolute;
-  left: 50%;
-  top: 50%;
+  left: 960px;
+  top: 330px;
   transform: translate(-50%, -50%);
-  width: 68px;
-  height: 68px;
+  width: 70px;
+  height: 70px;
   border-radius: 50%;
   background: var(--emerald-fill);
-  border: 2.5px solid var(--brass-bright);
+  border: 3px solid var(--brass-bright);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 6px 18px rgba(14, 34, 22, 0.35);
+  box-shadow:
+    0 0 0 6px rgba(212, 168, 67, 0.14),
+    0 8px 22px rgba(10, 24, 17, 0.48);
   z-index: 2;
 }
 
@@ -1778,25 +1909,30 @@ kbd {
 .skill-node {
   position: absolute;
   transform: translate(-50%, -50%);
-  min-width: 112px;
-  max-width: 136px;
+  width: 142px;
+  height: 46px;
   padding: 5px 8px;
   border-radius: 9px;
-  background: var(--paper);
-  border: 2px solid rgba(20, 66, 47, 0.35);
+  background: var(--node-bg);
+  border: 2px solid var(--node-border-kk);
   color: var(--ink);
   cursor: pointer;
   text-align: left;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-  box-shadow: 0 3px 8px rgba(18, 22, 16, 0.14);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
 }
 
 .skill-node:hover,
 .skill-node.selected {
   transform: translate(-50%, -50%) scale(1.06);
   border-color: var(--branch-color, var(--emerald));
-  box-shadow: 0 6px 16px rgba(18, 22, 16, 0.24);
-  z-index: 5;
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--branch-color, var(--emerald)) 34%, transparent),
+    0 8px 18px rgba(0, 0, 0, 0.34);
+  z-index: 6;
 }
 
 .skill-node.owned {
@@ -1804,13 +1940,21 @@ kbd {
   border-color: var(--branch-color, var(--emerald));
 }
 
+.skill-node.maxed {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--branch-color, var(--emerald)) 55%, transparent),
+    0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
 .skill-node.affordable {
   border-color: var(--emerald);
-  box-shadow: 0 0 0 2px rgba(20, 66, 47, 0.2), 0 4px 12px rgba(20, 66, 47, 0.2);
+  box-shadow:
+    0 0 0 2px rgba(52, 184, 127, 0.28),
+    0 4px 12px rgba(20, 66, 47, 0.28);
 }
 
 .skill-node.currency-cashback {
-  border-color: rgba(212, 168, 67, 0.55);
+  border-color: var(--node-border-cb);
 }
 
 .skill-node.currency-cashback.owned {
@@ -1820,22 +1964,51 @@ kbd {
 
 .skill-node.currency-cashback.affordable {
   border-color: var(--brass-bright);
-  box-shadow: 0 0 0 2px rgba(212, 168, 67, 0.28), 0 4px 12px rgba(184, 137, 46, 0.28);
+  box-shadow:
+    0 0 0 2px rgba(212, 168, 67, 0.34),
+    0 4px 12px rgba(184, 137, 46, 0.32);
 }
 
 .skill-node.currency-cashback .skill-node-cost {
   color: var(--brass-text);
 }
 
-.skill-node-kbd {
-  margin-left: auto;
-  font-size: 9px;
+.skill-node.keystone {
+  border-width: 2.5px;
+  box-shadow:
+    inset 0 0 0 1px rgba(242, 207, 109, 0.45),
+    0 0 16px rgba(212, 168, 67, 0.24);
+}
+
+.skill-node.keystone::after {
+  content: '✦';
+  position: absolute;
+  top: -8px;
+  right: -7px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--brass-bright);
+  color: #161512;
+  font-size: 10px;
   font-weight: 900;
-  padding: 1px 4px;
-  border-radius: 3px;
-  background: var(--paper-deep);
-  border: 1px solid var(--border-brass);
-  color: var(--brass-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--emerald-dark);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.skill-node.locked {
+  background: var(--node-bg-locked);
+  border-color: var(--node-border-locked);
+  border-style: dashed;
+  opacity: 0.78;
+}
+
+.skill-node.locked .skill-node-top,
+.skill-node.locked .skill-node-meta {
+  color: var(--ink-soft);
 }
 
 .balance-pair {
@@ -1847,8 +2020,13 @@ kbd {
 
 .skilltree-legend-wrap {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.skilltree-legend-wrap h3 {
+  margin: 0;
 }
 
 .skilltree-legend {
@@ -1860,7 +2038,7 @@ kbd {
 .legend-chip {
   font-size: 10.5px;
   font-weight: 800;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 5px;
 }
 
@@ -1876,6 +2054,12 @@ kbd {
   border: 1px solid var(--emerald);
 }
 
+.legend-keystone {
+  background: var(--paper-alt);
+  color: var(--brass-text);
+  border: 1px solid var(--brass);
+}
+
 .inspector-actions {
   display: flex;
   align-items: center;
@@ -1883,9 +2067,18 @@ kbd {
   flex-shrink: 0;
 }
 
-.skill-node.locked {
-  opacity: 0.55;
-  border-style: dashed;
+.inspector-actions .btn:disabled {
+  background: var(--paper-deep);
+  color: var(--ink-muted);
+  border-color: var(--border-paper);
+  box-shadow: none;
+  opacity: 0.78;
+}
+
+.btn-cost-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
 }
 
 .skill-node-top {
@@ -1895,6 +2088,12 @@ kbd {
   font-size: 11px;
   font-weight: 900;
   white-space: nowrap;
+  overflow: hidden;
+}
+
+.skill-node-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .skill-node-meta {
@@ -1902,7 +2101,6 @@ kbd {
   justify-content: space-between;
   align-items: center;
   gap: 4px;
-  margin-top: 2px;
   font-size: 10px;
   color: var(--ink-muted);
   font-weight: 800;
@@ -1911,8 +2109,9 @@ kbd {
 .skill-node-cost {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   color: var(--emerald);
+  white-space: nowrap;
 }
 
 .skilltree-inspector {
@@ -1920,11 +2119,11 @@ kbd {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 12px 15px;
+  padding: 11px 15px;
   border-radius: 10px;
   background: var(--paper);
   border: 1.5px solid var(--border-paper);
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .inspector-info {
@@ -1935,7 +2134,7 @@ kbd {
 .inspector-title-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   flex-wrap: wrap;
 }
 
@@ -1943,6 +2142,21 @@ kbd {
   font-family: var(--font-serif);
   font-size: 16px;
   color: var(--emerald);
+}
+
+.insp-parent-jump {
+  border: none;
+  background: transparent;
+  color: var(--brass-text);
+  font: inherit;
+  font-weight: 900;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.insp-parent-jump:hover {
+  color: var(--brass-bright);
 }
 
 /* =========================================================================
@@ -2383,13 +2597,10 @@ kbd {
 
 @media (max-width: 820px) {
   .skilltree-board {
-    overflow-x: auto;
-    height: 390px;
+    height: 360px;
   }
-  .skill-node {
-    min-width: 96px;
-    max-width: 118px;
-    padding: 4px 6px;
+  .skilltree-pan-hint {
+    display: none;
   }
 }
 
@@ -2404,8 +2615,7 @@ kbd {
     grid-template-columns: repeat(2, 1fr);
   }
   .hud-top-left .hud-subline,
-  .hud-top-left .hud-auto-line,
-  .hud-top-right .quick-buy-row {
+  .hud-top-left .hud-auto-line {
     display: none;
   }
 }
@@ -2413,51 +2623,49 @@ kbd {
 /* Kompaktes Modal-Layout für 1280×800 / MacBook-Viewports (Skilltree & Footer passen ohne Scrollen!) */
 @media (max-height: 860px) {
   .overlay {
-    padding: 10px 14px;
+    padding: 8px 14px;
   }
   .modal {
-    max-height: calc(100vh - 18px);
-    padding: 14px 20px;
+    max-height: calc(100vh - 16px);
+    padding: 12px 18px;
   }
   .modal-top-bar {
-    margin-bottom: 8px;
+    margin-bottom: 7px;
   }
   .modal-top-bar h2 {
     font-size: 20px;
   }
+  .balance-box {
+    padding: 6px 13px;
+  }
+  .balance-box strong {
+    font-size: 19px;
+  }
   .stats-grid {
-    margin-bottom: 8px;
+    margin-bottom: 7px;
     gap: 6px;
   }
   .stat-tile {
-    padding: 7px 10px;
+    padding: 6px 10px;
   }
   .stat-tile strong {
-    font-size: 16px;
+    font-size: 15.5px;
   }
   .section-heading {
-    margin: 6px 0 6px;
+    margin: 5px 0 6px;
   }
   .skilltree-board {
-    height: 294px;
-    margin-bottom: 8px;
+    height: clamp(336px, calc(100vh - 375px), 445px);
+    margin-bottom: 7px;
   }
-  .skill-node {
-    padding: 4px 7px;
-  }
-  .skilltree-core {
-    width: 58px;
-    height: 58px;
-  }
-  .skilltree-core .kk-svg {
-    width: 40px;
-    height: 40px;
+  .modal-skilltree-tall .skilltree-board {
+    height: clamp(380px, calc(100vh - 295px), 510px);
   }
   .skilltree-inspector {
-    padding: 9px 12px;
-    margin-bottom: 8px;
+    padding: 8px 12px;
+    margin-bottom: 7px;
   }
   .shops-strip {
-    margin-bottom: 8px;
+    margin-bottom: 7px;
   }
 }
