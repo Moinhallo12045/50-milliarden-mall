@@ -47,8 +47,8 @@ export const WORLD_CONFIG = {
   secretPassage: {
     wallX: -12.35,
     chamberMinX: -17.1,
-    minZ: -32.0,
-    maxZ: -28.0,
+    minZ: -31.1,
+    maxZ: -28.9,
   },
   slotZone: { x: -15.3, y: 0, z: -29.0, radius: 1.45 },
   secretDealZone: { x: -15.3, y: 0, z: -31.1, radius: 1.45 },
@@ -3126,12 +3126,12 @@ function buildShatteredEntranceFacade(glassMat, trimMat) {
   const group = new THREE.Group();
   const z = 11.2;
 
-  // Oberer Stahlträger
-  const frontHeader = new THREE.Mesh(new THREE.BoxGeometry(29, 3.8, 0.6), trimMat);
+  // Oberer Stahlträger (bündig mit den Seitenwänden bei X = ±13.36)
+  const frontHeader = new THREE.Mesh(new THREE.BoxGeometry(26.8, 3.8, 0.6), trimMat);
   frontHeader.position.set(0, 11.9, z);
   group.add(frontHeader);
 
-  // Intakte Scheibe ganz links (-14.0..-10.2) & rechts (+2.4..+14.0) + oberhalb des Einschlags (-10.2..-2.2, y: 4.8..10.0)
+  // Intakte Scheibe ganz links (-13.1..-10.2) & rechts (+2.4..+13.1) + oberhalb des Einschlags (-10.2..-2.2, y: 4.8..10.0)
   const crackedTex = makeCrackedGlassTexture();
   const crackedGlassMat = new THREE.MeshStandardMaterial({
     map: crackedTex,
@@ -3142,16 +3142,16 @@ function buildShatteredEntranceFacade(glassMat, trimMat) {
     side: THREE.DoubleSide,
   });
 
-  const farLeftPane = new THREE.Mesh(new THREE.BoxGeometry(3.8, 10, 0.22), crackedGlassMat);
-  farLeftPane.position.set(-12.1, 5, z);
+  const farLeftPane = new THREE.Mesh(new THREE.BoxGeometry(2.9, 10, 0.22), crackedGlassMat);
+  farLeftPane.position.set(-11.65, 5, z);
   const centerUpperPane = new THREE.Mesh(new THREE.BoxGeometry(12.6, 5.2, 0.22), crackedGlassMat);
   centerUpperPane.position.set(-3.9, 7.4, z);
 
   // Rechte Fassade mit echten, geöffneten automatischen Eingangs-Schiebetüren (x = 8.4..11.6, y = 0..3.8) für Besucher!
   const rightMidPane = new THREE.Mesh(new THREE.BoxGeometry(6.0, 10, 0.22), glassMat);
   rightMidPane.position.set(5.4, 5, z);
-  const rightEdgePane = new THREE.Mesh(new THREE.BoxGeometry(2.4, 10, 0.22), glassMat);
-  rightEdgePane.position.set(12.8, 5, z);
+  const rightEdgePane = new THREE.Mesh(new THREE.BoxGeometry(1.5, 10, 0.22), glassMat);
+  rightEdgePane.position.set(12.35, 5, z);
   const entranceUpperPane = new THREE.Mesh(new THREE.BoxGeometry(3.2, 6.2, 0.22), glassMat);
   entranceUpperPane.position.set(10.0, 6.9, z);
   const doorHeader = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.24, 0.36), trimMat);
@@ -3424,13 +3424,63 @@ export function buildMallWorld(scene) {
     side: THREE.DoubleSide,
   });
 
-  // Back wall (North, behind Tier 7)
-  const backWall = new THREE.Mesh(new THREE.BoxGeometry(32, WORLD_CONFIG.ceilingY, 1.2), wallMat);
-  backWall.position.set(0, WORLD_CONFIG.ceilingY / 2, -59.5);
-  backWall.receiveShadow = true;
-  mallGroup.add(backWall);
+  // Bündige Innenwände der Mall exakt an der Laufweg-Kante (X = ±13.15, Z = -53.7) mit präzisen Laden- & Durchgangs-Ausschnitten!
+  const addSideWallPanel = (xPos, y1, y2, z1, z2) => {
+    const h = y2 - y1;
+    const d = z2 - z1;
+    if (h <= 0.01 || d <= 0.01) return;
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.42, h, d), wallMat);
+    panel.position.set(xPos, (y1 + y2) / 2, (z1 + z2) / 2);
+    panel.receiveShadow = true;
+    mallGroup.add(panel);
+  };
 
-  // Side corridor walls + architectural columns strictly BETWEEN storefronts (wider at ±13.1!)
+  const addBackWallPanel = (zPos, y1, y2, x1, x2) => {
+    const h = y2 - y1;
+    const w = x2 - x1;
+    if (h <= 0.01 || w <= 0.01) return;
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.42), wallMat);
+    panel.position.set((x1 + x2) / 2, (y1 + y2) / 2, zPos);
+    panel.receiveShadow = true;
+    mallGroup.add(panel);
+  };
+
+  const mallFrontZ = 11.2;
+  const mallBackZ = -53.7;
+  const ceilY = WORLD_CONFIG.ceilingY;
+  const f2Y = WORLD_CONFIG.floor2Y;
+
+  // Rückwand (Nordwand bündig bei Z = -53.7; OG-Ausschnitt exakt für Tier 7 Raumfahrt X = -5.75..+5.75, Y = 5.5..11.1)
+  addBackWallPanel(mallBackZ, 0, f2Y, -13.36, 13.36);
+  addBackWallPanel(mallBackZ, f2Y, ceilY, -13.36, -5.75);
+  addBackWallPanel(mallBackZ, f2Y, ceilY, 5.75, 13.36);
+  addBackWallPanel(mallBackZ, f2Y + 5.6, ceilY, -5.75, 5.75);
+
+  // Rechte Mall-Wand (X = +13.15): Ausschnitte für Kiosk (-12.1..-3.9), Elektronik (-34.1..-25.9) & OG Supercar (-36.1..-27.9)
+  addSideWallPanel(13.15, 0, f2Y, -3.9, mallFrontZ);
+  addSideWallPanel(13.15, 3.45, f2Y, -12.1, -3.9);
+  addSideWallPanel(13.15, 0, f2Y, -25.9, -12.1);
+  addSideWallPanel(13.15, 3.45, f2Y, -34.1, -25.9);
+  addSideWallPanel(13.15, 0, f2Y, mallBackZ, -34.1);
+
+  addSideWallPanel(13.15, f2Y, ceilY, -27.9, mallFrontZ);
+  addSideWallPanel(13.15, f2Y + 4.5, ceilY, -36.1, -27.9);
+  addSideWallPanel(13.15, f2Y, ceilY, mallBackZ, -36.1);
+
+  // Linke Mall-Wand (X = -13.15): Ausschnitte für Sneaker (-22.1..-13.9), Poster-Durchgang (-31.5..-28.5), Gucci (-46.1..-37.9) & OG Insel (-42.1..-33.9)
+  addSideWallPanel(-13.15, 0, f2Y, -13.9, mallFrontZ);
+  addSideWallPanel(-13.15, 3.45, f2Y, -22.1, -13.9);
+  addSideWallPanel(-13.15, 0, f2Y, -28.5, -22.1);
+  addSideWallPanel(-13.15, 3.35, f2Y, -31.5, -28.5);
+  addSideWallPanel(-13.15, 0, f2Y, -37.9, -31.5);
+  addSideWallPanel(-13.15, 3.45, f2Y, -46.1, -37.9);
+  addSideWallPanel(-13.15, 0, f2Y, mallBackZ, -46.1);
+
+  addSideWallPanel(-13.15, f2Y, ceilY, -33.9, mallFrontZ);
+  addSideWallPanel(-13.15, f2Y + 4.5, ceilY, -42.1, -33.9);
+  addSideWallPanel(-13.15, f2Y, ceilY, mallBackZ, -42.1);
+
+  // Dekorative Säulen bündig an den Seitenwänden (±13.0) zwischen den Läden
   const columnGlowMat = new THREE.MeshStandardMaterial({
     color: '#fef3c7',
     emissive: '#d4a843',
@@ -3444,26 +3494,19 @@ export function buildMallWorld(scene) {
   const sharedCapRingGeo = new THREE.CylinderGeometry(0.62, 0.5, 0.34, 16);
   const sharedStripGeo = new THREE.CapsuleGeometry(0.05, WORLD_CONFIG.ceilingY - 1.8, 4, 8);
   for (const sideSign of [-1, 1]) {
-    const outerSideWall = new THREE.Mesh(
-      new THREE.BoxGeometry(1.0, WORLD_CONFIG.ceilingY, 72),
-      wallMat,
-    );
-    outerSideWall.position.set(sideSign * 19.2, WORLD_CONFIG.ceilingY / 2, -22);
-    mallGroup.add(outerSideWall);
-
     for (const z of pillarZBySide[sideSign]) {
       const pillar = new THREE.Mesh(sharedPillarGeo, trimMat);
-      pillar.position.set(sideSign * 13.1, WORLD_CONFIG.ceilingY / 2, z);
+      pillar.position.set(sideSign * 13.0, WORLD_CONFIG.ceilingY / 2, z);
       pillar.castShadow = true;
       pillar.receiveShadow = true;
       mallGroup.add(pillar);
 
       const capRing = new THREE.Mesh(sharedCapRingGeo, brassTrimMat);
-      capRing.position.set(sideSign * 13.1, 0.17, z);
+      capRing.position.set(sideSign * 13.0, 0.17, z);
       mallGroup.add(capRing);
 
       const strip = new THREE.Mesh(sharedStripGeo, columnGlowMat);
-      strip.position.set(sideSign * 12.62, WORLD_CONFIG.ceilingY / 2, z);
+      strip.position.set(sideSign * 12.52, WORLD_CONFIG.ceilingY / 2, z);
       mallGroup.add(strip);
     }
   }
@@ -3766,11 +3809,11 @@ export function buildMallWorld(scene) {
   // =========================================================================
   const huebenthalerPosterTex = makeHuebenthalerPosterTexture();
   const huebenthalerPoster = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.4, 3.3),
+    new THREE.PlaneGeometry(3.4, 3.45),
     new THREE.MeshBasicMaterial({ map: huebenthalerPosterTex, side: THREE.DoubleSide }),
   );
-  // Hängt exakt über dem versteckten Durchgang (x = -12.92, z = -30.0) – einfach hindurchlaufen!
-  huebenthalerPoster.position.set(-12.92, 1.75, -30.0);
+  // Hängt bündig vor dem versteckten Durchgang (x = -12.92, z = -30.0) – einfach hindurchlaufen!
+  huebenthalerPoster.position.set(-12.92, 1.725, -30.0);
   huebenthalerPoster.rotation.y = Math.PI / 2;
   mallGroup.add(huebenthalerPoster);
 
@@ -3965,6 +4008,13 @@ export function buildMallWorld(scene) {
     interiorFloor.position.set(alcoveDepth / 2, 0.06, 0);
     interiorFloor.receiveShadow = true;
     facadeGroup.add(interiorFloor);
+
+    const interiorCeiling = new THREE.Mesh(
+      new THREE.BoxGeometry(alcoveDepth, 0.16, alcoveWidth),
+      shopBgMat,
+    );
+    interiorCeiling.position.set(alcoveDepth / 2, alcoveHeight, 0);
+    facadeGroup.add(interiorCeiling);
 
     const backWallShop = new THREE.Mesh(
       new THREE.BoxGeometry(0.3, alcoveHeight, alcoveWidth),
