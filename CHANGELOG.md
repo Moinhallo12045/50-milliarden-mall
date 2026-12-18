@@ -2,6 +2,23 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.10.1 – 2026-12-18
+
+### Gepackte Euro-Geldbündel mit `ue`-Logo, Glas-Förderkanäle, bündige Mall-Wände & Mobile-/iPad-Direkt-Tap
+- **Gepackte Euro-Geldbündel mit `ue`-Logo auf allen Seiten:**
+  - Sämtliche Geldstapel im Geldtransporter, in den Laden-Puffern, im 1.-OG-Geld-Aufzug, an den Drohnen, in den Bot-Händen sowie im eigenen Hand-Stapel bestehen aus einzeln gepackten Euro-Geldbündeln in natürlichen Proportionen (kein Verzerren zu massiven Blöcken).
+  - Jedes Bündel trägt geschichtete Schein-Kanten, eine umlaufende Papier-Banderole und das `ue`-Logo auf Ober-, Unter- sowie allen vier Seitenflächen in der aktuellen Euro-Banknoten-Farbe.
+- **Begehbare Glas-Förderkanäle im Boden:**
+  - Alle Förderbänder liegen flach und bündig im Mall-Boden unter einer begehbaren Sicherheitsglas-Abdeckung mit schrägen Randleisten – Geld bündelweise darunter im Blick, ohne dass man über ein erhöhtes Band laufen oder stolpern muss.
+- **Bündige Mall-Innenwände & präzise Architektur:**
+  - Die Seiten- und Rückwände der Mall schließen direkt an den begehbaren Korridor (`±13,15` / `-53,7`) an – mit passgenauen Laden-Ausschnitten, Alkoven-Decken und bündiger Eingangs-Glasfassade.
+- **Überarbeitetes Mobile- & iPad-HUD mit Direkt-Tap in 3D:**
+  - Auf Touch-Geräten (iPhone, iPad, Android) löst ein direkter Tipp auf ein 3D-Objekt (Geldtransporter, Laden-Tresen, Terminal, Einwurf-Trichter, Koffer, Fundstücke) die passende Interaktion aus – ohne umständlichen Aktions-Button.
+  - Aufgeräumte Mobile-/iPad-Oberfläche mit kompakter Icon-Leiste oben rechts und schmaler Statusleiste am unteren Bildschirmrand.
+  - Vollbild-Verhalten für Mobilgeräte verbessert: auf iPadOS/iOS wird der Safari-Tipphinweis im Vollbild vermieden, auf Android greift die Vollbild-API beim Run-Start inkl. PWA-Manifest (`display: fullscreen`).
+- **Credits & Release-Hinweise:**
+  - Kumulative Token-Statistik in den Credits zählt alle Projekt-Sessions vollständig mit; `README.md` und Release-Seiten bleiben spoilerfrei und führen klar zu allen Plattformen sowie zur Web-Version.
+
 ## 3.10 – 2026-12-18
 
 ### 3-Slot-Multisave, 3-Stufen-Laden-Logistik, Geräte-Weiche (Touch), scrollfreie Menüs, Crew-Aufgaben & Euro-Scheine

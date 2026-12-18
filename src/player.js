@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getSharedCashBundleMaterials } from './cashVisuals.js';
 import {
   SHOPS,
   getBillStyle,
@@ -6,57 +7,11 @@ import {
   getSprintMultiplier,
   getWalkSpeed,
 } from './economy.js';
-import { drawTintedUELogo, onUELogoReady } from './ueLogo.js';
 import { SHOP_LAYOUTS, WORLD_CONFIG, getRampY } from './world.js';
 
 const EYE_HEIGHT = 1.68;
 export const PLAYER_RADIUS = 0.45;
 const MAX_STACK_BUNDLES = 16;
-
-function makeBillTexture(style) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-
-  function render() {
-    ctx.clearRect(0, 0, 512, 256);
-
-    // Rich banknote base
-    ctx.fillStyle = style.color;
-    ctx.fillRect(0, 0, 512, 256);
-
-    // Ornate banknote inner & outer framing lines
-    ctx.strokeStyle = style.bandColor;
-    ctx.lineWidth = 14;
-    ctx.strokeRect(14, 14, 484, 228);
-    ctx.lineWidth = 4;
-    ctx.strokeRect(30, 30, 452, 196);
-
-    // Subtle guilloche oval emblem in the middle
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
-    ctx.beginPath();
-    ctx.ellipse(256, 128, 138, 86, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Sleek currency strap on the side (leaves center open for the real UE logo!)
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(72, 0, 54, 256);
-    ctx.fillStyle = style.bandColor;
-    ctx.fillRect(78, 0, 42, 256);
-
-    // Genuine handwritten UE logo right in the center of the bill (no text!)
-    drawTintedUELogo(ctx, 276, 128, 220, 128, style.bandColor, 0.96);
-
-    tex.needsUpdate = true;
-  }
-
-  render();
-  onUELogoReady(render);
-  return tex;
-}
 
 export function resolveBoxCollision(pos, box, radius = PLAYER_RADIUS) {
   const minX = box.minX - radius;
@@ -344,17 +299,20 @@ function buildHandCashStack(camera) {
   handRoot.add(stackGroup);
 
   let currentBillLevel = -1;
-  const bundleMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.1 });
 
-  // 16 Hand-Geldstapel als 1 einziger InstancedMesh Draw-Call (statt bis zu 16×6 = 96 Draw Calls!)
-  const bundleGeo = new THREE.BoxGeometry(0.26, 0.026, 0.14);
-  const stackInstanced = new THREE.InstancedMesh(bundleGeo, bundleMat, MAX_STACK_BUNDLES);
+  // 16 gepackte Hand-Geldbündel als InstancedMesh mit ue-Logo auf Ober- UND Seitenflächen!
+  const bundleGeo = new THREE.BoxGeometry(0.26, 0.032, 0.14);
+  const stackInstanced = new THREE.InstancedMesh(
+    bundleGeo,
+    getSharedCashBundleMaterials(0),
+    MAX_STACK_BUNDLES,
+  );
   stackInstanced.frustumCulled = false;
   const dummy = new THREE.Object3D();
   for (let i = 0; i < MAX_STACK_BUNDLES; i++) {
     dummy.position.set(
       Math.sin(i * 1.9) * 0.008,
-      i * 0.027,
+      i * 0.033,
       Math.cos(i * 2.3) * 0.006,
     );
     dummy.rotation.set(0, Math.sin(i * 1.4) * 0.06, 0);
@@ -369,9 +327,7 @@ function buildHandCashStack(camera) {
     if (billSizeLevel === currentBillLevel) return;
     currentBillLevel = billSizeLevel;
     const style = getBillStyle(billSizeLevel);
-    if (bundleMat.map) bundleMat.map.dispose();
-    bundleMat.map = makeBillTexture(style);
-    bundleMat.needsUpdate = true;
+    stackInstanced.material = getSharedCashBundleMaterials(style);
   }
 
   applyBillStyle(0);

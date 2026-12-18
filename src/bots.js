@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getSharedCashBundleMaterials } from './cashVisuals.js';
 import {
   UE_MERCH_DROPS,
   animateCharacterWalk,
@@ -363,6 +364,7 @@ export function createBotManager(scene) {
     const thomasBreakDur = getThomasBreakDuration(permUpgrades);
     const thomasCdRange = getThomasBreakCooldownRange(permUpgrades);
     const billColorChanged = lastBillColor !== billStyle.color;
+    const bundleMats = getSharedCashBundleMaterials(billStyle);
     if (billColorChanged) {
       lastBillColor = billStyle.color;
     }
@@ -373,9 +375,8 @@ export function createBotManager(scene) {
       const preferredShop = selectBotTargetShop(roleId, runSpent, activeFlashSaleShopId);
       const activeShop = bot.targetShop ?? preferredShop;
       const stats = getBotStats(permUpgrades, activeShop, buffs, meta);
-      if (billColorChanged) {
-        bot.mesh.userData.cashMat.color.set(billStyle.color);
-        bot.mesh.userData.cashMat.emissive.set(billStyle.color);
+      if (bot.mesh.userData.cashStack && bot.mesh.userData.cashStack.material !== bundleMats) {
+        bot.mesh.userData.cashStack.material = bundleMats;
       }
 
       // Thomas (Bot #1) arbeitet deutlich unzuverlässiger: häufigere & längere Spezi-Pausen,
@@ -431,8 +432,9 @@ export function createBotManager(scene) {
           bot.carriedCash + stats.pickupRate * pickupSpeedFactor * dt,
         );
         const ratio = stats.maxCapacity > 0 ? bot.carriedCash / stats.maxCapacity : 0;
-        bot.mesh.userData.cashStack.visible = bot.carriedCash > 0.1;
-        bot.mesh.userData.cashStack.scale.y = Math.max(0.18, ratio * 1.35);
+        const bundleCount = bot.carriedCash > 0.1 ? Math.max(1, Math.min(8, Math.ceil(ratio * 8))) : 0;
+        bot.mesh.userData.cashStack.visible = bundleCount > 0;
+        bot.mesh.userData.cashStack.count = bundleCount;
 
         if (bot.carriedCash >= stats.maxCapacity - 0.01) {
           bot.targetShop = preferredShop;
@@ -492,12 +494,14 @@ export function createBotManager(scene) {
         }
 
         const ratio = stats.maxCapacity > 0 ? bot.carriedCash / stats.maxCapacity : 0;
-        bot.mesh.userData.cashStack.visible = bot.carriedCash > 0.1;
-        bot.mesh.userData.cashStack.scale.y = Math.max(0.18, ratio * 1.35);
+        const bundleCount = bot.carriedCash > 0.1 ? Math.max(1, Math.min(8, Math.ceil(ratio * 8))) : 0;
+        bot.mesh.userData.cashStack.visible = bundleCount > 0;
+        bot.mesh.userData.cashStack.count = bundleCount;
 
         if (bot.carriedCash <= 0.01) {
           bot.carriedCash = 0;
           bot.mesh.userData.cashStack.visible = false;
+          bot.mesh.userData.cashStack.count = 0;
           bot.waypoints = buildRouteToTruck(bot.targetShop ?? preferredShop, bot.laneJitter);
           bot.wpIndex = 0;
           bot.state = 'toTruck';

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
+import { getSharedCashBundleMaterials } from './cashVisuals.js';
 import { SHOPS, getBillStyle, getShopBufferCapacity } from './economy.js';
-import { drawTintedUELogo, onUELogoReady } from './ueLogo.js';
 import { SHOP_LAYOUTS, WORLD_CONFIG } from './world.js';
 
 function makeConveyorBeltTexture(accentHex = '#38bdf8') {
@@ -38,33 +38,6 @@ function makeConveyorBeltTexture(accentHex = '#38bdf8') {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function makeCashCrateTopTexture(style = getBillStyle(0)) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-
-  function render() {
-    ctx.fillStyle = style.color;
-    ctx.fillRect(0, 0, 256, 128);
-    ctx.strokeStyle = style.bandColor;
-    ctx.lineWidth = 8;
-    ctx.strokeRect(8, 8, 240, 112);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
-    ctx.beginPath();
-    ctx.ellipse(128, 64, 72, 42, 0, 0, Math.PI * 2);
-    ctx.fill();
-    drawTintedUELogo(ctx, 128, 64, 150, 84, style.bandColor, 0.94);
-    tex.needsUpdate = true;
-  }
-
-  render();
-  onUELogoReady(render);
   return tex;
 }
 
@@ -529,26 +502,32 @@ export function createAutomationSystem(scene) {
   car.add(carLight);
 
   const initialBillStyle = getBillStyle(0);
-  const crateTopTex = makeCashCrateTopTexture(initialBillStyle);
-  // Einzelmaterial statt 6er-Array -> 6× weniger Draw Calls für alle Paletten, Kisten & Drohnen!
-  const crateMat = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
-    map: crateTopTex,
-    emissive: initialBillStyle.color,
-    emissiveIntensity: 0.2,
-    roughness: 0.32,
-  });
-  const palletGeo = new THREE.BoxGeometry(0.62, 0.34, 0.92);
-  const palletGroup = new THREE.Group();
-  for (let row = 0; row < 3; row++) {
-    for (const px of [-0.36, 0.36]) {
-      const stack = new THREE.Mesh(palletGeo, crateMat);
-      stack.position.set(px, 0.32 + row * 0.36, 0);
-      palletGroup.add(stack);
+  let bundleMaterials = getSharedCashBundleMaterials(initialBillStyle);
+  const packedBundleGeo = new THREE.BoxGeometry(0.34, 0.082, 0.19);
+
+  // Gepackte Geldbündel im Glas-Aufzug (36 einzelne Bündel statt gestretchter Blöcke!)
+  const ELEV_BUNDLE_COUNT = 36;
+  const palletInst = new THREE.InstancedMesh(packedBundleGeo, bundleMaterials, ELEV_BUNDLE_COUNT);
+  const elevDummy = new THREE.Object3D();
+  let elevIdx = 0;
+  for (let layer = 0; layer < 4; layer++) {
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 3; col++) {
+        elevDummy.position.set(
+          -0.42 + col * 0.42 + (layer % 2 ? 0.015 : -0.015),
+          0.18 + layer * 0.088,
+          -0.28 + row * 0.28,
+        );
+        elevDummy.rotation.set(0, ((col + row + layer) % 3 - 1) * 0.04, 0);
+        elevDummy.updateMatrix();
+        palletInst.setMatrixAt(elevIdx++, elevDummy.matrix);
+      }
     }
   }
-  palletGroup.visible = false;
-  car.add(palletGroup);
+  palletInst.instanceMatrix.needsUpdate = true;
+  palletInst.count = 0;
+  palletInst.visible = false;
+  car.add(palletInst);
 
   // Auto-Unload Floor Ring right in front of the elevator (X = 0, Z = -16.6)
   const unloadRingGroup = new THREE.Group();
@@ -752,7 +731,7 @@ export function createAutomationSystem(scene) {
   });
 
   // Flache Geldbündel-Pakete, die sauber UNTER der bündigen Boden-Glasscheibe durchgleiten!
-  const crateGeo = new THREE.BoxGeometry(0.46, 0.015, 0.3);
+  const crateGeo = new THREE.BoxGeometry(0.36, 0.018, 0.19);
   let totalCrateSlots = 0;
 
   function instantiateBelts(routeDefs, baseMat, isUpper) {
@@ -815,11 +794,12 @@ export function createAutomationSystem(scene) {
     roughness: 0.18,
   });
   const bufferTrayGeo = new THREE.BoxGeometry(0.95, 0.08, 0.95);
-  const bufferStackGeo = new THREE.BoxGeometry(0.76, 0.72, 0.76);
+  const BUFFER_MAX_BUNDLES = 30;
   const machineChassisGeo = new THREE.BoxGeometry(0.92, 1.32, 0.72);
   const machineVisorGeo = new THREE.BoxGeometry(0.74, 0.34, 0.08);
   const scannerBarGeo = new THREE.BoxGeometry(0.68, 0.04, 0.09);
   const haloGeo = new THREE.TorusGeometry(0.36, 0.04, 8, 22);
+  const bufDummy = new THREE.Object3D();
 
   for (const belt of allBelts) {
     if (!belt.shopId) continue;
@@ -832,11 +812,28 @@ export function createAutomationSystem(scene) {
     rigGroup.rotation.y = dirYaw;
     rigGroup.visible = false;
 
-    // Stufe 1: Puffer-Ablage + wachsender 3D-Geldstapel (in aktueller Euro-Scheinfarbe über crateMat!)
+    // Stufe 1: Puffer-Ablage + gepackte 3D-Geldbündel (30 einzelne Bündel in 5 Lagen – kein gestretchter Block!)
     const tray = new THREE.Mesh(bufferTrayGeo, chromeMat);
     tray.position.set(0, 0.04, -0.58);
-    const bufferStack = new THREE.Mesh(bufferStackGeo, crateMat);
-    bufferStack.position.set(0, 0.44, -0.58);
+    const bufferStack = new THREE.InstancedMesh(packedBundleGeo, bundleMaterials, BUFFER_MAX_BUNDLES);
+    bufferStack.position.set(0, 0.08, -0.58);
+    let biIdx = 0;
+    for (let layer = 0; layer < 5; layer++) {
+      for (let row = 0; row < 3; row++) {
+        for (let col = 0; col < 2; col++) {
+          bufDummy.position.set(
+            -0.2 + col * 0.4 + (layer % 2 ? 0.014 : -0.014),
+            0.045 + layer * 0.086,
+            -0.24 + row * 0.24,
+          );
+          bufDummy.rotation.set(0, ((col + row + layer) % 3 - 1) * 0.05, 0);
+          bufDummy.updateMatrix();
+          bufferStack.setMatrixAt(biIdx++, bufDummy.matrix);
+        }
+      }
+    }
+    bufferStack.instanceMatrix.needsUpdate = true;
+    bufferStack.count = 0;
     bufferStack.visible = false;
     rigGroup.add(tray, bufferStack);
 
@@ -877,7 +874,7 @@ export function createAutomationSystem(scene) {
   }
 
   // Alle ~30 Förderband-Kisten als EIN einziges InstancedMesh (spart ~180 Draw Calls + ~30 Shadow-Draws!)
-  const cratesInstanced = new THREE.InstancedMesh(crateGeo, crateMat, Math.max(1, totalCrateSlots));
+  const cratesInstanced = new THREE.InstancedMesh(crateGeo, bundleMaterials, Math.max(1, totalCrateSlots));
   cratesInstanced.frustumCulled = false;
   cratesInstanced.castShadow = false;
   cratesInstanced.receiveShadow = true;
@@ -969,8 +966,9 @@ export function createAutomationSystem(scene) {
   const droneHullGeo = new THREE.CylinderGeometry(0.32, 0.26, 0.16, 14);
   const droneArmGeo = new THREE.BoxGeometry(0.56, 0.05, 0.05);
   const droneBladeGeo = new THREE.BoxGeometry(0.34, 0.02, 0.06);
-  const dronePayloadGeo = new THREE.BoxGeometry(0.38, 0.22, 0.28);
+  const dronePayloadGeo = new THREE.BoxGeometry(0.34, 0.082, 0.19);
   const drones = [];
+  const dronePayloadMeshes = [];
   for (let i = 0; i < 6; i++) {
     const drone = new THREE.Group();
     const hull = new THREE.Mesh(droneHullGeo, droneBodyMat);
@@ -990,9 +988,14 @@ export function createAutomationSystem(scene) {
       drone.add(arm, blade);
       rotors.push(blade);
     }
-    const payload = new THREE.Mesh(dronePayloadGeo, crateMat);
-    payload.position.y = -0.24;
-    drone.add(payload);
+    // 2 gestapelte echte Geldbündel unter jeder Drohne!
+    for (let pi = 0; pi < 2; pi++) {
+      const payload = new THREE.Mesh(dronePayloadGeo, bundleMaterials);
+      payload.position.y = -0.17 - pi * 0.086;
+      payload.rotation.y = pi * 0.06;
+      drone.add(payload);
+      dronePayloadMeshes.push(payload);
+    }
 
     fullAutoGroup.add(drone);
     drones.push({
@@ -1032,7 +1035,8 @@ export function createAutomationSystem(scene) {
     elevY = 0.08;
     feedActivityTimer = 0;
     car.position.y = elevY;
-    palletGroup.visible = false;
+    palletInst.visible = false;
+    palletInst.count = 0;
     splitterGroup.visible = false;
     fullAutoGroup.visible = false;
     quantumGroup.visible = false;
@@ -1046,6 +1050,7 @@ export function createAutomationSystem(scene) {
     for (const rig of Object.values(shopRigs)) {
       rig.rigGroup.visible = false;
       rig.bufferStack.visible = false;
+      rig.bufferStack.count = 0;
       rig.machineGroup.visible = false;
       rig.stage3Group.visible = false;
     }
@@ -1072,10 +1077,15 @@ export function createAutomationSystem(scene) {
     if (billSizeLevel !== lastBillSizeLevel) {
       lastBillSizeLevel = billSizeLevel;
       const billStyle = getBillStyle(billSizeLevel);
-      if (crateMat.map) crateMat.map.dispose();
-      crateMat.map = makeCashCrateTopTexture(billStyle);
-      crateMat.emissive.set(billStyle.color);
-      crateMat.needsUpdate = true;
+      bundleMaterials = getSharedCashBundleMaterials(billStyle);
+      cratesInstanced.material = bundleMaterials;
+      palletInst.material = bundleMaterials;
+      for (const rig of Object.values(shopRigs)) {
+        rig.bufferStack.material = bundleMaterials;
+      }
+      for (const pm of dronePayloadMeshes) {
+        pm.material = bundleMaterials;
+      }
     }
 
     const beltsActive = Boolean(stats?.beltsActive);
@@ -1175,7 +1185,8 @@ export function createAutomationSystem(scene) {
     if (!elevatorRunning) {
       elevY = THREE.MathUtils.lerp(elevY, 0.08, Math.min(1, dt * 4));
       car.position.y = elevY;
-      palletGroup.visible = false;
+      palletInst.visible = false;
+      palletInst.count = 0;
       elevState = 'loading';
       elevTimer = 0;
     } else {
@@ -1185,17 +1196,18 @@ export function createAutomationSystem(scene) {
 
       if (elevState === 'loading') {
         elevY = 0.08;
-        palletGroup.visible = true;
+        palletInst.visible = true;
         elevTimer += dt;
-        const fillScale = THREE.MathUtils.clamp(elevTimer / dwellTime, 0.2, 1);
-        palletGroup.scale.y = fillScale;
+        const fillRatio = THREE.MathUtils.clamp(elevTimer / dwellTime, 0.1, 1);
+        palletInst.count = Math.max(1, Math.min(ELEV_BUNDLE_COUNT, Math.ceil(fillRatio * ELEV_BUNDLE_COUNT)));
         if (elevTimer >= dwellTime) {
           elevTimer = 0;
-          palletGroup.scale.y = 1;
+          palletInst.count = ELEV_BUNDLE_COUNT;
           elevState = 'ascending';
         }
       } else if (elevState === 'ascending') {
-        palletGroup.visible = true;
+        palletInst.visible = true;
+        palletInst.count = ELEV_BUNDLE_COUNT;
         elevY += travelSpeed * dt;
         if (elevY >= topY) {
           elevY = topY;
@@ -1208,15 +1220,18 @@ export function createAutomationSystem(scene) {
       } else if (elevState === 'unloading') {
         elevY = topY;
         elevTimer += dt;
-        const drainScale = THREE.MathUtils.clamp(1 - elevTimer / dwellTime, 0.05, 1);
-        palletGroup.scale.y = drainScale;
+        const drainRatio = THREE.MathUtils.clamp(1 - elevTimer / dwellTime, 0, 1);
+        palletInst.count = Math.max(0, Math.ceil(drainRatio * ELEV_BUNDLE_COUNT));
+        palletInst.visible = palletInst.count > 0;
         if (elevTimer >= dwellTime) {
           elevTimer = 0;
-          palletGroup.visible = false;
+          palletInst.visible = false;
+          palletInst.count = 0;
           elevState = 'descending';
         }
       } else if (elevState === 'descending') {
-        palletGroup.visible = false;
+        palletInst.visible = false;
+        palletInst.count = 0;
         elevY -= travelSpeed * 1.15 * dt;
         if (elevY <= 0.08) {
           elevY = 0.08;
@@ -1275,12 +1290,9 @@ export function createAutomationSystem(scene) {
           const bufLv = shopAuto?.bufferLevel ?? 0;
           const bufCap = shopObj ? getShopBufferCapacity(shopObj, s1, permUpgrades, bufLv) : 1;
           const bufRatio = bufCap > 0 ? THREE.MathUtils.clamp(bufAmt / bufCap, 0, 1) : 0;
-          rig.bufferStack.visible = bufAmt > 0.05;
-          if (rig.bufferStack.visible) {
-            const sy = Math.max(0.14, bufRatio * 1.25);
-            rig.bufferStack.scale.set(1, sy, 1);
-            rig.bufferStack.position.y = 0.08 + 0.36 * sy;
-          }
+          const visibleBundles = bufAmt > 0.05 ? Math.max(1, Math.min(BUFFER_MAX_BUNDLES, Math.ceil(bufRatio * BUFFER_MAX_BUNDLES))) : 0;
+          rig.bufferStack.visible = visibleBundles > 0;
+          rig.bufferStack.count = visibleBundles;
 
           const hasMachine = s2 >= 1;
           rig.machineGroup.visible = hasMachine;

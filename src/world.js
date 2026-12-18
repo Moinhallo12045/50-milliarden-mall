@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getSharedCashBundleMaterials } from './cashVisuals.js';
 import { MALL_RELICS, SHOPS, formatAmountNumber, getBillStyle } from './economy.js';
 import { drawTintedUELogo, onUELogoReady } from './ueLogo.js';
 
@@ -317,33 +318,6 @@ function makeTruckDecalTexture() {
       50,
       28,
     );
-    tex.needsUpdate = true;
-  }
-
-  render();
-  onUELogoReady(render);
-  return tex;
-}
-
-function makeTruckCashTopTexture(style = getBillStyle(0)) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-
-  function render() {
-    ctx.fillStyle = style.color;
-    ctx.fillRect(0, 0, 256, 128);
-    ctx.strokeStyle = style.bandColor;
-    ctx.lineWidth = 8;
-    ctx.strokeRect(8, 8, 240, 112);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
-    ctx.beginPath();
-    ctx.ellipse(128, 64, 72, 42, 0, 0, Math.PI * 2);
-    ctx.fill();
-    drawTintedUELogo(ctx, 128, 64, 150, 82, style.bandColor, 0.94);
     tex.needsUpdate = true;
   }
 
@@ -1601,96 +1575,78 @@ function buildArmoredTruck() {
   enableShadows(truck, true, true);
 
   // =========================================================================
-  // 36 GROSSE HUEBENTHALER-GELDPALETTEN ALS 4 INSTANCEDMESHES (252 -> 4 Draw Calls!)
+  // GEPACKTE HUEBENTHALER-GELDBÜNDEL (KEINE GESTRETCHTEN BLÖCKE! 2 INSTANCEDMESHES!)
   // =========================================================================
   const initialBillStyle = getBillStyle(0);
-  const bandMat = new THREE.MeshStandardMaterial({
-    color: initialBillStyle.bandColor,
-    emissive: initialBillStyle.bandColor,
-    emissiveIntensity: 0.16,
-    roughness: 0.32,
-  });
-  const cashTopMat = new THREE.MeshStandardMaterial({
-    map: makeTruckCashTopTexture(initialBillStyle),
-    emissive: initialBillStyle.color,
-    emissiveIntensity: 0.2,
-    roughness: 0.3,
-  });
+  const initialBundleMats = getSharedCashBundleMaterials(initialBillStyle);
 
   const bigSpecs = [];
-  for (let layer = 0; layer < 4; layer++) {
-    for (let row = 0; row < 2; row++) {
-      for (let col = 0; col < 3; col++) {
+  // 6 Schichten × 6 Spalten × 5 Reihen = 180 sauber gepackte Geldbündel im Laderaum
+  for (let layer = 0; layer < 6; layer++) {
+    for (let row = 0; row < 5; row++) {
+      for (let col = 0; col < 6; col++) {
         bigSpecs.push([
-          -0.82 + col * 0.82,
-          1.0 + layer * 0.44,
-          -0.25 - row * 1.15,
-          (col - 1) * 0.08 + (layer % 2) * 0.05,
+          -1.0 + col * 0.4 + ((layer + row) % 2 ? 0.015 : -0.015),
+          0.88 + layer * 0.095,
+          0.25 - row * 0.44,
+          ((col + row + layer) % 3 - 1) * 0.05,
         ]);
       }
     }
   }
-  const spillSpecs = [
-    [-0.9, 0.24, -2.75, 0.32],
-    [0.05, 0.24, -2.68, -0.18],
-    [0.92, 0.24, -2.82, 0.44],
-    [-0.45, 0.58, -2.85, 0.14],
-    [0.45, 0.58, -2.85, -0.28],
-    [0.0, 0.9, -2.85, 0.48],
-    [-1.05, 0.22, -3.45, -0.45],
-    [-0.22, 0.24, -3.55, 0.22],
-    [0.68, 0.22, -3.48, -0.16],
-    [-0.6, 0.22, -4.15, 0.65],
-    [0.35, 0.22, -4.1, -0.38],
-    [0.0, 0.54, -3.65, 0.12],
+  const spillSpecs = [];
+  const spillPiles = [
+    [-0.95, -2.72, 3, 0.28],
+    [-0.45, -2.8, 4, -0.15],
+    [0.08, -2.68, 5, 0.12],
+    [0.58, -2.78, 4, -0.24],
+    [1.02, -2.85, 3, 0.36],
+    [-1.08, -3.42, 3, -0.42],
+    [-0.52, -3.48, 4, 0.22],
+    [0.02, -3.55, 4, -0.18],
+    [0.62, -3.45, 3, 0.32],
+    [-0.65, -4.12, 3, 0.55],
+    [-0.08, -4.08, 3, -0.26],
+    [0.45, -4.15, 2, 0.42],
   ];
+  for (const [px, pz, count, baseRot] of spillPiles) {
+    for (let s = 0; s < count; s++) {
+      spillSpecs.push([
+        px + Math.sin(s * 2.1 + px) * 0.05,
+        0.048 + s * 0.092,
+        pz + Math.cos(s * 1.9 + pz) * 0.04,
+        baseRot + (s % 2 ? 0.09 : -0.07),
+      ]);
+    }
+  }
 
   const cashPileGroup = new THREE.Group();
   truck.add(cashPileGroup);
 
-  const bigPalletGeo = new THREE.BoxGeometry(0.72, 0.4, 0.92);
-  const bigStrapGeo = new THREE.BoxGeometry(0.11, 0.42, 0.94);
-  const spillGeo = new THREE.BoxGeometry(0.62, 0.32, 0.44);
-  const spillStrapGeo = new THREE.BoxGeometry(0.1, 0.34, 0.46);
-
-  const bigPalletInst = new THREE.InstancedMesh(bigPalletGeo, cashTopMat, bigSpecs.length);
-  const bigStrapInst = new THREE.InstancedMesh(bigStrapGeo, bandMat, bigSpecs.length);
-  const spillInst = new THREE.InstancedMesh(spillGeo, cashTopMat, spillSpecs.length);
-  const spillStrapInst = new THREE.InstancedMesh(spillStrapGeo, bandMat, spillSpecs.length);
-  for (const inst of [bigPalletInst, bigStrapInst, spillInst, spillStrapInst]) {
+  const truckBundleGeo = new THREE.BoxGeometry(0.35, 0.086, 0.19);
+  const bigPalletInst = new THREE.InstancedMesh(truckBundleGeo, initialBundleMats, bigSpecs.length);
+  const spillInst = new THREE.InstancedMesh(truckBundleGeo, initialBundleMats, spillSpecs.length);
+  for (const inst of [bigPalletInst, spillInst]) {
     inst.castShadow = false;
     inst.receiveShadow = true;
     cashPileGroup.add(inst);
   }
 
   const dummy = new THREE.Object3D();
-  const strapOffset = new THREE.Vector3();
   bigSpecs.forEach(([cx, cy, cz, rotY], i) => {
     dummy.position.set(cx, cy, cz);
     dummy.rotation.set(0, rotY, 0);
     dummy.updateMatrix();
     bigPalletInst.setMatrixAt(i, dummy.matrix);
-
-    strapOffset.set(-0.16, 0, 0).applyAxisAngle(THREE.Object3D.DEFAULT_UP, rotY);
-    dummy.position.set(cx + strapOffset.x, cy, cz + strapOffset.z);
-    dummy.updateMatrix();
-    bigStrapInst.setMatrixAt(i, dummy.matrix);
   });
   spillSpecs.forEach(([cx, cy, cz, rotY], i) => {
     dummy.position.set(cx, cy, cz);
     dummy.rotation.set(0, rotY, 0);
     dummy.updateMatrix();
     spillInst.setMatrixAt(i, dummy.matrix);
-
-    strapOffset.set(-0.16, 0, 0).applyAxisAngle(THREE.Object3D.DEFAULT_UP, rotY);
-    dummy.position.set(cx + strapOffset.x, cy, cz + strapOffset.z);
-    dummy.updateMatrix();
-    spillStrapInst.setMatrixAt(i, dummy.matrix);
   });
   bigPalletInst.instanceMatrix.needsUpdate = true;
-  bigStrapInst.instanceMatrix.needsUpdate = true;
   spillInst.instanceMatrix.needsUpdate = true;
-  spillStrapInst.instanceMatrix.needsUpdate = true;
 
   // Blinkende Warnleuchten auf dem Dach
   const beaconMat = new THREE.MeshStandardMaterial({
@@ -1709,12 +1665,8 @@ function buildArmoredTruck() {
     leftDoorPivot,
     rightDoorPivot,
     cashPileGroup,
-    cashTopMat,
-    bandMat,
     bigPalletInst,
-    bigStrapInst,
     spillInst,
-    spillStrapInst,
     bigCount: bigSpecs.length,
     totalCashUnits: bigSpecs.length + spillSpecs.length,
   };
@@ -4267,21 +4219,13 @@ export function buildMallWorld(scene) {
     if (tier === lastTruckBillTier) return;
     lastTruckBillTier = tier;
     const style = getBillStyle(tier);
-    const { cashTopMat, bandMat } = truck.userData;
-    if (cashTopMat) {
-      if (cashTopMat.map) cashTopMat.map.dispose();
-      cashTopMat.map = makeTruckCashTopTexture(style);
-      cashTopMat.emissive.set(style.color);
-      cashTopMat.needsUpdate = true;
-    }
-    if (bandMat) {
-      bandMat.color.set(style.bandColor);
-      bandMat.emissive.set(style.bandColor);
-    }
+    const mats = getSharedCashBundleMaterials(style);
+    if (truck.userData.bigPalletInst) truck.userData.bigPalletInst.material = mats;
+    if (truck.userData.spillInst) truck.userData.spillInst.material = mats;
   }
 
   /**
-   * Lässt den Geldberg im/am Transporter weitgehend linear zu den 50 Mrd. Huebenthalern schrumpfen!
+   * Lässt die gepackten Geldbündel im/am Transporter linear zu den 50 Mrd. Huebenthalern schrumpfen!
    */
   function updateTruckCashVisual(remainingRatio) {
     const r = THREE.MathUtils.clamp(remainingRatio, 0, 1);
@@ -4294,9 +4238,7 @@ export function buildMallWorld(scene) {
     const bigVis = Math.min(ud.bigCount, visibleCount);
     const spillVis = Math.max(0, visibleCount - ud.bigCount);
     ud.bigPalletInst.count = bigVis;
-    ud.bigStrapInst.count = bigVis;
     ud.spillInst.count = spillVis;
-    ud.spillStrapInst.count = spillVis;
   }
 
   function spawnGoldCase(lifetimeSec = 18) {

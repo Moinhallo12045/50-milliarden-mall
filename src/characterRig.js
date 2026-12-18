@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getSharedCashBundleMaterials } from './cashVisuals.js';
 import { drawTintedUELogo, onUELogoReady } from './ueLogo.js';
 
 /**
@@ -260,7 +261,7 @@ function getSharedGeos() {
     bagBody: new THREE.BoxGeometry(0.3, 0.36, 0.15),
     bagCuff: new THREE.BoxGeometry(0.315, 0.055, 0.162),
     bagHandle: new THREE.TorusGeometry(0.074, 0.015, 5, 12, Math.PI),
-    cashStack: new THREE.BoxGeometry(0.46, 0.34, 0.28),
+    cashBundle: new THREE.BoxGeometry(0.26, 0.056, 0.145),
   };
   return sharedGeos;
 }
@@ -538,16 +539,27 @@ export function buildStylizedCharacter({
   const rightArm = buildArm(0.26, hasBag || allowDynamicBag);
 
   let cashStack = null;
-  let cashMat = null;
   if (carryCash) {
-    cashMat = new THREE.MeshStandardMaterial({
-      color: '#a8b3c2',
-      emissive: '#a8b3c2',
-      emissiveIntensity: 0.18,
-      roughness: 0.35,
-    });
-    cashStack = new THREE.Mesh(geos.cashStack, cashMat);
-    cashStack.position.set(0, 1.08, 0.38);
+    // 8 gepackte Geldbündel (2 nebeneinander × 4 Lagen) statt einem gestretchten Block!
+    const BOT_MAX_BUNDLES = 8;
+    cashStack = new THREE.InstancedMesh(
+      geos.cashBundle,
+      getSharedCashBundleMaterials(0),
+      BOT_MAX_BUNDLES,
+    );
+    const bd = new THREE.Object3D();
+    let idx = 0;
+    for (let layer = 0; layer < 4; layer++) {
+      for (const bx of [-0.14, 0.14]) {
+        bd.position.set(bx, -0.06 + layer * 0.059, 0);
+        bd.rotation.set(0, (layer % 2 ? 0.05 : -0.04) * (bx < 0 ? 1 : -1), 0);
+        bd.updateMatrix();
+        cashStack.setMatrixAt(idx++, bd.matrix);
+      }
+    }
+    cashStack.instanceMatrix.needsUpdate = true;
+    cashStack.count = 0;
+    cashStack.position.set(0, 1.02, 0.38);
     cashStack.visible = false;
     bodyGroup.add(cashStack);
 
@@ -569,7 +581,6 @@ export function buildStylizedCharacter({
     leftArm,
     rightArm,
     cashStack,
-    cashMat,
     bagGroup,
     bagBodyMat,
     setBag(visible, colorHex = null) {
@@ -588,10 +599,6 @@ export function buildStylizedCharacter({
  */
 export function disposeCharacterInstance(root) {
   if (!root?.userData) return;
-  if (root.userData.cashMat) {
-    root.userData.cashMat.dispose();
-    root.userData.cashMat = null;
-  }
   if (root.userData.bagBodyMat) {
     root.userData.bagBodyMat.dispose();
     root.userData.bagBodyMat = null;
