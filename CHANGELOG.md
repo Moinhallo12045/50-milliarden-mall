@@ -2,6 +2,11 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.11.3 – 2026-12-18
+
+### Windows-Installer ohne Signaturzertifikat
+- **Update-Verifikation passend zum unsignierten Windows-Build:** Electron Builder überspringt die Publisher-Prüfung, wenn kein Windows-Code-Signing-Zertifikat konfiguriert ist.
+
 ## 3.11.2 – 2026-12-18
 
 ### Plattformübergreifende Release-Pipeline
