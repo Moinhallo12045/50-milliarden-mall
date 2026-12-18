@@ -2,6 +2,11 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.11.1 – 2026-12-18
+
+### Release-Pipeline für Desktop-Installer
+- **Unsigned Update-Metadaten für alle Plattformen:** macOS-, Windows- und Linux-Builds übergeben die Unsigned-Manifest-Option ausdrücklich an Electron Builder.
+
 ## 3.11 – 2026-12-18
 
 ### Förder-Tunnel mit Glasdach & Geldbündel-Flug im gleichen Look
