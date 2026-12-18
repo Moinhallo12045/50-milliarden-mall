@@ -51,6 +51,7 @@
         "releaseType": "release"
       }
     ],
+    "updateManifest": false,
     "mac": {
       "category": "public.app-category.games",
       "icon": "build/icon.icns",
