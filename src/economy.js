@@ -14,7 +14,7 @@ export const ESCALATOR_SPEED = 4.5; // Förderband-Tempo (m/s): Rechts hoch (-Z)
 export const AUTOMATION_STARTUP_RAMP_SEC = 2.0;
 export const AUTOMATION_TIER_RAMP_SEC = 1.0;
 
-// Goldkoffer & Turbo-Boost (Basiswerte)
+// Goldkoffer, Turbo-Boost, VIP-Flash-Sale & Spezi-Hype
 export const GOLD_CASE_DURATION = 10; // Sekunden
 export const GOLD_CASE_MULTIPLIER = 5; // 5× Ausgabetempo
 export const GOLD_CASE_SPAWN_MIN_SEC = 20;
@@ -26,8 +26,25 @@ export const TURBO_DURATION = 6; // Sekunden
 export const TURBO_MULTIPLIER = 3; // 3× Kassier-Tempo
 export const TURBO_COOLDOWN = 25; // Sekunden Gesamt-Cooldown
 
+export const FLASH_SALE_DURATION = 14; // Sekunden
+export const FLASH_SALE_MULTIPLIER = 4; // 4× Ausgabetempo im jeweiligen Laden
+export const FLASH_SALE_SPAWN_MIN_SEC = 24;
+export const FLASH_SALE_SPAWN_MAX_SEC = 36;
+export const FLASH_SALE_CASHBACK_BONUS = 0.25; // +25 % Cashback-Multiplikator im Flash-Sale
+
+export const SPEZI_HYPE_DURATION = 8; // Sekunden (durch Thomas' Spezi-Pause mit Synergie)
+export const SPEZI_HYPE_SPEND_MULT = 1.5; // +50 % Ausgabetempo
+export const SPEZI_HYPE_SPEED_MULT = 1.35; // +35 % Lauftempo
+
+// Geheimes 2. Ending (Mall-Übernahme / Polizei-Deal nach 5/5 Akten)
+export const RELIC_SPEND_BONUS_EACH = 0.05; // +5 % dauerhaftes Ausgabetempo pro gefundener Akte
+export const RELIC_FIRST_FIND_KK = 3; // +3 Bonus-Kronkorken beim Erstfund jeder Akte
+export const SECRET_DEAL_MIN_RUN_SPENT = 1_000_000; // 1 Mio. Run-Umsatz als Notar-Anzahlung
+export const SECRET_DEAL_MIN_CASHBACK = 50_000; // Alternative: 50 Tsd. Cashback
+export const MALL_OWNER_SPEND_BONUS = 0.25; // +25 % dauerhaftes Ausgabetempo für Mall-Eigentümer
+
 export const SPEEDRUN_TARGET_SECONDS = 60; // Late-Game-Ziel: Sub-60s
-export const SPEEDRUN_LEGEND_SECONDS = 30; // Endgame-Krone: Sub-30s (mehrstündiger Ausbau!)
+export const SPEEDRUN_LEGEND_SECONDS = 30; // Endgame-Krone: Sub-30s
 
 // Geheime Slotmachine hinter dem Huebenthaler-Poster:
 // Einsatz in Cashback, bis zu 10 Spins pro Run, positive Auszahlungsquote (~131,6 % EV) + Bonus-Kronkorken.
@@ -193,6 +210,72 @@ export const SHOPS = [
   },
 ];
 
+// 5 versteckte Mall-Akten in EG & OG -> Mini-Lore, +5 % Kasse je Akte & Schlüssel zum 2. Ending!
+export const MALL_RELICS = [
+  {
+    id: 'akte_van',
+    number: 1,
+    title: 'Lieferschein #001',
+    floor: 1,
+    floorLabel: 'EG',
+    x: -10.8,
+    y: 0,
+    z: 7.2,
+    hint: 'Im Erdgeschoss ganz links neben dem gecrashten Geldtransporter…',
+    lore: 'Absender: Mall-Direktion. Handschriftlicher Vermerk: „Bremsen defekt? Quatsch – wir wollten endlich eine Express-Lieferung direkt ins Foyer!“',
+  },
+  {
+    id: 'akte_fountain',
+    number: 2,
+    title: 'Durchnässter Bauplan',
+    floor: 1,
+    floorLabel: 'EG',
+    x: 0.0,
+    y: 0,
+    z: -38.8,
+    hint: 'Im Erdgeschoss plätschert es direkt hinter dem großen Brunnen…',
+    lore: 'Skizze am Rand: „Links hinter dem großen Huebenthaler-Poster liegt die alte Direktoren-Kammer. Der Durchgang bleibt für Eingeweihte offen.“',
+  },
+  {
+    id: 'akte_gucci',
+    number: 3,
+    title: 'Schwarze VIP-Quittung',
+    floor: 1,
+    floorLabel: 'EG',
+    x: -10.6,
+    y: 0,
+    z: -48.6,
+    hint: 'Ganz hinten links im Erdgeschoss, hinter der Gucci-Boutique…',
+    lore: 'Quittung über 12.000 Flaschen eiskalte Spezi – unterschrieben vom Polizeichef: „Gegen das Jahresabo drücken wir bei der Übernahme beide Augen zu.“',
+  },
+  {
+    id: 'akte_balcony',
+    number: 4,
+    title: 'Thomas’ Pausen-Protokoll',
+    floor: 2,
+    floorLabel: 'OG',
+    x: 0.0,
+    y: 5.5,
+    z: -23.4,
+    hint: 'Im 1. Obergeschoss vorne am Geländer mit Blick auf die Rolltreppen…',
+    lore: 'Thomas’ geheimer Bericht: „Alle denken, ich mache nur Spezi-Pausen – dabei verhandle ich heimlich den Kaufvertrag für die komplette Mall.“',
+  },
+  {
+    id: 'akte_space',
+    number: 5,
+    title: 'Goldener Kaufvertrag',
+    floor: 2,
+    floorLabel: 'OG',
+    x: 9.8,
+    y: 5.5,
+    z: -50.6,
+    hint: 'Ganz hinten im 1. Obergeschoss, rechts neben dem Raumfahrt-Kiosk…',
+    lore: '§1 Übernahme-Klausel: Wer alle 5 Akten zusammenführt und am Vertragspult in der Geheimkammer hinter dem Poster unterschreibt, übernimmt die ganze Mall!',
+  },
+];
+
+export const MALL_RELIC_IDS = MALL_RELICS.map((r) => r.id);
+
 // Mapping für Legacy-v3.0–v3.4-Spielstände (`start*` -> v4-Basis-IDs)
 export const LEGACY_START_UPGRADE_MAP = {
   startCapacity: 'capacity',
@@ -202,7 +285,7 @@ export const LEGACY_START_UPGRADE_MAP = {
   startAutomation: 'automation',
 };
 
-// Exakte Kostentabelle der v3.5–v3.7-Knoten für verlustfreie Best-Effort-Migration (v4 -> v5)
+// Exakte Kostentabelle der v3.5–v3.7-Knoten für verlustfreie Best-Effort-Migration (v4 -> v5+)
 export const LEGACY_V4_UPGRADE_DEFS = {
   autoInteract: { currency: 'kronkorken', baseCost: 2, factor: 1.0, maxLevel: 1 },
   mobileBanking: { currency: 'kronkorken', baseCost: 4, factor: 1.0, maxLevel: 1 },
@@ -264,12 +347,27 @@ export const SKILL_BRANCHES = {
     focusX: 470,
     focusY: 485,
   },
+  synergy: {
+    id: 'synergy',
+    label: 'Synergie-Brücke',
+    shortLabel: 'Synergien',
+    color: 'var(--brass-bright)',
+    focusX: 960,
+    focusY: 330,
+  },
 };
 
+export const SYNERGY_NODE_IDS = [
+  'synMagnetCash',
+  'synTurboRush',
+  'synSpeziHype',
+  'synExpressLogistics',
+];
+
 /**
- * Tiefer Skilltree (34 Knoten über 4 Äste, 4–5 Tiefenstufen, max. Lv. 1–5 pro Knoten):
- * - 4 Einstiegs-Knoten am Kern (Cashback), daraus verzweigte Pfade mit spezialisierten
- *   Cashback-Stufen, Kronkorken-Perks und 4 Endgame-Meilensteinen (Keystones).
+ * Tiefer Skilltree (38 Knoten über 4 Äste + 4 goldene Synergie-Brücken, 4–5 Tiefenstufen, max. Lv. 1–5):
+ * - 4 Einstiegs-Knoten am Kern (Cashback), knackiges Pacing, verzweigte Spezial-Pfade,
+ *   4 Endgame-Meilensteine (Keystones) und 4 Ast-übergreifende Synergie-Knoten (`parentIds`).
  */
 export const PERM_UPGRADES = {
   // =========================================================================
@@ -287,8 +385,8 @@ export const PERM_UPGRADES = {
     x: 804,
     y: 222,
     effectLabel: '+15 % Lauftempo pro Level durch die gesamte Mall (max. Lv. 4)',
-    baseCost: 80,
-    factor: 2.4,
+    baseCost: 70,
+    factor: 2.3,
     maxLevel: 4,
   },
   autoInteract: {
@@ -319,7 +417,7 @@ export const PERM_UPGRADES = {
     x: 452,
     y: 96,
     effectLabel: 'Öffnet den Skilltree ([Tab]/[U]) jederzeit von überall in der Mall',
-    baseCost: 4,
+    baseCost: 3,
     factor: 1.0,
     maxLevel: 1,
   },
@@ -335,7 +433,7 @@ export const PERM_UPGRADES = {
     x: 276,
     y: 96,
     effectLabel: '+65 % Rolltreppen-Schub zwischen EG & OG sowie +18 % Lauftempo',
-    baseCost: 14,
+    baseCost: 11,
     factor: 1.0,
     maxLevel: 1,
   },
@@ -351,8 +449,8 @@ export const PERM_UPGRADES = {
     x: 628,
     y: 256,
     effectLabel: '+16 % Lauftempo & +10 % stärkerer [Shift]-Sprint pro Level (max. Lv. 4)',
-    baseCost: 1_400,
-    factor: 3.2,
+    baseCost: 900,
+    factor: 2.8,
     maxLevel: 4,
   },
   policeDelay: {
@@ -368,7 +466,7 @@ export const PERM_UPGRADES = {
     y: 256,
     effectLabel: '+35 Sekunden bis zum Eintreffen der Polizei pro Level (max. Lv. 4)',
     baseCost: 3,
-    factor: 2.1,
+    factor: 2.0,
     maxLevel: 4,
   },
   trafficJam: {
@@ -383,8 +481,8 @@ export const PERM_UPGRADES = {
     x: 276,
     y: 256,
     effectLabel: 'Blockiert die Zufahrt: +55 Sekunden pro Level auf den Polizei-Timer (max. Lv. 3)',
-    baseCost: 26,
-    factor: 2.6,
+    baseCost: 20,
+    factor: 2.35,
     maxLevel: 3,
   },
   mallPhantom: {
@@ -400,7 +498,7 @@ export const PERM_UPGRADES = {
     x: 100,
     y: 256,
     effectLabel: 'Endgame-Meilenstein: +60 Sek. Run-Zeit, +38 % Lauftempo & +12 % Sprint-Schub',
-    baseCost: 120,
+    baseCost: 85,
     factor: 1.0,
     maxLevel: 1,
   },
@@ -420,8 +518,8 @@ export const PERM_UPGRADES = {
     x: 1116,
     y: 212,
     effectLabel: '+25 % Ausgabetempo in allen Läden pro Level (max. Lv. 4)',
-    baseCost: 180,
-    factor: 2.5,
+    baseCost: 150,
+    factor: 2.35,
     maxLevel: 4,
   },
   billSize: {
@@ -436,8 +534,8 @@ export const PERM_UPGRADES = {
     x: 1292,
     y: 140,
     effectLabel: 'Verdoppelt Geldwert pro Trage-Slot & Aufhebe-Rate (×2 pro Stufe, max. Lv. 5)',
-    baseCost: 4,
-    factor: 2.3,
+    baseCost: 3,
+    factor: 2.1,
     maxLevel: 5,
   },
   goldCaseDrops: {
@@ -452,7 +550,7 @@ export const PERM_UPGRADES = {
     x: 1468,
     y: 92,
     effectLabel: 'Spawnt alle 20–30 s einen Goldkoffer am Van → 10 s lang 5× Ausgabetempo',
-    baseCost: 6,
+    baseCost: 4,
     factor: 1.0,
     maxLevel: 1,
   },
@@ -468,7 +566,7 @@ export const PERM_UPGRADES = {
     x: 1644,
     y: 92,
     effectLabel: 'Goldkoffer spawnen öfter (14–22 s), halten 14 s lang & größerer Sammel-Radius',
-    baseCost: 35,
+    baseCost: 24,
     factor: 1.0,
     maxLevel: 1,
   },
@@ -484,8 +582,8 @@ export const PERM_UPGRADES = {
     x: 1468,
     y: 182,
     effectLabel: 'Vervierfacht Scheinwert & Aufhebe-Rate (500er → Gold → Diamant → Platin, ×4, max. Lv. 5)',
-    baseCost: 45,
-    factor: 2.9,
+    baseCost: 30,
+    factor: 2.5,
     maxLevel: 5,
   },
   blackCard: {
@@ -501,7 +599,7 @@ export const PERM_UPGRADES = {
     x: 1644,
     y: 182,
     effectLabel: 'Endgame-Meilenstein: ×2 Scheinwert, +50 % Kassier-Tempo & +4 % Extra-Cashback',
-    baseCost: 240,
+    baseCost: 150,
     factor: 1.0,
     maxLevel: 1,
   },
@@ -517,8 +615,8 @@ export const PERM_UPGRADES = {
     x: 1292,
     y: 268,
     effectLabel: '+40 % Ausgabetempo in allen Läden pro Level (max. Lv. 4)',
-    baseCost: 2_800,
-    factor: 3.4,
+    baseCost: 1_800,
+    factor: 3.0,
     maxLevel: 4,
   },
   cashbackCard: {
@@ -533,8 +631,8 @@ export const PERM_UPGRADES = {
     x: 1468,
     y: 268,
     effectLabel: '+2 % Cashback-Quote auf alle Mall-Ausgaben pro Level (10 % → bis 16 %, max. Lv. 3)',
-    baseCost: 45_000,
-    factor: 4.0,
+    baseCost: 25_000,
+    factor: 3.5,
     maxLevel: 3,
   },
   vipCheckout: {
@@ -549,8 +647,8 @@ export const PERM_UPGRADES = {
     x: 1644,
     y: 268,
     effectLabel: '+80 % Ausgabetempo in allen Läden pro Level (max. Lv. 3)',
-    baseCost: 1_200_000,
-    factor: 4.5,
+    baseCost: 550_000,
+    factor: 3.8,
     maxLevel: 3,
   },
 
@@ -585,8 +683,8 @@ export const PERM_UPGRADES = {
     x: 1292,
     y: 412,
     effectLabel: '+55 % Aufhebe-Tempo pro Sekunde am Transporter (max. Lv. 5)',
-    baseCost: 140,
-    factor: 2.3,
+    baseCost: 120,
+    factor: 2.2,
     maxLevel: 5,
   },
   turboSkill: {
@@ -601,7 +699,7 @@ export const PERM_UPGRADES = {
     x: 1468,
     y: 378,
     effectLabel: 'Aktive [Q]-Fähigkeit: 6 s lang 3× Kassier-Tempo (25 s Cooldown)',
-    baseCost: 7,
+    baseCost: 5,
     factor: 1.0,
     maxLevel: 1,
   },
@@ -617,8 +715,8 @@ export const PERM_UPGRADES = {
     x: 1644,
     y: 378,
     effectLabel: '+2 s Turbo-Dauer, +0,5× Stärke & −4 s Cooldown pro Level (max. Lv. 2)',
-    baseCost: 28,
-    factor: 3.0,
+    baseCost: 18,
+    factor: 2.5,
     maxLevel: 2,
   },
   bulkScoop: {
@@ -633,8 +731,8 @@ export const PERM_UPGRADES = {
     x: 1468,
     y: 468,
     effectLabel: '×2,4 Aufhebe-Tempo pro Level am Geldtransporter (max. Lv. 4)',
-    baseCost: 6_000,
-    factor: 3.8,
+    baseCost: 3_500,
+    factor: 3.3,
     maxLevel: 4,
   },
   moneyTrolley: {
@@ -649,8 +747,8 @@ export const PERM_UPGRADES = {
     x: 1292,
     y: 566,
     effectLabel: '×2,1 Tragekapazität pro Level (max. Lv. 4)',
-    baseCost: 3_500,
-    factor: 3.6,
+    baseCost: 2_000,
+    factor: 3.2,
     maxLevel: 4,
   },
   forkliftPallet: {
@@ -665,8 +763,8 @@ export const PERM_UPGRADES = {
     x: 1468,
     y: 566,
     effectLabel: '×3,0 Tragekapazität & ×2,4 Aufhebe-Tempo pro Level (max. Lv. 4)',
-    baseCost: 250_000,
-    factor: 4.8,
+    baseCost: 120_000,
+    factor: 4.0,
     maxLevel: 4,
   },
   hyperHands: {
@@ -682,7 +780,7 @@ export const PERM_UPGRADES = {
     x: 1644,
     y: 566,
     effectLabel: 'Endgame-Meilenstein: ×2,5 Tragekapazität & ×3,0 Aufhebe-Tempo',
-    baseCost: 160,
+    baseCost: 110,
     factor: 1.0,
     maxLevel: 1,
   },
@@ -702,7 +800,7 @@ export const PERM_UPGRADES = {
     x: 804,
     y: 444,
     effectLabel: 'Schaltet EG-Fließbänder samt Band-Einwurfstation zum schnellen Abladen frei',
-    baseCost: 1_000,
+    baseCost: 650,
     factor: 1.0,
     maxLevel: 1,
   },
@@ -718,7 +816,7 @@ export const PERM_UPGRADES = {
     x: 628,
     y: 404,
     effectLabel: 'Aktiviert den gläsernen Geld-Aufzug & die OG-Bänder ins Obergeschoss',
-    baseCost: 8_000,
+    baseCost: 4_500,
     factor: 1.0,
     maxLevel: 1,
   },
@@ -734,7 +832,7 @@ export const PERM_UPGRADES = {
     x: 452,
     y: 404,
     effectLabel: 'Rohrpost & fliegende Geld-Drohnen liefern selbstständig ab Transporter (22 % Basis)',
-    baseCost: 45_000,
+    baseCost: 24_000,
     factor: 1.0,
     maxLevel: 1,
   },
@@ -750,8 +848,8 @@ export const PERM_UPGRADES = {
     x: 276,
     y: 368,
     effectLabel: '+45 % Tempo für Fließbänder, Geld-Aufzug & Vollautomatik-Drohnen (max. Lv. 5)',
-    baseCost: 10,
-    factor: 2.4,
+    baseCost: 7,
+    factor: 2.15,
     maxLevel: 5,
   },
   logisticsCapacity: {
@@ -766,8 +864,8 @@ export const PERM_UPGRADES = {
     x: 276,
     y: 456,
     effectLabel: '+65 % Förder-Kapazität & +12 % Vollautomatik-Basisdurchsatz pro Level (max. Lv. 5)',
-    baseCost: 14,
-    factor: 2.6,
+    baseCost: 10,
+    factor: 2.3,
     maxLevel: 5,
   },
   quantumLogistics: {
@@ -783,7 +881,7 @@ export const PERM_UPGRADES = {
     x: 100,
     y: 456,
     effectLabel: 'Endgame-Meilenstein: +18 % Vollautomatik-Basis & halbiert Umschaltzeit pro Laden',
-    baseCost: 220,
+    baseCost: 140,
     factor: 1.0,
     maxLevel: 1,
   },
@@ -799,8 +897,8 @@ export const PERM_UPGRADES = {
     x: 628,
     y: 554,
     effectLabel: '+1 NPC-Helfer pro Level (angeführt von Thomas, ab Bot #2 frei benennbar, max. 4)',
-    baseCost: 10,
-    factor: 2.2,
+    baseCost: 6,
+    factor: 2.05,
     maxLevel: 4,
   },
   speziFuel: {
@@ -815,8 +913,8 @@ export const PERM_UPGRADES = {
     x: 452,
     y: 524,
     effectLabel: '+25 % Bot-Tempo, Kapazität & Kasse pro Level; verkürzt Thomas’ Spezi-Pausen (max. Lv. 3)',
-    baseCost: 38,
-    factor: 2.8,
+    baseCost: 24,
+    factor: 2.4,
     maxLevel: 3,
   },
   crewExpansion: {
@@ -831,9 +929,85 @@ export const PERM_UPGRADES = {
     x: 452,
     y: 604,
     effectLabel: '+2 weitere NPC-Helfer pro Level (erweitert deine Crew von 4 auf bis zu 12 Bots)',
-    baseCost: 95,
-    factor: 2.6,
+    baseCost: 55,
+    factor: 2.3,
     maxLevel: 4,
+  },
+
+  // =========================================================================
+  // 4 GOLDENE SYNERGIE-BRÜCKEN (koppeln jeweils zwei benachbarte Äste!)
+  // =========================================================================
+  synMagnetCash: {
+    id: 'synMagnetCash',
+    name: 'Magnet-Flash-Deal',
+    shortName: 'Magnet-Sale',
+    icon: '🔗',
+    currency: 'kronkorken',
+    branch: 'synergy',
+    tier: 3,
+    isSynergy: true,
+    parentId: 'autoInteract',
+    parentIds: ['autoInteract', 'billSize'],
+    x: 960,
+    y: 118,
+    effectLabel: 'Synergie (Komfort × Kasse): VIP-Flash-Sales öfter (17–26 s), +35 % Extra-Cashback & +2 KK je Sale',
+    baseCost: 14,
+    factor: 1.0,
+    maxLevel: 1,
+  },
+  synTurboRush: {
+    id: 'synTurboRush',
+    name: 'Turbo-Kassensturm',
+    shortName: 'Kassensturm',
+    icon: '💥',
+    currency: 'kronkorken',
+    branch: 'synergy',
+    tier: 3,
+    isSynergy: true,
+    parentId: 'expressScanner',
+    parentIds: ['expressScanner', 'pickup'],
+    x: 1292,
+    y: 340,
+    effectLabel: 'Synergie (Kasse × Kraft): Aktives Ausgeben halbiert Turbo-Cooldown & +35 % Kasse bei Buff/Sale',
+    baseCost: 18,
+    factor: 1.0,
+    maxLevel: 1,
+  },
+  synSpeziHype: {
+    id: 'synSpeziHype',
+    name: 'Thomas’ Spezi-Hype',
+    shortName: 'Spezi-Hype',
+    icon: '🎉',
+    currency: 'kronkorken',
+    branch: 'synergy',
+    tier: 3,
+    isSynergy: true,
+    parentId: 'bots',
+    parentIds: ['bots', 'moneyTrolley'],
+    x: 960,
+    y: 560,
+    effectLabel: 'Synergie (Automation × Kraft): Jede Spezi-Pause von Thomas gibt 8 s lang +50 % Kasse & +35 % Tempo!',
+    baseCost: 22,
+    factor: 1.0,
+    maxLevel: 1,
+  },
+  synExpressLogistics: {
+    id: 'synExpressLogistics',
+    name: 'Express-Logistik',
+    shortName: 'Express-Netz',
+    icon: '🚄',
+    currency: 'kronkorken',
+    branch: 'synergy',
+    tier: 3,
+    isSynergy: true,
+    parentId: 'sprintShoes',
+    parentIds: ['sprintShoes', 'moneyElevator'],
+    x: 628,
+    y: 330,
+    effectLabel: 'Synergie (Komfort × Automation): 40 % deines Lauftempo-Bonus verstärken Bänder, Aufzug & Drohnen!',
+    baseCost: 20,
+    factor: 1.0,
+    maxLevel: 1,
   },
 };
 
@@ -851,6 +1025,13 @@ export const BILL_TIERS = [
   { label: 'DIAMANT', name: 'Diamant-Schein', color: '#38bdf8', bandColor: '#0c4a6e' },
   { label: 'PLATIN', name: 'Platin-Schein', color: '#f1f5f9', bandColor: '#334155' },
 ];
+
+export function getSkillParentIds(upgradeId) {
+  const def = PERM_UPGRADES[upgradeId];
+  if (!def) return [];
+  if (Array.isArray(def.parentIds) && def.parentIds.length > 0) return def.parentIds;
+  return def.parentId ? [def.parentId] : [];
+}
 
 export function calculateKronkorken(runSpent) {
   if (!Number.isFinite(runSpent) || runSpent < 1000) return 0;
@@ -871,20 +1052,22 @@ export function isPermUpgradeUnlocked(upgradeId, permUpgrades) {
   const def = PERM_UPGRADES[upgradeId];
   if (!def) return false;
   if ((permUpgrades?.[upgradeId] ?? 0) > 0) return true;
-  if (!def.parentId) return true;
-  return (permUpgrades?.[def.parentId] ?? 0) >= 1;
+  const parents = getSkillParentIds(upgradeId);
+  if (parents.length === 0) return true;
+  return parents.every((pid) => (permUpgrades?.[pid] ?? 0) >= 1);
 }
 
-export function getSkillNodeDepth(upgradeId) {
-  let depth = 0;
-  let cur = PERM_UPGRADES[upgradeId];
-  const visited = new Set();
-  while (cur && !visited.has(cur.id)) {
-    visited.add(cur.id);
-    depth += 1;
-    cur = cur.parentId ? PERM_UPGRADES[cur.parentId] : null;
+export function getSkillNodeDepth(upgradeId, visited = new Set()) {
+  if (!PERM_UPGRADES[upgradeId] || visited.has(upgradeId)) return 0;
+  const nextVisited = new Set(visited);
+  nextVisited.add(upgradeId);
+  const parents = getSkillParentIds(upgradeId);
+  if (parents.length === 0) return 1;
+  let best = 0;
+  for (const pid of parents) {
+    best = Math.max(best, getSkillNodeDepth(pid, nextVisited));
   }
-  return depth;
+  return best + 1;
 }
 
 /**
@@ -939,12 +1122,15 @@ export function getRunDuration(permUpgrades) {
   );
 }
 
-export function getCashbackRate(permUpgrades) {
-  return (
+export function getCashbackRate(permUpgrades, { inFlashSale = false } = {}) {
+  const base =
     CASHBACK_RATE +
     (permUpgrades?.cashbackCard ?? 0) * 0.02 +
-    ((permUpgrades?.blackCard ?? 0) >= 1 ? 0.04 : 0)
-  );
+    ((permUpgrades?.blackCard ?? 0) >= 1 ? 0.04 : 0);
+  if (!inFlashSale) return base;
+  const saleBonus =
+    FLASH_SALE_CASHBACK_BONUS + ((permUpgrades?.synMagnetCash ?? 0) >= 1 ? 0.35 : 0);
+  return base * (1 + saleBonus);
 }
 
 export function getBillValueMultiplier(permUpgrades) {
@@ -977,8 +1163,8 @@ export function getMaxCapacity(permUpgrades) {
   );
 }
 
-export function getWalkSpeed(permUpgrades) {
-  const mult = Math.min(
+export function getWalkSpeedMultiplier(permUpgrades) {
+  return Math.min(
     3.4,
     1 +
       0.15 * (permUpgrades?.speed ?? 0) +
@@ -986,7 +1172,11 @@ export function getWalkSpeed(permUpgrades) {
       ((permUpgrades?.escalatorExpress ?? 0) >= 1 ? 0.18 : 0) +
       ((permUpgrades?.mallPhantom ?? 0) >= 1 ? 0.38 : 0),
   );
-  return BASE_WALK_SPEED * mult;
+}
+
+export function getWalkSpeed(permUpgrades, buffs = null) {
+  const hypeMult = buffs && buffs.speziHypeTimer > 0 ? SPEZI_HYPE_SPEED_MULT : 1;
+  return BASE_WALK_SPEED * getWalkSpeedMultiplier(permUpgrades) * hypeMult;
 }
 
 export function getSprintMultiplier(permUpgrades) {
@@ -1001,14 +1191,21 @@ export function getEscalatorSpeed(permUpgrades) {
   return (permUpgrades?.escalatorExpress ?? 0) >= 1 ? ESCALATOR_SPEED * 1.65 : ESCALATOR_SPEED;
 }
 
-export function getCheckoutMultiplier(permUpgrades) {
-  return (
+export function getMetaSpendBonusMultiplier(meta = null) {
+  if (!meta) return 1;
+  const relicCount = Array.isArray(meta.foundRelics) ? meta.foundRelics.length : 0;
+  const ownerBonus = meta.secretEndingUnlocked ? MALL_OWNER_SPEND_BONUS : 0;
+  return 1 + relicCount * RELIC_SPEND_BONUS_EACH + ownerBonus;
+}
+
+export function getCheckoutMultiplier(permUpgrades, meta = null) {
+  const base =
     1 +
     0.25 * (permUpgrades?.checkout ?? 0) +
     0.4 * (permUpgrades?.expressScanner ?? 0) +
     0.8 * (permUpgrades?.vipCheckout ?? 0) +
-    ((permUpgrades?.blackCard ?? 0) >= 1 ? 0.5 : 0)
-  );
+    ((permUpgrades?.blackCard ?? 0) >= 1 ? 0.5 : 0);
+  return base * getMetaSpendBonusMultiplier(meta);
 }
 
 /**
@@ -1034,6 +1231,17 @@ export function getGoldCaseConfig(permUpgrades = null) {
   };
 }
 
+export function getFlashSaleConfig(permUpgrades = null) {
+  const hasSyn = (permUpgrades?.synMagnetCash ?? 0) >= 1;
+  return {
+    duration: FLASH_SALE_DURATION,
+    multiplier: FLASH_SALE_MULTIPLIER,
+    spawnMinSec: hasSyn ? 17 : FLASH_SALE_SPAWN_MIN_SEC,
+    spawnMaxSec: hasSyn ? 26 : FLASH_SALE_SPAWN_MAX_SEC,
+    bonusKronkorken: hasSyn ? 2 : 0,
+  };
+}
+
 export function getTurboConfig(permUpgrades = null) {
   const oc = permUpgrades?.turboOverclock ?? 0;
   return {
@@ -1043,11 +1251,26 @@ export function getTurboConfig(permUpgrades = null) {
   };
 }
 
-export function getActiveBoostMultiplier(buffs = null, permUpgrades = null) {
+export function getActiveBoostMultiplier(buffs = null, permUpgrades = null, shopId = null) {
   let mult = 1;
-  if (buffs && buffs.goldCaseTimer > 0) mult *= GOLD_CASE_MULTIPLIER;
-  if (buffs && buffs.turboActiveTimer > 0) {
-    mult *= getTurboConfig(permUpgrades).multiplier;
+  const hasGoldCase = Boolean(buffs && buffs.goldCaseTimer > 0);
+  const hasTurbo = Boolean(buffs && buffs.turboActiveTimer > 0);
+  const hasFlashSale = Boolean(
+    buffs &&
+      buffs.flashSaleTimer > 0 &&
+      shopId &&
+      buffs.flashSaleShopId === shopId,
+  );
+  const hasSpeziHype = Boolean(buffs && buffs.speziHypeTimer > 0);
+
+  if (hasGoldCase) mult *= GOLD_CASE_MULTIPLIER;
+  if (hasTurbo) mult *= getTurboConfig(permUpgrades).multiplier;
+  if (hasFlashSale) mult *= FLASH_SALE_MULTIPLIER;
+  if (hasSpeziHype) mult *= SPEZI_HYPE_SPEND_MULT;
+
+  // Synergie „Turbo-Kassensturm“: +35 % Ausgabetempo, sobald ein Goldkoffer oder Flash-Sale aktiv ist!
+  if ((permUpgrades?.synTurboRush ?? 0) >= 1 && (hasGoldCase || hasFlashSale)) {
+    mult *= 1.35;
   }
   return mult;
 }
@@ -1056,11 +1279,11 @@ export function getShopById(shopId) {
   return SHOPS.find((s) => s.id === shopId) ?? null;
 }
 
-export function getShopSpendRate(shop, permUpgrades, buffs = null) {
+export function getShopSpendRate(shop, permUpgrades, buffs = null, meta = null) {
   return (
     shop.baseSpendRate *
-    getCheckoutMultiplier(permUpgrades) *
-    getActiveBoostMultiplier(buffs, permUpgrades)
+    getCheckoutMultiplier(permUpgrades, meta) *
+    getActiveBoostMultiplier(buffs, permUpgrades, shop?.id ?? null)
   );
 }
 
@@ -1109,19 +1332,25 @@ export function getThomasBreakDuration(permUpgrades) {
   return Math.max(1.0, 3.2 - 0.7 * (permUpgrades?.speziFuel ?? 0));
 }
 
-export function getBotStats(permUpgrades, targetShop, buffs = null) {
+export function getBotStats(permUpgrades, targetShop, buffs = null, meta = null) {
   const eff = getBotEfficiencyMultiplier(permUpgrades);
   const maxCapacity = getMaxCapacity(permUpgrades) * 0.65 * eff;
-  const moveSpeed = Math.max(5.5, getWalkSpeed(permUpgrades) * 0.85 * Math.min(1.5, eff));
+  const moveSpeed = Math.max(5.5, getWalkSpeed(permUpgrades, buffs) * 0.85 * Math.min(1.5, eff));
   const spendRate = targetShop
-    ? getShopSpendRate(targetShop, permUpgrades, buffs) * 0.65 * eff
+    ? getShopSpendRate(targetShop, permUpgrades, buffs, meta) * 0.65 * eff
     : 50;
   const pickupRate = Math.max(getPickupRate(permUpgrades) * 0.75 * eff, maxCapacity / 1.8);
   return { maxCapacity, moveSpeed, spendRate, pickupRate };
 }
 
 export function getLogisticsSpeedMultiplier(permUpgrades) {
-  return 1 + 0.45 * (permUpgrades?.logisticsSpeed ?? 0);
+  const base = 1 + 0.45 * (permUpgrades?.logisticsSpeed ?? 0);
+  // Synergie „Express-Logistik“: 40 % des Lauftempo-Bonus überträgt sich direkt auf Bänder/Aufzug/Drohnen!
+  const synBonus =
+    (permUpgrades?.synExpressLogistics ?? 0) >= 1
+      ? 1 + (getWalkSpeedMultiplier(permUpgrades) - 1) * 0.4
+      : 1;
+  return base * synBonus;
 }
 
 export function getLogisticsCapacityMultiplier(permUpgrades) {
@@ -1141,9 +1370,9 @@ export function getEffectiveAutomationLevel(permUpgrades) {
  * - `conveyorEG`: EG-Fließbänder mit Einwurfstation
  * - `moneyElevator`: + Gläserner 1.-Stock-Aufzug & OG-Bänder
  * - `fullAutomation`: Vollautomatik ab Van (Rohrpost & Drohnen), verstärkt durch
- *   `logisticsSpeed`, `logisticsCapacity` und `quantumLogistics`.
+ *   `logisticsSpeed`, `logisticsCapacity`, `quantumLogistics` & `synExpressLogistics`.
  */
-export function getAutomationStats(permUpgrades, runSpent, buffs = null) {
+export function getAutomationStats(permUpgrades, runSpent, buffs = null, meta = null) {
   const beltsActive = (permUpgrades?.conveyorEG ?? 0) >= 1;
   const elevatorActive = beltsActive && (permUpgrades?.moneyElevator ?? 0) >= 1;
   const fullAutoActive = elevatorActive && (permUpgrades?.fullAutomation ?? 0) >= 1;
@@ -1159,20 +1388,19 @@ export function getAutomationStats(permUpgrades, runSpent, buffs = null) {
 
   const speedMult = getLogisticsSpeedMultiplier(permUpgrades);
   const capacityMult = getLogisticsCapacityMultiplier(permUpgrades);
-  const checkoutMult = getCheckoutMultiplier(permUpgrades);
-  const boostMult = getActiveBoostMultiplier(buffs, permUpgrades);
+  const checkoutMult = getCheckoutMultiplier(permUpgrades, meta);
+  const boostMult = getActiveBoostMultiplier(buffs, permUpgrades, targetShop?.id ?? null);
 
-  // Kontrollierte, spürbare Vollautomatik (0,22 Basis -> bis 1,00 mit Drohnen-Schwarm Lv. 5 + Quanten-Logistik)
+  // Kontrollierte, spürbare Vollautomatik (0,18 Basis -> mit Drohnen-Schwarm Lv. 5 + Quanten-Logistik ~0,75)
   const fullAutoBase = fullAutoActive
-    ? 0.22 + (permUpgrades?.logisticsCapacity ?? 0) * 0.12 + (quantumActive ? 0.18 : 0)
+    ? 0.18 + (permUpgrades?.logisticsCapacity ?? 0) * 0.085 + (quantumActive ? 0.14 : 0)
     : 0;
-  const checkoutShare = 1 + (checkoutMult - 1) * 0.45;
-  const boostShare = 1 + (boostMult - 1) * 0.4;
+  const checkoutShare = 1 + (checkoutMult - 1) * 0.38;
+  const boostShare = 1 + (boostMult - 1) * 0.35;
   const throughputPerSec = fullAutoActive
     ? targetShop.baseSpendRate * fullAutoBase * speedMult * capacityMult * checkoutShare * boostShare
     : 0;
 
-  // Teilautomatik-Ablade-Tempo an der Band-Einwurfstation
   const beltUnloadRate = beltsActive
     ? targetShop.baseSpendRate *
       (fullAutoActive ? 1.55 : elevatorActive ? 1.35 : 1.15) *
@@ -1210,6 +1438,131 @@ export function getAutomationStats(permUpgrades, runSpent, buffs = null) {
     beltUnloadRate,
     autoUnloadRate,
     tierRampSec,
+  };
+}
+
+/**
+ * Berechnet den Gesamtfortschritt für das Trophäen- & Sammel-Buch (Endings, Akten, Läden, Scheine & Meilensteine).
+ */
+export function computeCollectionProgress(meta) {
+  const perm = meta?.permUpgrades ?? {};
+  const foundRelics = Array.isArray(meta?.foundRelics) ? meta.foundRelics : [];
+  const discoveredShops = Array.isArray(meta?.discoveredShopIds) ? meta.discoveredShopIds : ['kiosk'];
+  const highestBillTier = Math.max(
+    meta?.highestBillTier ?? 0,
+    Math.min(BILL_TIERS.length - 1, getEffectiveBillTier(perm)),
+  );
+  const unlockedSynergies = SYNERGY_NODE_IDS.filter((id) => (perm[id] ?? 0) >= 1).length;
+
+  const endings = [
+    {
+      id: 'ending_50b',
+      icon: '🏆',
+      title: '50-Milliarden-Sieg',
+      desc: 'Gib 50 Mrd. Huebenthaler in einem Run aus, bevor die Polizei eintrifft.',
+      done: (meta?.victories ?? 0) >= 1,
+    },
+    {
+      id: 'ending_takeover',
+      icon: '🏛️',
+      title: 'Geheimes Ending: Mall-Übernahme',
+      desc: 'Finde alle 5 Mall-Akten und unterschreibe den Kaufvertrag in der Geheimkammer.',
+      done: Boolean(meta?.secretEndingUnlocked),
+    },
+  ];
+
+  const milestones = [
+    {
+      id: 'ms_flash_sale',
+      icon: '🔥',
+      title: 'Schnäppchenjäger',
+      desc: 'Ersten VIP-Flash-Sale (4× Tempo) in einem Laden abkassiert.',
+      done: (meta?.flashSalesClaimed ?? 0) >= 1,
+    },
+    {
+      id: 'ms_thomas',
+      icon: '🤖',
+      title: 'Thomas ist am Start',
+      desc: 'Ersten Helfer-Bot (Thomas) im Skilltree angeheuert.',
+      done: getTotalBotCount(perm) >= 1,
+    },
+    {
+      id: 'ms_full_crew',
+      icon: '👥',
+      title: 'Volle 12er-Crew',
+      desc: 'Alle 12 Mitläufer-Bots gleichzeitig im Team.',
+      done: getTotalBotCount(perm) >= DEFAULT_BOT_NAMES.length,
+    },
+    {
+      id: 'ms_full_auto',
+      icon: '🛸',
+      title: 'Vollautomatik aktiv',
+      desc: 'Rohrpost & fliegende Geld-Drohnen ab Van freigeschaltet.',
+      done: (perm.fullAutomation ?? 0) >= 1,
+    },
+    {
+      id: 'ms_synergies',
+      icon: '🔗',
+      title: 'Synergie-Meister',
+      desc: 'Alle 4 goldenen Ast-Synergien im Skilltree verknüpft.',
+      done: unlockedSynergies >= SYNERGY_NODE_IDS.length,
+    },
+    {
+      id: 'ms_slot',
+      icon: '🎰',
+      title: 'Geheimkammer-Zocker',
+      desc: 'Am versteckten Huebenthaler-Automaten hinter dem Poster gespielt.',
+      done: (meta?.totalSlotSpins ?? 0) >= 1,
+    },
+    {
+      id: 'ms_sub60',
+      icon: '⚡',
+      title: 'Sub-60-Speedrunner',
+      desc: '50 Milliarden Huebenthaler unter 01:00.0 ausgegeben.',
+      done: meta?.bestVictorySeconds !== null && meta?.bestVictorySeconds < SPEEDRUN_TARGET_SECONDS,
+    },
+    {
+      id: 'ms_sub30',
+      icon: '👑',
+      title: 'Sub-30-Endgame-Legende',
+      desc: '50 Milliarden Huebenthaler unter 00:30.0 ausgegeben.',
+      done: meta?.bestVictorySeconds !== null && meta?.bestVictorySeconds < SPEEDRUN_LEGEND_SECONDS,
+    },
+  ];
+
+  const shopsDone = SHOPS.filter((s) => discoveredShops.includes(s.id)).length;
+  const billsDone = Math.min(BILL_TIERS.length, highestBillTier + 1);
+  const relicsDone = MALL_RELIC_IDS.filter((id) => foundRelics.includes(id)).length;
+  const endingsDone = endings.filter((e) => e.done).length;
+  const milestonesDone = milestones.filter((m) => m.done).length;
+
+  const totalItems =
+    endings.length + MALL_RELICS.length + SHOPS.length + BILL_TIERS.length + milestones.length;
+  const completedItems = endingsDone + relicsDone + shopsDone + billsDone + milestonesDone;
+  const percent = totalItems > 0 ? Math.round((completedItems / totalItems) * 100) : 0;
+
+  return {
+    endings,
+    milestones,
+    foundRelics,
+    discoveredShops,
+    highestBillTier,
+    unlockedSynergies,
+    counts: {
+      endingsDone,
+      endingsTotal: endings.length,
+      relicsDone,
+      relicsTotal: MALL_RELICS.length,
+      shopsDone,
+      shopsTotal: SHOPS.length,
+      billsDone,
+      billsTotal: BILL_TIERS.length,
+      milestonesDone,
+      milestonesTotal: milestones.length,
+      completedItems,
+      totalItems,
+      percent,
+    },
   };
 }
 

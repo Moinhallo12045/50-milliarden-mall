@@ -4,7 +4,7 @@
 
 - **Genre:** First-Person 3D Incremental / Prestige-Runner.
 - **Prämisse:** Ein Geldtransporter kracht direkt von der Straße durch die Glasfront einer Luxus-Mall. Du musst **50.000.000.000 Huebenthaler (50 Mrd.)** ausgeben, bevor die Polizei eintrifft.
-- **Siegbedingung:** 50 Mrd. Huebenthaler innerhalb eines einzigen Runs ausgeben (anschließend optionaler **Endlos-Modus** ohne Polizei-Limit sowie Speedrun-Ziele **Sub-60s** und **👑 Sub-30s**).
+- **Siegbedingungen:** 50 Mrd. Huebenthaler innerhalb eines einzigen Runs ausgeben (anschließend optionaler **Endlos-Modus** ohne Polizei-Limit sowie Speedrun-Ziele **Sub-60s** und **👑 Sub-30s**) sowie das **geheime 2. Ending („Mall-Übernahme“)** nach Fund aller 5 Mall-Akten und Unterschrift am Vertragspult in der Geheimkammer.
 - **Tech-Stack:** Browser-basiert mit Three.js (3D-Rendering), Vite + ES-Modules, HTML/CSS für HUD & Menüs, `localStorage` (mit Integritäts-Signatur) für Savegames, Web Audio API für Sounds, Vitest für Tests und Electron für Desktop-Builds.
 
 ## 2. Core Loop
@@ -27,64 +27,73 @@
 
 - `Kosten(Level) = round(Basis * Faktor^Level)`
 
-### Tiefer 34-Knoten-Skilltree (4 Äste, 4–5 Tiefenstufen, max. Lv. 1–5)
+### Tiefer 38-Knoten-Skilltree (4 Äste + 4 Synergie-Brücken, 4–5 Tiefenstufen, max. Lv. 1–5)
 
-Alle 4 Äste entspringen mit einem Cashback-Einstiegsknoten am zentralen Kronkorken-Kern und verzweigen über spezialisierte Cashback- und Kronkorken-Knoten bis zu 4 Endgame-Meilensteinen (`✦`).
+Alle 4 Äste entspringen mit einem Cashback-Einstiegsknoten am zentralen Kronkorken-Kern und verzweigen über spezialisierte Cashback- und Kronkorken-Knoten bis zu 4 Endgame-Meilensteinen (`✦`). Zusätzlich verknüpfen **4 goldene Synergie-Brücken (`🔗`)** jeweils zwei benachbarte Äste.
 
 #### Ast 1 – Komfort & Tempo (8 Knoten, Tiefe 5)
 | Stufe | Knoten | Währung | Effekt | Basis | Faktor | Max |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Laufschuhe | Cashback | +15 % Lauftempo pro Level | 80 | 2,4 | 4 |
+| 1 | Laufschuhe | Cashback | +15 % Lauftempo pro Level | 70 | 2,3 | 4 |
 | 2 | Geld-Staubsauger | Kronkorken | Automatisches Aufnehmen & Ausgeben | 2 | 1,0 | 1 |
-| 3 | Smartphone-Banking | Kronkorken | Skilltree (`[Tab]`/`[U]`) von überall öffnen | 4 | 1,0 | 1 |
-| 4 | Rolltreppen-Express | Kronkorken | +65 % Rolltreppen-Schub & +18 % Lauftempo | 14 | 1,0 | 1 |
-| 2 | Sprint-Sohlen | Cashback | +16 % Lauftempo & +10 % `[Shift]`-Sprint | 1.400 | 3,2 | 4 |
-| 3 | Polizei-Verzögerung | Kronkorken | +35 s Run-Zeit pro Level | 3 | 2,1 | 4 |
-| 4 | Innenstadt-Stau | Kronkorken | +55 s Run-Zeit pro Level | 26 | 2,6 | 3 |
-| 5 ✦ | Mall-Phantom | Kronkorken | +60 s Zeit, +38 % Lauftempo & +12 % Sprint | 120 | 1,0 | 1 |
+| 3 | Smartphone-Banking | Kronkorken | Skilltree (`[Tab]`/`[U]`) von überall öffnen | 3 | 1,0 | 1 |
+| 4 | Rolltreppen-Express | Kronkorken | +65 % Rolltreppen-Schub & +18 % Lauftempo | 11 | 1,0 | 1 |
+| 2 | Sprint-Sohlen | Cashback | +16 % Lauftempo & +10 % `[Shift]`-Sprint | 900 | 2,8 | 4 |
+| 3 | Polizei-Verzögerung | Kronkorken | +35 s Run-Zeit pro Level | 3 | 2,0 | 4 |
+| 4 | Innenstadt-Stau | Kronkorken | +55 s Run-Zeit pro Level | 20 | 2,35 | 3 |
+| 5 ✦ | Mall-Phantom | Kronkorken | +60 s Zeit, +38 % Lauftempo & +12 % Sprint | 85 | 1,0 | 1 |
 
 #### Ast 2 – Kasse & Bonus (9 Knoten, Tiefe 4)
 | Stufe | Knoten | Währung | Effekt | Basis | Faktor | Max |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Schnellkasse | Cashback | +25 % Ausgabetempo pro Level | 180 | 2,5 | 4 |
-| 2 | Große Scheine | Kronkorken | Scheinwert & Aufhebe-Rate ×2 (`5er→200er`) | 4 | 2,3 | 5 |
-| 3 | Goldkoffer | Kronkorken | Alle 20–30 s Goldkoffer am Van (10 s 5× Tempo) | 6 | 1,0 | 1 |
-| 4 | Goldkoffer-Magnet | Kronkorken | Alle 14–22 s, 14 s Dauer & 3,8 m Sammel-Radius | 35 | 1,0 | 1 |
-| 3 | Edel-Scheine | Kronkorken | Scheinwert & Aufhebe-Rate ×4 (`500er→Platin`) | 45 | 2,9 | 5 |
-| 4 ✦ | Platin-Schwarz-Karte | Kronkorken | ×2 Scheinwert, +50 % Kasse & +4 % Cashback | 240 | 1,0 | 1 |
-| 2 | Express-Scanner | Cashback | +40 % Ausgabetempo pro Level | 2.800 | 3,4 | 4 |
-| 3 | VIP-Cashback-Karte | Cashback | +2 % Cashback-Quote pro Level (10 % → 16 %) | 45.000 | 4,0 | 3 |
-| 4 | VIP-Privatkasse | Cashback | +80 % Ausgabetempo pro Level | 1,2 Mio. | 4,5 | 3 |
+| 1 | Schnellkasse | Cashback | +25 % Ausgabetempo pro Level | 150 | 2,35 | 4 |
+| 2 | Große Scheine | Kronkorken | Scheinwert & Aufhebe-Rate ×2 (`5er→200er`) | 3 | 2,1 | 5 |
+| 3 | Goldkoffer | Kronkorken | Alle 20–30 s Goldkoffer am Van (10 s 5× Tempo) | 4 | 1,0 | 1 |
+| 4 | Goldkoffer-Magnet | Kronkorken | Alle 14–22 s, 14 s Dauer & 3,8 m Sammel-Radius | 24 | 1,0 | 1 |
+| 3 | Edel-Scheine | Kronkorken | Scheinwert & Aufhebe-Rate ×4 (`500er→Platin`) | 30 | 2,5 | 5 |
+| 4 ✦ | Platin-Schwarz-Karte | Kronkorken | ×2 Scheinwert, +50 % Kasse & +4 % Cashback | 150 | 1,0 | 1 |
+| 2 | Express-Scanner | Cashback | +40 % Ausgabetempo pro Level | 1.800 | 3,0 | 4 |
+| 3 | VIP-Cashback-Karte | Cashback | +2 % Cashback-Quote pro Level (10 % → 16 %) | 25.000 | 3,5 | 3 |
+| 4 | VIP-Privatkasse | Cashback | +80 % Ausgabetempo pro Level | 550.000 | 3,8 | 3 |
 
 #### Ast 3 – Kraft & Turbo (8 Knoten, Tiefe 4)
 | Stufe | Knoten | Währung | Effekt | Basis | Faktor | Max |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Geld-Rucksack | Cashback | +50 % Tragekapazität pro Level | 50 | 2,2 | 5 |
-| 2 | Schnell-Greifer | Cashback | +55 % Aufhebe-Tempo pro Level | 140 | 2,3 | 5 |
-| 3 | Turbo-Taste `[Q]` | Kronkorken | 6 s lang 3× Kassier-Tempo (25 s Cooldown) | 7 | 1,0 | 1 |
-| 4 | Turbo-Overclock | Kronkorken | +2 s Dauer, +0,5× Stärke & −4 s Cooldown | 28 | 3,0 | 2 |
-| 3 | Saug-Greifer | Cashback | ×2,4 Aufhebe-Tempo pro Level | 6.000 | 3,8 | 4 |
-| 2 | Geld-Trolley | Cashback | ×2,1 Tragekapazität pro Level | 3.500 | 3,6 | 4 |
-| 3 | Hubwagen-Palette | Cashback | ×3,0 Kapazität & ×2,4 Aufhebe-Tempo | 250.000 | 4,8 | 4 |
-| 4 ✦ | Goldene Hände | Kronkorken | ×2,5 Tragekapazität & ×3,0 Aufhebe-Tempo | 160 | 1,0 | 1 |
+| 2 | Schnell-Greifer | Cashback | +55 % Aufhebe-Tempo pro Level | 120 | 2,2 | 5 |
+| 3 | Turbo-Taste `[Q]` | Kronkorken | 6 s lang 3× Kassier-Tempo (25 s Cooldown) | 5 | 1,0 | 1 |
+| 4 | Turbo-Overclock | Kronkorken | +2 s Dauer, +0,5× Stärke & −4 s Cooldown | 18 | 2,5 | 2 |
+| 3 | Saug-Greifer | Cashback | ×2,4 Aufhebe-Tempo pro Level | 3.500 | 3,3 | 4 |
+| 2 | Geld-Trolley | Cashback | ×2,1 Tragekapazität pro Level | 2.000 | 3,2 | 4 |
+| 3 | Hubwagen-Palette | Cashback | ×3,0 Kapazität & ×2,4 Aufhebe-Tempo | 120.000 | 4,0 | 4 |
+| 4 ✦ | Goldene Hände | Kronkorken | ×2,5 Tragekapazität & ×3,0 Aufhebe-Tempo | 110 | 1,0 | 1 |
 
 #### Ast 4 – Automation & Crew (9 Knoten, Tiefe 5)
 | Stufe | Knoten | Währung | Effekt | Basis | Faktor | Max |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | EG-Fließbänder | Cashback | EG-Fließbänder & Band-Einwurfstation | 1.000 | 1,0 | 1 |
-| 2 | 1.-OG-Geld-Aufzug | Cashback | Gläserner Aufzug & OG-Bänder | 8.000 | 1,0 | 1 |
-| 3 | Vollautomatik ab Van | Cashback | Rohrpost & Drohnen liefern ab Van (22 % Basis) | 45.000 | 1,0 | 1 |
-| 4 | Turbo-Rohrpost | Kronkorken | +45 % Tempo für Bänder, Aufzug & Drohnen | 10 | 2,4 | 5 |
-| 4 | Drohnen-Schwarm | Kronkorken | +65 % Logistik-Kapa & +12 % Vollauto-Basis | 14 | 2,6 | 5 |
-| 5 ✦ | Quanten-Logistik | Kronkorken | +18 % Vollauto-Basis & halbe Laden-Umschaltzeit | 220 | 1,0 | 1 |
-| 2 | Thomas & Starter-Crew | Kronkorken | +1 NPC-Helfer (Thomas + bis zu 3 Bots) | 10 | 2,2 | 4 |
-| 3 | Spezi-Koffein | Kronkorken | +25 % Bot-Stats & kürzere Thomas-Pausen | 38 | 2,8 | 3 |
-| 3 | Profi-Crew | Kronkorken | +2 weitere Helfer pro Level (bis 12 Bots) | 95 | 2,6 | 4 |
+| 1 | EG-Fließbänder | Cashback | EG-Fließbänder & Band-Einwurfstation | 650 | 1,0 | 1 |
+| 2 | 1.-OG-Geld-Aufzug | Cashback | Gläserner Aufzug & OG-Bänder | 4.500 | 1,0 | 1 |
+| 3 | Vollautomatik ab Van | Cashback | Rohrpost & Drohnen liefern ab Van (18 % Basis) | 24.000 | 1,0 | 1 |
+| 4 | Turbo-Rohrpost | Kronkorken | +45 % Tempo für Bänder, Aufzug & Drohnen | 7 | 2,15 | 5 |
+| 4 | Drohnen-Schwarm | Kronkorken | +65 % Logistik-Kapa & +8,5 % Vollauto-Basis | 10 | 2,3 | 5 |
+| 5 ✦ | Quanten-Logistik | Kronkorken | +14 % Vollauto-Basis & halbe Laden-Umschaltzeit | 140 | 1,0 | 1 |
+| 2 | Thomas & Starter-Crew | Kronkorken | +1 NPC-Helfer (Thomas + bis zu 3 Bots) | 6 | 2,05 | 4 |
+| 3 | Spezi-Koffein | Kronkorken | +25 % Bot-Stats & kürzere Thomas-Pausen | 24 | 2,4 | 3 |
+| 3 | Profi-Crew | Kronkorken | +2 weitere Helfer pro Level (bis 12 Bots) | 55 | 2,3 | 4 |
 
-### Geheime Slotmachine
+#### 4 Goldene Synergie-Brücken (`🔗`, Multi-Parent)
+| Knoten | Eltern-Äste | Währung | Effekt | Kosten |
+| --- | --- | --- | --- | --- |
+| Magnet-Flash-Deal | Geld-Staubsauger × Große Scheine | Kronkorken | Flash-Sales alle 17–26 s, +60 % Cashback & +2 KK je Sale | 14 |
+| Turbo-Kassensturm | Express-Scanner × Schnell-Greifer | Kronkorken | Aktives Ausgeben halbiert Turbo-Cooldown & +35 % Kasse bei Buff/Sale | 18 |
+| Thomas’ Spezi-Hype | Thomas & Starter-Crew × Geld-Trolley | Kronkorken | Thomas’ Spezi-Pausen lösen 8 s `+50 %` Kasse & `+35 %` Tempo aus | 22 |
+| Express-Logistik | Sprint-Sohlen × 1.-OG-Geld-Aufzug | Kronkorken | 40 % des Lauftempo-Bonus verstärken Bänder, Aufzug & Drohnen | 20 |
 
-- Versteckt hinter dem durchlaufbaren Huebenthaler-Poster im Erdgeschoss.
-- Spielbar mit Cashback (`max. 10 Spins pro Run`), ausgewogene Mischung aus Nieten, Treffern und Jackpots inklusive Bonus-Kronkorken.
+### Aktive VIP-Flash-Sales, Geheimkammer & 5 Mall-Akten
+
+- **VIP-Flash-Sales:** Alle `24–36 s` (`17–26 s` mit *Magnet-Flash-Deal*) leuchtet einer der stärksten freigeschalteten Läden 14 Sekunden lang mit einem 3D-Beacon auf (`4×` Ausgabetempo, `+25 %` bzw. `+60 %` Extra-Cashback).
+- **Geheime Slotmachine & Kaufvertrag-Pult:** Hinter dem durchlaufbaren Huebenthaler-Poster im Erdgeschoss stehen die Cashback-Slotmachine (`max. 10 Spins pro Run`) und das Vertragspult für das **geheime 2. Ending („Mall-Übernahme“)**.
+- **5 Mall-Akten & Trophäen-Buch (`[C]`):** 5 leuchtende 3D-Akten in EG & OG gewähren jeweils dauerhaft `+5 %` Ausgabetempo, `+3` Kronkorken beim Erstfund und schalten bei `5/5` zusammen mit der Notar-Anzahlung (`1 Mio. HT` Run-Umsatz oder `50.000` Cashback) die Mall-Übernahme (`+25 %` Ausgabetempo) frei.
 
 ## 4. Mall-Struktur & Laden-Progression
 
@@ -102,6 +111,6 @@ Die Mall besteht aus 2 Etagen (EG + OG), verbunden über zwei gegenläufige Roll
 
 ## 5. Steuerung, UI & Game Feel
 
-- **Steuerung:** `WASD` (Laufen), Maus via PointerLock (Umsehen), `Shift` (Sprint), `F` (Interagieren), `Tab` oder `U` (Skilltree), `Q` (Turbo), `Leertaste` (Intro überspringen), `M` (Audio stumm), `Esc` (Pause).
+- **Steuerung:** `WASD` (Laufen), Maus via PointerLock (Umsehen), `Shift` (Sprint), `F` (Interagieren), `Tab` oder `U` (Skilltree), `C` (Trophäen- & Sammel-Buch), `Q` (Turbo), `Leertaste` (Intro überspringen), `M` (Audio stumm), `Esc` (Pause).
 - **HUD:** Polizei-Timer, 50-Mrd.-Fortschritt & Event-Pfeil oben Mitte, Run-Status & Live-Rate oben links, Terminal-/Banking-Status & Hotkeys oben rechts, Bargeld/Kapazität unten links, `[Q]`-Turbo unten Mitte, dynamisches Cashback & Kronkorken unten rechts.
 - **Feedback:** Wachsender Huebenthaler-Geldstapel mit `ue`-Logo in der First-Person-Hand, fliegende Schein-Partikel, schwebende Umsatz-Popups, NPC-Reaktionen, Thomas-Pausen und Web-Audio-API-Sounds.

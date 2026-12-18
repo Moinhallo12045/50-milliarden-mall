@@ -324,7 +324,7 @@ export function createBotManager(scene) {
     return bot.wpIndex >= bot.waypoints.length;
   }
 
-  function update(dt, { permUpgrades, runSpent, buffs, botNames, onBotSpend, onBotBubble }) {
+  function update(dt, { permUpgrades, meta = null, runSpent, buffs, botNames, onBotSpend, onBotBubble, onThomasBreak }) {
     const targetCount = getTotalBotCount(permUpgrades);
     if (bots.length !== targetCount) {
       syncCount(targetCount, botNames);
@@ -342,7 +342,7 @@ export function createBotManager(scene) {
 
     for (const bot of bots) {
       const activeShop = bot.targetShop ?? bestShop;
-      const stats = getBotStats(permUpgrades, activeShop, buffs);
+      const stats = getBotStats(permUpgrades, activeShop, buffs, meta);
       if (billColorChanged) {
         bot.mesh.userData.cashMat.color.set(billStyle.color);
       }
@@ -359,6 +359,9 @@ export function createBotManager(scene) {
         if (bot.thomasBreakCooldown <= 0) {
           bot.thomasBreakTimer = thomasBreakDur;
           bot.thomasBreakCooldown = 17 + Math.random() * 8;
+          if (onThomasBreak) {
+            onThomasBreak(bot.mesh.position);
+          }
           if (onBotBubble) {
             const line =
               THOMAS_BREAK_LINES[Math.floor(Math.random() * THOMAS_BREAK_LINES.length)];

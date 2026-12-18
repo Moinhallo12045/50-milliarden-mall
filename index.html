@@ -92,10 +92,12 @@
             </div>
           </div>
 
-          <!-- Aktive Boost-Banner (Goldkoffer 5× / Turbo 3×) -->
+          <!-- Aktive Boost-Banner (Goldkoffer 5× / Turbo / VIP-Flash-Sale 4× / Spezi-Hype) -->
           <div id="hud-buff-strip" class="hud-buff-strip">
             <span id="buff-goldcase" class="buff-pill buff-gold hidden">💼 GOLDKOFFER 5× • 10,0s</span>
             <span id="buff-turbo" class="buff-pill buff-turbo hidden">⚡ TURBO 3× • 6,0s</span>
+            <span id="buff-flashsale" class="buff-pill buff-sale hidden">🔥 VIP-SALE 4× • 14,0s</span>
+            <span id="buff-spezihype" class="buff-pill buff-spezi hidden">🥤 SPEZI-HYPE +50 % • 8,0s</span>
           </div>
         </div>
 
@@ -111,6 +113,7 @@
         <div class="hotkey-strip">
           <span id="hud-banking-mode" class="banking-pill">🖥️ Terminal am Van</span>
           <span><kbd>U</kbd> Skilltree</span>
+          <span><kbd>C</kbd> Buch</span>
           <span><kbd>M</kbd> <span id="hud-mute-text">Ton An</span></span>
           <span><kbd>Esc</kbd> Pause</span>
         </div>
@@ -226,6 +229,10 @@
           <button id="btn-title-prestige" class="btn btn-brass btn-menu hidden" type="button">
             Skilltree öffnen
           </button>
+          <button id="btn-title-collection" class="btn btn-ivory btn-menu feedback-nav-btn" type="button">
+            <span>📖 Trophäen &amp; Geheimnisse</span>
+            <span id="btn-title-collection-badge" class="feedback-nav-badge">0 %</span>
+          </button>
           <button id="btn-title-settings" class="btn btn-ivory btn-menu" type="button">
             Einstellungen &amp; Bot-Namen
           </button>
@@ -266,6 +273,7 @@
           <span><kbd>F</kbd> Interagieren</span>
           <span><kbd>U</kbd> Terminal</span>
           <span><kbd>Q</kbd> Turbo</span>
+          <span><kbd>C</kbd> Trophäen</span>
         </div>
       </div>
     </div>
@@ -490,6 +498,10 @@
           <button id="btn-resume" class="btn btn-emerald btn-lg" type="button">
             Weiterspielen <kbd>Esc</kbd>
           </button>
+          <button id="btn-pause-collection" class="btn btn-ivory feedback-nav-btn" type="button">
+            <span>📖 Trophäen &amp; Geheimnisse</span>
+            <span id="btn-pause-collection-badge" class="feedback-nav-badge">0 %</span>
+          </button>
           <button id="btn-pause-settings" class="btn btn-ivory" type="button">
             Einstellungen &amp; Bot-Namen
           </button>
@@ -562,12 +574,18 @@
             <div class="skilltree-legend">
               <span class="legend-chip legend-cashback">Gold = Cashback</span>
               <span class="legend-chip legend-kk">Smaragd = Kronkorken</span>
+              <span class="legend-chip legend-synergy">🔗 = Ast-Synergie</span>
               <span class="legend-chip legend-keystone">✦ = Meilenstein</span>
             </div>
           </div>
-          <button id="btn-respec-kk" class="btn btn-ivory btn-sm" type="button">
-            ↺ Skilltree zurücksetzen
-          </button>
+          <div class="section-heading-actions">
+            <button id="btn-skilltree-collection" class="btn btn-ivory btn-sm" type="button">
+              📖 Trophäen
+            </button>
+            <button id="btn-respec-kk" class="btn btn-ivory btn-sm" type="button">
+              ↺ Skilltree zurücksetzen
+            </button>
+          </div>
         </div>
 
         <div id="skilltree-board" class="skilltree-board">
@@ -643,6 +661,128 @@
           </div>
           <button id="btn-next-run" class="btn btn-emerald btn-lg" type="button">
             Run #2 starten
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         TROPHÄEN- & SAMMEL-BUCH MODAL (Endings, 5 Akten, Läden, Scheine & Ränge)
+    ====================================================================== -->
+    <div id="overlay-collection" class="overlay overlay-top hidden">
+      <div class="modal modal-wide banknote-frame">
+        <div class="modal-top-bar">
+          <div>
+            <div class="kicker-row">
+              <span class="tag tag-brass">SAMMEL- &amp; TROPHÄEN-BUCH</span>
+              <span id="collection-pct-pill" class="tag tag-emerald">0 % KOMPLETT</span>
+            </div>
+            <h2>Fortschritt, Geheimnisse &amp; Meilensteine</h2>
+          </div>
+          <button id="btn-close-collection" class="btn btn-emerald" type="button">
+            Schließen <kbd>C</kbd> / <kbd>Esc</kbd>
+          </button>
+        </div>
+
+        <div class="collection-progress-bar">
+          <div id="collection-progress-fill" class="collection-progress-fill"></div>
+        </div>
+
+        <div class="collection-grid">
+          <div class="collection-section">
+            <h3>Endings (<span id="col-endings-count">0/2</span>)</h3>
+            <div id="col-endings-list" class="collection-list"></div>
+
+            <h3 class="collection-subhead">Versteckte Mall-Akten (<span id="col-relics-count">0/5</span>)</h3>
+            <p class="muted-text small-note">
+              Jede gefundene Akte gibt dauerhaft <strong>+5 % Ausgabetempo</strong> &amp; <strong>+3 Kronkorken</strong>.
+              Alle 5 Akten schalten den geheimen Deal hinter dem Poster frei!
+            </p>
+            <div id="col-relics-list" class="collection-list"></div>
+          </div>
+
+          <div class="collection-section">
+            <h3>Läden (<span id="col-shops-count">1/7</span>) &amp; Schein-Stufen (<span id="col-bills-count">1/10</span>)</h3>
+            <div id="col-shops-chips" class="collection-chips"></div>
+            <div id="col-bills-chips" class="collection-chips"></div>
+
+            <h3 class="collection-subhead">Meilensteine &amp; Speedruns (<span id="col-milestones-count">0/8</span>)</h3>
+            <div id="col-milestones-list" class="collection-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         GEHEIMER MALL-KAUFVERTRAG & POLIZEI-DEAL MODAL (Hinter dem Poster)
+    ====================================================================== -->
+    <div id="overlay-secret-deal" class="overlay hidden">
+      <div class="modal modal-slot banknote-frame">
+        <div class="modal-top-bar">
+          <div>
+            <span class="tag tag-brass">GEHEIME DIREKTOREN-KAMMER</span>
+            <h2>Mall-Kaufvertrag &amp; Polizei-Deal</h2>
+          </div>
+          <span id="secret-deal-relic-pill" class="tag tag-ivory">0 / 5 Akten</span>
+        </div>
+
+        <p id="secret-deal-story" class="slot-subtitle"></p>
+        <div id="secret-deal-req-box" class="secret-deal-req-box"></div>
+
+        <div class="modal-actions space-between">
+          <button id="btn-close-secret-deal" class="btn btn-ivory" type="button">
+            Zurück in die Mall <kbd>F</kbd> / <kbd>Esc</kbd>
+          </button>
+          <button id="btn-sign-secret-deal" class="btn btn-emerald btn-lg" type="button" disabled>
+            ✍️ Vertrag unterschreiben &amp; Mall übernehmen!
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         2. GEHEIMES ENDING OVERLAY („DIE MALL GEHÖRT DIR!“)
+    ====================================================================== -->
+    <div id="overlay-secret-ending" class="overlay hidden">
+      <div class="modal modal-hero banknote-frame">
+        <span class="tag tag-brass">🏛️ GEHEIMES ENDING FREIGESCHALTET</span>
+        <h2 class="victory-title">Die Mall gehört jetzt dir!</h2>
+        <p class="hero-lead">
+          Der Geldtransporter-Crash war ein abgekartetes Spiel der Mall-Direktion – und mit den
+          <strong>5 Beweis-Akten</strong> plus einem lebenslangen <strong>Spezi-Jahresabo</strong>
+          für den Polizeichef übernimmst du offiziell die gesamte <strong>50-Milliarden-Mall</strong>!
+          Thomas wurde sofort zum stellvertretenden Geschäftsführer ernannt.
+        </p>
+
+        <div class="pb-banner sub60">
+          👑 Mall-Eigentümer-Bonus dauerhaft aktiv: <strong>+25 % Ausgabetempo</strong> in allen Runs!
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-tile">
+            <span>Gesammelte Akten</span>
+            <strong>5 / 5</strong>
+          </div>
+          <div class="stat-tile">
+            <span>Run-Umsatz</span>
+            <strong id="secret-ending-spent">0</strong>
+          </div>
+          <div class="stat-tile">
+            <span>Laufzeit</span>
+            <strong id="secret-ending-time">00:00.0</strong>
+          </div>
+          <div class="stat-tile">
+            <span>Eigentümer-Status</span>
+            <strong class="emerald-text">Chef 👑</strong>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button id="btn-secret-ending-endless" class="btn btn-brass btn-lg" type="button">
+            Im Endlos-Modus weiterfeiern
+          </button>
+          <button id="btn-secret-ending-prestige" class="btn btn-emerald btn-lg" type="button">
+            Zur Auswertung &amp; Skilltree
           </button>
         </div>
       </div>

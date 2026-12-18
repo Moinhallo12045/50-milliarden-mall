@@ -1,17 +1,24 @@
 import {
   AUTOMATION_STARTUP_RAMP_SEC,
+  BILL_TIERS,
   DEFAULT_BOT_NAMES,
   GOAL_AMOUNT,
   LEGACY_START_UPGRADE_MAP,
   LEGACY_V4_UPGRADE_DEFS,
   LOCKED_FIRST_BOT_NAME,
   MALL_PHANTOM_DELAY_BONUS,
+  MALL_RELICS,
+  MALL_RELIC_IDS,
   PERM_UPGRADES,
   PERM_UPGRADE_IDS,
   POLICE_DELAY_PER_LEVEL,
+  RELIC_FIRST_FIND_KK,
+  SECRET_DEAL_MIN_CASHBACK,
+  SECRET_DEAL_MIN_RUN_SPENT,
   SHOPS,
   SLOT_MAX_SPINS_PER_RUN,
   SLOT_MIN_BET,
+  SPEZI_HYPE_DURATION,
   TRAFFIC_JAM_DELAY_PER_LEVEL,
   calculateKronkorken,
   calculateLegacyV4Invested,
@@ -19,6 +26,8 @@ import {
   calculateTotalInvested,
   getAutomationStats,
   getCashbackRate,
+  getEffectiveBillTier,
+  getFlashSaleConfig,
   getGoldCaseConfig,
   getMaxCapacity,
   getNextLockedShop,
@@ -27,6 +36,7 @@ import {
   getRunDuration,
   getShopById,
   getShopSpendRate,
+  getSkillParentIds,
   getTurboConfig,
   isPermUpgradeUnlocked,
   isShopUnlocked,
@@ -48,6 +58,9 @@ const LEGACY_V4_PARENTS = {
   logisticsSpeed: 'automation',
   logisticsCapacity: 'automation',
 };
+
+const VALID_SHOP_IDS = new Set(SHOPS.map((s) => s.id));
+const VALID_RELIC_IDS = new Set(MALL_RELIC_IDS);
 
 function canonicalStringify(value, depth = 0) {
   if (depth > MAX_CANONICAL_DEPTH) {
@@ -91,7 +104,7 @@ export function createDefaultPermUpgrades() {
 
 function createDefaultMeta() {
   return {
-    version: 5,
+    version: 6,
     kronkorken: 0,
     cashback: 0,
     runNumber: 1,
@@ -103,11 +116,18 @@ function createDefaultMeta() {
     volume: 0.75,
     mouseSensitivity: 1.0,
     highQuality: true,
-    fpsLimit: 60, // 30 | 60 | 0 (Unbegrenzt) — 60 FPS Standard schont 120-Hz-Laptops massiv
-    theme: 'dark', // 'dark' | 'light' | 'system' — Darkmode als Standard!
+    fpsLimit: 60, // 30 | 60 | 0 (Unbegrenzt)
+    theme: 'dark', // 'dark' | 'light' | 'system'
     introSeen: false,
     botNames: [...DEFAULT_BOT_NAMES],
     permUpgrades: createDefaultPermUpgrades(),
+    // Sammel-Buch, Geheimnisse & 2. Ending (v3.9)
+    foundRelics: [],
+    discoveredShopIds: ['kiosk'],
+    highestBillTier: 0,
+    flashSalesClaimed: 0,
+    totalSlotSpins: 0,
+    secretEndingUnlocked: false,
   };
 }
 
@@ -124,15 +144,20 @@ function createRunState(meta) {
     unlockedShopIds: ['kiosk'],
     victoryTriggered: false,
     victoryIsNewPB: false,
+    secretEndingTriggered: false,
     endlessContinued: false,
     lastKronkorkenEarned: 0,
     slotKronkorkenEarned: 0,
     slotSpins: 0,
-    // Aktive Buffs (Goldkoffer + [Q]-Turbo) & Rohrpost-Anlauf-Tracker
+    // Aktive Buffs (Goldkoffer, [Q]-Turbo, VIP-Flash-Sale, Thomas' Spezi-Hype) & Anlauf-Tracker
     goldCaseTimer: 0,
     goldCasePickups: 0,
     turboActiveTimer: 0,
     turboCooldown: 0,
+    flashSaleShopId: null,
+    flashSaleTimer: 0,
+    flashSaleBonusClaimed: false,
+    speziHypeTimer: 0,
     tierRampTimer: 0,
   };
 }
@@ -151,15 +176,24 @@ function sanitizeBotNames(rawNames) {
       }
     }
   }
-  // Bot #1 ist IMMER fest „Thomas“!
   result[0] = LOCKED_FIRST_BOT_NAME;
   return result;
 }
 
+function sanitizeStringList(rawList, allowedSet, fallback = []) {
+  const out = [...fallback];
+  if (Array.isArray(rawList)) {
+    for (const item of rawList) {
+      if (typeof item === 'string' && allowedSet.has(item) && !out.includes(item)) {
+        out.push(item);
+      }
+    }
+  }
+  return out;
+}
+
 /**
- * Best-Effort-Migration von v3/v4-Spielständen (14 Knoten) auf den tiefen v5-Skilltree (34 Knoten).
- * Rechnet alle bisherigen Investitionen + Restguthaben zusammen, überträgt Stufen topologisch
- * auf passende neue Knoten und erstattet jeden nicht ausgegebenen Cent/Kronkorken verlustfrei.
+ * Best-Effort-Migration von v3/v4-Spielständen (14 Knoten) auf den tiefen Skilltree (38 Knoten).
  */
 function migrateLegacyPermUpgrades(rawPerm, rawCashback, rawKronkorken, intFn) {
   const legacyKeyForNewId = {};
@@ -182,7 +216,6 @@ function migrateLegacyPermUpgrades(rawPerm, rawCashback, rawKronkorken, intFn) {
     if (clamped > 0) hadAnyLegacyUpgrade = true;
   }
 
-  // Alte v4-Abhängigkeiten vor der Wertberechnung durchsetzen
   for (const [childId, parentId] of Object.entries(LEGACY_V4_PARENTS)) {
     if (v4Perm[childId] > 0 && (v4Perm[parentId] ?? 0) < 1) {
       v4Perm[childId] = 0;
@@ -195,9 +228,7 @@ function migrateLegacyPermUpgrades(rawPerm, rawCashback, rawKronkorken, intFn) {
 
   const permUpgrades = createDefaultPermUpgrades();
 
-  // Topologisch geordnete Ziel-Zuordnung (Eltern immer vor Kindern!)
   const desiredPlan = [
-    // Ast 1: Komfort & Tempo
     ['speed', Math.min(4, Math.max(v4Perm.speed, v4Perm.autoInteract || v4Perm.policeDelay ? 1 : 0))],
     ['autoInteract', v4Perm.autoInteract >= 1 ? 1 : 0],
     ['mobileBanking', v4Perm.mobileBanking >= 1 ? 1 : 0],
@@ -212,7 +243,6 @@ function migrateLegacyPermUpgrades(rawPerm, rawCashback, rawKronkorken, intFn) {
     ['policeDelay', Math.min(4, v4Perm.policeDelay)],
     ['trafficJam', v4Perm.policeDelay > 4 ? Math.min(3, Math.ceil((v4Perm.policeDelay - 4) / 2.5)) : 0],
 
-    // Ast 2: Kasse & Bonus
     ['checkout', Math.min(4, Math.max(v4Perm.checkout, v4Perm.billSize ? 1 : 0))],
     ['billSize', Math.min(5, v4Perm.billSize)],
     ['goldCaseDrops', v4Perm.goldCaseDrops >= 1 ? 1 : 0],
@@ -221,7 +251,6 @@ function migrateLegacyPermUpgrades(rawPerm, rawCashback, rawKronkorken, intFn) {
     ['cashbackCard', v4Perm.checkout > 14 ? Math.min(3, Math.ceil((v4Perm.checkout - 14) / 3)) : 0],
     ['vipCheckout', v4Perm.checkout > 18 ? Math.min(3, Math.ceil((v4Perm.checkout - 18) / 2)) : 0],
 
-    // Ast 3: Kraft & Turbo
     ['capacity', Math.min(5, Math.max(v4Perm.capacity, v4Perm.pickup || v4Perm.turboSkill ? 1 : 0))],
     ['pickup', Math.min(5, Math.max(v4Perm.pickup, v4Perm.turboSkill ? 1 : 0))],
     ['turboSkill', v4Perm.turboSkill >= 1 ? 1 : 0],
@@ -229,7 +258,6 @@ function migrateLegacyPermUpgrades(rawPerm, rawCashback, rawKronkorken, intFn) {
     ['moneyTrolley', v4Perm.capacity > 5 ? Math.min(4, Math.ceil((v4Perm.capacity - 5) / 3)) : 0],
     ['forkliftPallet', v4Perm.capacity > 17 ? Math.min(4, Math.ceil((v4Perm.capacity - 17) / 3)) : 0],
 
-    // Ast 4: Automation & Crew
     ['conveyorEG', v4Perm.automation >= 1 || v4Perm.bots >= 1 ? 1 : 0],
     ['moneyElevator', v4Perm.automation >= 2 ? 1 : 0],
     ['fullAutomation', v4Perm.automation >= 3 ? 1 : 0],
@@ -300,7 +328,6 @@ function sanitizeMeta(raw) {
       ? raw.permUpgrades
       : {};
 
-  // Einmal-Migration von v1/v2 `hype` -> `kronkorken`
   const rawKronkorken = int(raw.kronkorken !== undefined ? raw.kronkorken : raw.hype, 0);
   const rawCashback = num(raw.cashback, 0);
 
@@ -323,15 +350,16 @@ function sanitizeMeta(raw) {
     }
   }
 
-  // Skilltree-Abhängigkeiten (`parentId`) beim Laden strikt durchsetzen
+  // Skilltree-Abhängigkeiten (`parentId` & Multi-Parent `parentIds`) strikt durchsetzen
   let changed = true;
   let guard = 0;
   while (changed && guard < PERM_UPGRADE_IDS.length) {
     changed = false;
     guard += 1;
     for (const id of PERM_UPGRADE_IDS) {
-      const parentId = PERM_UPGRADES[id].parentId;
-      if (parentId && permUpgrades[id] > 0 && (permUpgrades[parentId] ?? 0) < 1) {
+      if (permUpgrades[id] <= 0) continue;
+      const parents = getSkillParentIds(id);
+      if (parents.some((pid) => (permUpgrades[pid] ?? 0) < 1)) {
         permUpgrades[id] = 0;
         changed = true;
       }
@@ -343,13 +371,27 @@ function sanitizeMeta(raw) {
   const validFpsLimit =
     raw.fpsLimit === 30 || raw.fpsLimit === 0 || raw.fpsLimit === 60 ? raw.fpsLimit : 60;
 
+  const bestRunSpent = num(raw.bestRunSpent, 0);
+  const defaultDiscoveredShops = SHOPS.filter((s) => bestRunSpent >= s.unlockThreshold).map((s) => s.id);
+  const discoveredShopIds = sanitizeStringList(
+    raw.discoveredShopIds,
+    VALID_SHOP_IDS,
+    defaultDiscoveredShops.length > 0 ? defaultDiscoveredShops : ['kiosk'],
+  );
+  const foundRelics = sanitizeStringList(raw.foundRelics, VALID_RELIC_IDS, []);
+  const currentBillTier = Math.min(BILL_TIERS.length - 1, getEffectiveBillTier(permUpgrades));
+  const highestBillTier = Math.min(
+    BILL_TIERS.length - 1,
+    Math.max(int(raw.highestBillTier, 0), currentBillTier),
+  );
+
   return {
     meta: {
-      version: 5,
+      version: 6,
       kronkorken: finalKronkorken,
       cashback: finalCashback,
       runNumber: Math.max(1, int(raw.runNumber, 1)),
-      bestRunSpent: num(raw.bestRunSpent, 0),
+      bestRunSpent,
       totalLifetimeSpent: num(raw.totalLifetimeSpent, 0),
       victories: int(raw.victories, 0),
       bestVictorySeconds:
@@ -361,13 +403,18 @@ function sanitizeMeta(raw) {
       muted: Boolean(raw.muted),
       volume: clamp(raw.volume, 0, 1, 0.75),
       mouseSensitivity: clamp(raw.mouseSensitivity, 0.4, 2.5, 1.0),
-      // Hohe Grafik als Standard (bei Migration von alten Saves ohne v3+-Flag ebenfalls auf true heben)
       highQuality: raw.version >= 3 ? Boolean(raw.highQuality) : true,
       fpsLimit: validFpsLimit,
       theme: validTheme,
       introSeen: Boolean(raw.introSeen),
       botNames: sanitizeBotNames(raw.botNames),
       permUpgrades,
+      foundRelics,
+      discoveredShopIds,
+      highestBillTier,
+      flashSalesClaimed: int(raw.flashSalesClaimed, 0),
+      totalSlotSpins: int(raw.totalSlotSpins, 0),
+      secretEndingUnlocked: Boolean(raw.secretEndingUnlocked),
     },
     migrationSummary,
   };
@@ -377,7 +424,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
   const state = {
     meta: createDefaultMeta(),
     run: null,
-    // 'title' | 'intro' | 'playing' | 'paused' | 'upgrades' | 'slotmachine' | 'prestige' | 'victory'
+    // 'title' | 'intro' | 'playing' | 'paused' | 'upgrades' | 'slotmachine' | 'secretDeal' | 'secretEnding' | 'prestige' | 'victory'
     phase: 'title',
     // Kontext für das Skilltree-Overlay: 'police' | 'terminal' | 'title' | 'victory'
     skilltreeContext: 'police',
@@ -389,6 +436,9 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     return {
       goldCaseTimer: state.run?.goldCaseTimer ?? 0,
       turboActiveTimer: state.run?.turboActiveTimer ?? 0,
+      flashSaleShopId: state.run?.flashSaleShopId ?? null,
+      flashSaleTimer: state.run?.flashSaleTimer ?? 0,
+      speziHypeTimer: state.run?.speziHypeTimer ?? 0,
     };
   }
 
@@ -422,11 +472,10 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
           if (parsed && parsed.format === 'mall50b_v3' && parsed.data && typeof parsed.sig === 'string') {
             const { meta: sanitized, migrationSummary } = sanitizeMeta(parsed.data);
             const expectedSig = computeSaveSignature(sanitized);
-            // Fälschungssichere Migration von signierten v3/v4-Ständen (prüft Original-Signatur vor Migration!)
+            // Fälschungssichere Migration von signierten v3/v4/v5-Ständen (prüft Original-Signatur vor Migration!)
             const rawMatchesSig =
               parsed.sig === expectedSig || parsed.sig === computeSaveSignature(parsed.data);
             if (!rawMatchesSig) {
-              // Manipulation im localStorage erkannt -> sicher zurücksetzen!
               state.tamperDetected = true;
               state.meta = createDefaultMeta();
               save();
@@ -436,7 +485,6 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
               if (parsed.sig !== expectedSig) save();
             }
           } else {
-            // Unsignierte oder fremde Formate werden nicht mehr akzeptiert (schließt Legacy-Tamper-Bypass)
             state.tamperDetected = true;
             state.meta = createDefaultMeta();
             save();
@@ -478,13 +526,13 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     }
   }
 
-  function applySpentAmount(spent) {
+  function applySpentAmount(spent, { inFlashSale = false } = {}) {
     if (spent <= 0) {
       return { spent: 0, newlyUnlocked: [], triggeredVictory: false };
     }
 
     state.run.runSpent += spent;
-    state.meta.cashback += spent * getCashbackRate(state.meta.permUpgrades);
+    state.meta.cashback += spent * getCashbackRate(state.meta.permUpgrades, { inFlashSale });
 
     const newlyUnlocked = [];
     for (const shop of SHOPS) {
@@ -494,10 +542,12 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       ) {
         state.run.unlockedShopIds.push(shop.id);
         newlyUnlocked.push(shop);
+        if (!state.meta.discoveredShopIds.includes(shop.id)) {
+          state.meta.discoveredShopIds.push(shop.id);
+        }
       }
     }
     if (newlyUnlocked.length > 0) {
-      // Rohrpost-Weiche schwenkt auf den neuen Laden um (verhindert 1-Frame-Kettenreaktion!)
       state.run.tierRampTimer = 0;
     }
 
@@ -537,17 +587,53 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
 
   function spendCashAtShop(shopId, dt) {
     if (dt <= 0 || state.run.carriedCash <= 0) {
-      return { spent: 0, newlyUnlocked: [], triggeredVictory: false };
+      return {
+        spent: 0,
+        newlyUnlocked: [],
+        triggeredVictory: false,
+        flashSaleClaimed: false,
+        flashSaleBonusKK: 0,
+      };
     }
     const shop = getShopById(shopId);
     if (!shop || !isShopUnlocked(shop, state.run.runSpent)) {
-      return { spent: 0, newlyUnlocked: [], triggeredVictory: false };
+      return {
+        spent: 0,
+        newlyUnlocked: [],
+        triggeredVictory: false,
+        flashSaleClaimed: false,
+        flashSaleBonusKK: 0,
+      };
     }
 
-    const rate = getShopSpendRate(shop, state.meta.permUpgrades, getBuffs());
+    const inFlashSale =
+      state.run.flashSaleTimer > 0 && state.run.flashSaleShopId === shopId;
+
+    const rate = getShopSpendRate(shop, state.meta.permUpgrades, getBuffs(), state.meta);
     const spent = Math.min(state.run.carriedCash, rate * dt);
     state.run.carriedCash = Math.max(0, state.run.carriedCash - spent);
-    return applySpentAmount(spent);
+
+    // Synergie „Turbo-Kassensturm“: aktives Ausgeben kühlt den [Q]-Turbo doppelt so schnell ab!
+    if (spent > 0 && (state.meta.permUpgrades.synTurboRush ?? 0) >= 1 && state.run.turboCooldown > 0) {
+      state.run.turboCooldown = Math.max(0, state.run.turboCooldown - dt);
+    }
+
+    let flashSaleClaimed = false;
+    let flashSaleBonusKK = 0;
+    if (spent > 0 && inFlashSale && !state.run.flashSaleBonusClaimed) {
+      state.run.flashSaleBonusClaimed = true;
+      state.meta.flashSalesClaimed += 1;
+      flashSaleClaimed = true;
+      const cfg = getFlashSaleConfig(state.meta.permUpgrades);
+      if (cfg.bonusKronkorken > 0) {
+        flashSaleBonusKK = cfg.bonusKronkorken;
+        state.meta.kronkorken += flashSaleBonusKK;
+      }
+      save();
+    }
+
+    const res = applySpentAmount(spent, { inFlashSale });
+    return { ...res, flashSaleClaimed, flashSaleBonusKK };
   }
 
   function spendBotCashAtShop(shopId, amount) {
@@ -558,8 +644,9 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     if (!shop || !isShopUnlocked(shop, state.run.runSpent)) {
       return { spent: 0, newlyUnlocked: [], triggeredVictory: false };
     }
+    const inFlashSale = state.run.flashSaleTimer > 0 && state.run.flashSaleShopId === shopId;
     state.run.botSpent += amount;
-    return applySpentAmount(amount);
+    return applySpentAmount(amount, { inFlashSale });
   }
 
   function spendAutomationCash(dt) {
@@ -570,12 +657,11 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       state.meta.permUpgrades,
       state.run.runSpent,
       getBuffs(),
+      state.meta,
     );
-    // Passiver Durchsatz direkt vom Van läuft erst mit „Vollautomatik ab Van“!
     if (!stats.fullAutoActive || stats.throughputPerSec <= 0) {
       return { spent: 0, targetShop: stats.targetShop, newlyUnlocked: [], triggeredVictory: false };
     }
-    // Physikalischer Anlauf- & Tier-Weichen-Ramp-up (0,15 -> 1,0) + max. 1 Laden-Tier-Schwelle pro Tick
     const startRamp = Math.min(1, 0.15 + 0.85 * (state.run.elapsed / AUTOMATION_STARTUP_RAMP_SEC));
     const tierRamp = Math.min(1, 0.15 + 0.85 * (state.run.tierRampTimer / stats.tierRampSec));
     const rampFactor = Math.min(startRamp, tierRamp);
@@ -599,6 +685,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       state.meta.permUpgrades,
       state.run.runSpent,
       getBuffs(),
+      state.meta,
     );
     if (!stats.beltsActive || stats.beltUnloadRate <= 0) {
       return { spent: 0, targetShop: stats.targetShop, newlyUnlocked: [], triggeredVictory: false };
@@ -617,6 +704,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       state.meta.permUpgrades,
       state.run.runSpent,
       getBuffs(),
+      state.meta,
     );
     if (!stats.elevatorActive || stats.autoUnloadRate <= 0) {
       return { spent: 0, targetShop: stats.targetShop, newlyUnlocked: [], triggeredVictory: false };
@@ -634,6 +722,81 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     return { duration: cfg.duration, multiplier: cfg.multiplier };
   }
 
+  function triggerFlashSale(shopId) {
+    const shop = getShopById(shopId);
+    if (!shop || !isShopUnlocked(shop, state.run.runSpent)) {
+      return { ok: false, reason: 'shop_locked' };
+    }
+    const cfg = getFlashSaleConfig(state.meta.permUpgrades);
+    state.run.flashSaleShopId = shop.id;
+    state.run.flashSaleTimer = cfg.duration;
+    state.run.flashSaleBonusClaimed = false;
+    return { ok: true, shop, duration: cfg.duration, multiplier: cfg.multiplier };
+  }
+
+  function triggerSpeziHype() {
+    if ((state.meta.permUpgrades.synSpeziHype ?? 0) < 1) {
+      return { ok: false, reason: 'locked' };
+    }
+    state.run.speziHypeTimer = SPEZI_HYPE_DURATION;
+    return { ok: true, duration: SPEZI_HYPE_DURATION };
+  }
+
+  function collectRelic(relicId) {
+    const relic = MALL_RELICS.find((r) => r.id === relicId);
+    if (!relic) return { ok: false, reason: 'unknown' };
+    if (state.meta.foundRelics.includes(relicId)) {
+      return { ok: false, reason: 'already_found', relic };
+    }
+    state.meta.foundRelics.push(relicId);
+    state.meta.kronkorken += RELIC_FIRST_FIND_KK;
+    save();
+    const totalFound = state.meta.foundRelics.length;
+    return {
+      ok: true,
+      relic,
+      totalFound,
+      totalRelics: MALL_RELICS.length,
+      allFound: totalFound >= MALL_RELICS.length,
+      bonusKronkorken: RELIC_FIRST_FIND_KK,
+    };
+  }
+
+  function canSignSecretDeal() {
+    const relicsReady = state.meta.foundRelics.length >= MALL_RELICS.length;
+    const fundsReady =
+      (state.run?.runSpent ?? 0) >= SECRET_DEAL_MIN_RUN_SPENT ||
+      state.meta.cashback >= SECRET_DEAL_MIN_CASHBACK;
+    return {
+      ok: relicsReady && fundsReady,
+      relicsReady,
+      fundsReady,
+      foundCount: state.meta.foundRelics.length,
+      requiredRelics: MALL_RELICS.length,
+    };
+  }
+
+  function signSecretMallDeal() {
+    const check = canSignSecretDeal();
+    if (!check.relicsReady) {
+      return { ok: false, reason: 'missing_relics', ...check };
+    }
+    if (!check.fundsReady) {
+      return { ok: false, reason: 'insufficient_funds', ...check };
+    }
+    const firstTime = !state.meta.secretEndingUnlocked;
+    state.meta.secretEndingUnlocked = true;
+    state.run.secretEndingTriggered = true;
+    state.phase = 'secretEnding';
+    save();
+    return {
+      ok: true,
+      firstTime,
+      elapsed: state.run.elapsed,
+      runSpent: state.run.runSpent,
+    };
+  }
+
   function activateTurboSkill() {
     if ((state.meta.permUpgrades.turboSkill ?? 0) < 1) {
       return { ok: false, reason: 'locked' };
@@ -647,11 +810,6 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     return { ok: true, duration: cfg.duration, cooldown: cfg.cooldown, multiplier: cfg.multiplier };
   }
 
-  /**
-   * Geheime Slotmachine hinter dem Huebenthaler-Poster:
-   * - Einsatz aus Cashback, max. 10 Spins pro Run
-   * - Langfristig positive Auszahlungsquote (~131,6 % EV) + gedeckelte Bonus-Kronkorken
-   */
   function spinSecretSlotmachine(betFraction = 0.25, rand = Math.random()) {
     if (state.run.slotSpins >= SLOT_MAX_SPINS_PER_RUN) {
       return { ok: false, reason: 'spin_limit_reached', maxSpins: SLOT_MAX_SPINS_PER_RUN };
@@ -667,12 +825,12 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
 
     state.meta.cashback = Math.max(0, state.meta.cashback - bet);
     state.run.slotSpins += 1;
+    state.meta.totalSlotSpins += 1;
 
     const outcome = rollSlotOutcome(rand);
     const cashbackWon = Math.round(bet * outcome.cashbackMult);
     state.meta.cashback += cashbackWon;
 
-    // Bonus-Kronkorken sind an das Run-Niveau gekoppelt & gedeckelt
     const runKronkorkenCap = Math.max(6, Math.floor(calculateKronkorken(state.run.runSpent) * 0.35) + 6);
     const remainingCap = Math.max(0, runKronkorkenCap - state.run.slotKronkorkenEarned);
     let kronkorkenWon = 0;
@@ -709,9 +867,13 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     }
   }
 
-  /**
-   * Einheitlicher Kauf für alle Skilltree-Knoten (Cashback oder Kronkorken).
-   */
+  function syncHighestBillTier() {
+    const tier = Math.min(BILL_TIERS.length - 1, getEffectiveBillTier(state.meta.permUpgrades));
+    if (tier > state.meta.highestBillTier) {
+      state.meta.highestBillTier = tier;
+    }
+  }
+
   function buyPermUpgrade(upgradeId) {
     const def = PERM_UPGRADES[upgradeId];
     if (!def) return { ok: false, reason: 'unknown' };
@@ -737,14 +899,12 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     }
 
     state.meta.permUpgrades[upgradeId] = level + 1;
+    syncHighestBillTier();
     applyMidRunTimeExtension(upgradeId, 1);
     save();
     return { ok: true, newLevel: level + 1, bought: 1, cost, currency: def.currency };
   }
 
-  /**
-   * MAX-Kauf für jeden skalierbaren Skilltree-Knoten (Cashback oder Kronkorken).
-   */
   function buyMaxPermUpgrade(upgradeId) {
     const def = PERM_UPGRADES[upgradeId];
     if (!def) return { ok: false, reason: 'unknown' };
@@ -773,6 +933,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       state.meta.kronkorken -= totalCost;
     }
     state.meta.permUpgrades[upgradeId] = level + count;
+    syncHighestBillTier();
     applyMidRunTimeExtension(upgradeId, count);
     save();
     return { ok: true, newLevel: level + count, bought: count, cost: totalCost, currency: def.currency };
@@ -787,7 +948,6 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     state.meta.cashback += cashback;
     state.meta.permUpgrades = createDefaultPermUpgrades();
 
-    // Verhindert Mid-Run-Respec-Exploits (überlange Timer, überdimensioniertes Bargeld, aktive Perk-Buffs)
     if (state.run) {
       const newDuration = getRunDuration(state.meta.permUpgrades);
       state.run.totalDuration = newDuration;
@@ -806,6 +966,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       state.run.goldCaseTimer = 0;
       state.run.turboActiveTimer = 0;
       state.run.turboCooldown = 0;
+      state.run.speziHypeTimer = 0;
     }
 
     save();
@@ -818,7 +979,6 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
   }
 
   function setBotName(index, nextName) {
-    // Bot #1 (Index 0) ist IMMER fest „Thomas“ und kann nicht geändert werden!
     if (index === 0) {
       state.meta.botNames[0] = LOCKED_FIRST_BOT_NAME;
       return false;
@@ -868,7 +1028,16 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     if (state.run.turboCooldown > 0) {
       state.run.turboCooldown = Math.max(0, state.run.turboCooldown - dt);
     }
-    // Im Endlos-Modus läuft kein Polizei-Countdown mehr – der Spieler beendet den Run selbst!
+    if (state.run.flashSaleTimer > 0) {
+      state.run.flashSaleTimer = Math.max(0, state.run.flashSaleTimer - dt);
+      if (state.run.flashSaleTimer <= 0) {
+        state.run.flashSaleShopId = null;
+        state.run.flashSaleBonusClaimed = false;
+      }
+    }
+    if (state.run.speziHypeTimer > 0) {
+      state.run.speziHypeTimer = Math.max(0, state.run.speziHypeTimer - dt);
+    }
     if (state.run.endlessContinued) {
       return { expired: false };
     }
@@ -974,6 +1143,11 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     autoUnloadAtBelt,
     autoUnloadAtElevator,
     triggerGoldCaseDrop,
+    triggerFlashSale,
+    triggerSpeziHype,
+    collectRelic,
+    canSignSecretDeal,
+    signSecretMallDeal,
     activateTurboSkill,
     spinSecretSlotmachine,
     buyPermUpgrade,

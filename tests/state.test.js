@@ -4,6 +4,7 @@ import {
   GOAL_AMOUNT,
   LOCKED_FIRST_BOT_NAME,
   MALL_PHANTOM_DELAY_BONUS,
+  MALL_RELIC_IDS,
   PERM_UPGRADES,
   PERM_UPGRADE_IDS,
   POLICE_DELAY_PER_LEVEL,
@@ -22,7 +23,7 @@ function createMemoryStorage() {
   };
 }
 
-describe('game state v3.8: Tiefer Skilltree, Best-Effort-Migration, Slotmachine & Tamper-Schutz', () => {
+describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akten, 2. Ending & Tamper-Schutz', () => {
   it('picks up cash at fixed upgradable X/s rate, accumulates persistent Cashback & persists MAX buys across runs', () => {
     const storage = createMemoryStorage();
     const gs = createGameState(storage);
@@ -145,7 +146,7 @@ describe('game state v3.8: Tiefer Skilltree, Best-Effort-Migration, Slotmachine 
 
     const migrated = createGameState(storage);
     expect(migrated.tamperDetected).toBe(false);
-    expect(migrated.meta.version).toBe(5);
+    expect(migrated.meta.version).toBe(6);
     expect(migrated.migrationSummary?.migrated).toBe(true);
     expect(migrated.meta.botNames[0]).toBe('Thomas');
     expect(migrated.meta.botNames[1]).toBe('Huebi');
@@ -195,31 +196,31 @@ describe('game state v3.8: Tiefer Skilltree, Best-Effort-Migration, Slotmachine 
     expect(gs.buyPermUpgrade('fullAutomation').reason).toBe('prerequisite_locked');
 
     // Ketten-Freischaltungen über alle 4 Äste
-    expect(gs.buyPermUpgrade('speed').ok).toBe(true); // 80 CB
+    expect(gs.buyPermUpgrade('speed').ok).toBe(true); // 70 CB
     expect(gs.buyPermUpgrade('autoInteract').ok).toBe(true); // 2 KK
-    expect(gs.buyPermUpgrade('mobileBanking').ok).toBe(true); // 4 KK
-    expect(gs.buyPermUpgrade('checkout').ok).toBe(true); // 180 CB
-    expect(gs.buyPermUpgrade('billSize').ok).toBe(true); // 4 KK
-    expect(gs.buyPermUpgrade('goldCaseDrops').ok).toBe(true); // 6 KK
+    expect(gs.buyPermUpgrade('mobileBanking').ok).toBe(true); // 3 KK
+    expect(gs.buyPermUpgrade('checkout').ok).toBe(true); // 150 CB
+    expect(gs.buyPermUpgrade('billSize').ok).toBe(true); // 3 KK
+    expect(gs.buyPermUpgrade('goldCaseDrops').ok).toBe(true); // 4 KK
     expect(gs.buyPermUpgrade('capacity').ok).toBe(true); // 50 CB
-    expect(gs.buyPermUpgrade('pickup').ok).toBe(true); // 140 CB
-    expect(gs.buyPermUpgrade('turboSkill').ok).toBe(true); // 7 KK
-    expect(gs.buyPermUpgrade('conveyorEG').ok).toBe(true); // 1.000 CB
-    expect(gs.buyPermUpgrade('moneyElevator').ok).toBe(true); // 8.000 CB
-    expect(gs.buyPermUpgrade('fullAutomation').ok).toBe(true); // 45.000 CB
-    expect(gs.buyPermUpgrade('logisticsSpeed').ok).toBe(true); // 10 KK
+    expect(gs.buyPermUpgrade('pickup').ok).toBe(true); // 120 CB
+    expect(gs.buyPermUpgrade('turboSkill').ok).toBe(true); // 5 KK
+    expect(gs.buyPermUpgrade('conveyorEG').ok).toBe(true); // 650 CB
+    expect(gs.buyPermUpgrade('moneyElevator').ok).toBe(true); // 4.500 CB
+    expect(gs.buyPermUpgrade('fullAutomation').ok).toBe(true); // 24.000 CB
+    expect(gs.buyPermUpgrade('logisticsSpeed').ok).toBe(true); // 7 KK
 
     const invested = calculateTotalInvested(gs.meta.permUpgrades);
-    expect(invested).toEqual({ kronkorken: 33, cashback: 54_450 });
-    expect(gs.meta.cashback).toBe(400_000 - 54_450);
-    expect(gs.meta.kronkorken).toBe(63 - 33);
+    expect(invested).toEqual({ kronkorken: 24, cashback: 29_540 });
+    expect(gs.meta.cashback).toBe(400_000 - 29_540);
+    expect(gs.meta.kronkorken).toBe(63 - 24);
 
     const respec = gs.respecPermUpgrades();
     expect(respec).toEqual({
       ok: true,
-      refunded: 33,
-      refundedKronkorken: 33,
-      refundedCashback: 54_450,
+      refunded: 24,
+      refundedKronkorken: 24,
+      refundedCashback: 29_540,
     });
     expect(gs.meta.kronkorken).toBe(63);
     expect(gs.meta.cashback).toBe(400_000);
@@ -281,13 +282,13 @@ describe('game state v3.8: Tiefer Skilltree, Best-Effort-Migration, Slotmachine 
     expect(gs.spendAutomationCash(1.0).spent).toBeGreaterThan(0);
   });
 
-  it('prevents 0.01s instant-wins even at 100% maxed 34-node skilltree (realistic endgame Sub-30s requires active play & buffs)', () => {
+  it('prevents 0.01s instant-wins even at 100% maxed 38-node skilltree (realistic endgame Sub-30s requires active play & buffs)', () => {
     const storage = createMemoryStorage();
     const maxedPerms = Object.fromEntries(
       PERM_UPGRADE_IDS.map((id) => [id, PERM_UPGRADES[id].maxLevel]),
     );
     const maxedMeta = {
-      version: 5,
+      version: 6,
       kronkorken: 0,
       cashback: 0,
       runNumber: 80,
@@ -303,6 +304,12 @@ describe('game state v3.8: Tiefer Skilltree, Best-Effort-Migration, Slotmachine 
       theme: 'dark',
       introSeen: true,
       botNames: ['Thomas', 'Alina'],
+      foundRelics: [],
+      discoveredShopIds: ['kiosk'],
+      highestBillTier: 10,
+      flashSalesClaimed: 0,
+      totalSlotSpins: 0,
+      secretEndingUnlocked: false,
       permUpgrades: maxedPerms,
     };
     storage.setItem(
@@ -508,5 +515,82 @@ describe('game state v3.8: Tiefer Skilltree, Best-Effort-Migration, Slotmachine 
     expect(reloaded.meta.volume).toBe(0);
     const audio = createAudioEngine(reloaded.meta.muted, reloaded.meta.volume);
     expect(audio.getVolume()).toBe(0);
+  });
+
+  it('supports VIP-Flash-Sales, multi-parent Synergy effects (synMagnetCash, synTurboRush, synSpeziHype), 5 Mall-Relics & Secret 2nd Ending', () => {
+    const storage = createMemoryStorage();
+    const gs = createGameState(storage);
+    gs.startNewRun();
+    gs.spendBotCashAtShop('kiosk', 15_000_000); // reichlich CB + KK
+    gs.finishRunToPrestige('police');
+    gs.startNewRun();
+
+    // Multi-Parent-Synergie synMagnetCash blockiert bis BEIDE Eltern (autoInteract + billSize) da sind
+    expect(gs.buyPermUpgrade('synMagnetCash').reason).toBe('prerequisite_locked');
+    expect(gs.buyPermUpgrade('speed').ok).toBe(true);
+    expect(gs.buyPermUpgrade('autoInteract').ok).toBe(true);
+    expect(gs.buyPermUpgrade('synMagnetCash').reason).toBe('prerequisite_locked');
+    expect(gs.buyPermUpgrade('checkout').ok).toBe(true);
+    expect(gs.buyPermUpgrade('billSize').ok).toBe(true);
+    expect(gs.buyPermUpgrade('synMagnetCash').ok).toBe(true);
+
+    // VIP-Flash-Sale bei Kiosk -> +60 % Cashback & +2 KK durch synMagnetCash!
+    const kkBefore = gs.meta.kronkorken;
+    const cbBefore = gs.meta.cashback;
+    const sale = gs.triggerFlashSale('kiosk');
+    expect(sale.ok).toBe(true);
+    gs.pickupCash(3.0);
+    const spend = gs.spendCashAtShop('kiosk', 0.5);
+    expect(spend.spent).toBeGreaterThan(0);
+    expect(spend.flashSaleClaimed).toBe(true);
+    expect(spend.flashSaleBonusKK).toBe(2);
+    expect(gs.meta.kronkorken).toBe(kkBefore + 2);
+    expect(gs.meta.cashback - cbBefore).toBeCloseTo(spend.spent * 0.16, 4);
+    expect(gs.meta.flashSalesClaimed).toBe(1);
+
+    // synTurboRush verkürzt Turbo-Cooldown doppelt so schnell beim aktiven Ausgeben
+    expect(gs.buyPermUpgrade('expressScanner').ok).toBe(true);
+    expect(gs.buyPermUpgrade('capacity').ok).toBe(true);
+    expect(gs.buyPermUpgrade('pickup').ok).toBe(true);
+    expect(gs.buyPermUpgrade('turboSkill').ok).toBe(true);
+    expect(gs.buyPermUpgrade('synTurboRush').ok).toBe(true);
+    expect(gs.activateTurboSkill().ok).toBe(true);
+    const cdBefore = gs.run.turboCooldown;
+    gs.pickupCash(2.0);
+    gs.spendCashAtShop('kiosk', 0.5);
+    expect(gs.run.turboCooldown).toBeCloseTo(cdBefore - 0.5, 4);
+
+    // synSpeziHype startet 8 s Buff
+    expect(gs.buyPermUpgrade('conveyorEG').ok).toBe(true);
+    expect(gs.buyPermUpgrade('bots').ok).toBe(true);
+    expect(gs.buyPermUpgrade('moneyTrolley').ok).toBe(true);
+    expect(gs.buyPermUpgrade('synSpeziHype').ok).toBe(true);
+    expect(gs.triggerSpeziHype()).toMatchObject({ ok: true, duration: 8 });
+    expect(gs.run.speziHypeTimer).toBe(8);
+
+    // 5 Mall-Akten einsammeln (je +3 KK, Duplikate abgelehnt) -> schaltet Geheimes 2. Ending frei!
+    expect(gs.canSignSecretDeal().ok).toBe(false);
+    expect(gs.signSecretMallDeal().ok).toBe(false);
+    const kkPreRelics = gs.meta.kronkorken;
+    for (const relicId of MALL_RELIC_IDS) {
+      expect(gs.collectRelic(relicId).ok).toBe(true);
+    }
+    expect(gs.collectRelic(MALL_RELIC_IDS[0]).ok).toBe(false);
+    expect(gs.meta.foundRelics).toHaveLength(5);
+    expect(gs.meta.kronkorken).toBe(kkPreRelics + 15);
+
+    expect(gs.canSignSecretDeal().ok).toBe(true);
+    const deal = gs.signSecretMallDeal();
+    expect(deal.ok).toBe(true);
+    expect(gs.phase).toBe('secretEnding');
+    expect(gs.meta.secretEndingUnlocked).toBe(true);
+
+    // Persistenz in v6 nach Reload prüfen (inkl. v5 -> v6 Upgrade-Kompatibilität)
+    const reloaded = createGameState(storage);
+    expect(reloaded.tamperDetected).toBe(false);
+    expect(reloaded.meta.version).toBe(6);
+    expect(reloaded.meta.foundRelics).toHaveLength(5);
+    expect(reloaded.meta.secretEndingUnlocked).toBe(true);
+    expect(reloaded.meta.flashSalesClaimed).toBe(1);
   });
 });

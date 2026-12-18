@@ -5,17 +5,24 @@ import {
   BASE_RUN_DURATION,
   BASE_WALK_SPEED,
   ESCALATOR_SPEED,
+  FLASH_SALE_MULTIPLIER,
   GOLD_CASE_MULTIPLIER,
   GOAL_AMOUNT,
+  MALL_RELICS,
+  MALL_RELIC_IDS,
   PERM_UPGRADES,
   PERM_UPGRADE_IDS,
   SHOPS,
   SKILLTREE_STAGE,
   SLOT_OUTCOMES,
+  SPEZI_HYPE_SPEND_MULT,
+  SPEZI_HYPE_SPEED_MULT,
+  SYNERGY_NODE_IDS,
   TURBO_MULTIPLIER,
   calculateKronkorken,
   calculateMaxAffordableUpgrade,
   calculateTotalInvested,
+  computeCollectionProgress,
   formatMoney,
   formatTimer,
   getActiveBoostMultiplier,
@@ -28,15 +35,19 @@ import {
   getEscalatorConveyorVz,
   getEscalatorSpeed,
   getEscalatorState,
+  getFlashSaleConfig,
   getGoldCaseConfig,
   getHighestUnlockedShop,
+  getLogisticsSpeedMultiplier,
   getMaxCapacity,
+  getMetaSpendBonusMultiplier,
   getNextLockedShop,
   getPermUpgradeCost,
   getPickupRate,
   getRunDuration,
   getShopSpendRate,
   getSkillNodeDepth,
+  getSkillParentIds,
   getSlotExpectedReturnRatio,
   getSprintMultiplier,
   getThomasBreakDuration,
@@ -67,7 +78,7 @@ function segmentsIntersect(a, b, c, d) {
   return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
 }
 
-describe('economy formulas & deep 34-node skilltree', () => {
+describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
   it('computes Kronkorken accurately per floor(sqrt(spent / 1000))', () => {
     expect(calculateKronkorken(0)).toBe(0);
     expect(calculateKronkorken(999)).toBe(0);
@@ -78,23 +89,28 @@ describe('economy formulas & deep 34-node skilltree', () => {
     expect(calculateKronkorken(GOAL_AMOUNT)).toBe(7_071);
   });
 
-  it('defines a deep 4-to-5-tier skilltree (34 nodes, 4 roots, max Lv. <= 5 per node)', () => {
-    expect(PERM_UPGRADE_IDS).toHaveLength(34);
+  it('defines a deep 4-to-5-tier skilltree (38 nodes = 34 branch + 4 golden synergy bridges, 4 roots, max Lv. <= 5)', () => {
+    expect(PERM_UPGRADE_IDS).toHaveLength(38);
+    expect(SYNERGY_NODE_IDS).toHaveLength(4);
 
-    const roots = PERM_UPGRADE_IDS.filter((id) => PERM_UPGRADES[id].parentId === null);
+    const roots = PERM_UPGRADE_IDS.filter((id) => getSkillParentIds(id).length === 0);
     expect(roots.sort()).toEqual(['capacity', 'checkout', 'conveyorEG', 'speed']);
     for (const rootId of roots) {
       expect(PERM_UPGRADES[rootId].currency).toBe('cashback');
     }
 
     let maxDepth = 0;
-    const branchMaxDepth = { comfort: 0, cash: 0, active: 0, automation: 0 };
+    const branchMaxDepth = { comfort: 0, cash: 0, active: 0, automation: 0, synergy: 0 };
     for (const id of PERM_UPGRADE_IDS) {
       const def = PERM_UPGRADES[id];
       expect(def.maxLevel).toBeGreaterThanOrEqual(1);
       expect(def.maxLevel).toBeLessThanOrEqual(5);
-      if (def.parentId) {
-        expect(PERM_UPGRADES[def.parentId]).toBeDefined();
+      const parents = getSkillParentIds(id);
+      for (const pid of parents) {
+        expect(PERM_UPGRADES[pid]).toBeDefined();
+      }
+      if (def.isSynergy) {
+        expect(parents).toHaveLength(2);
       }
       const depth = getSkillNodeDepth(id);
       expect(depth).toBe(def.tier);
@@ -107,13 +123,14 @@ describe('economy formulas & deep 34-node skilltree', () => {
     expect(branchMaxDepth.automation).toBe(5);
     expect(branchMaxDepth.cash).toBe(4);
     expect(branchMaxDepth.active).toBe(4);
+    expect(branchMaxDepth.synergy).toBe(3);
 
     expect(getUpgradeCost(50, 2.2, 0)).toBe(50);
     expect(getUpgradeCost(50, 2.2, 1)).toBe(110);
     expect(getUpgradeCost(50, 2.2, 2)).toBe(242);
   });
 
-  it('guarantees zero node overlaps, zero core overlaps, zero curve pass-throughs & zero line crossings on the virtual stage', () => {
+  it('guarantees zero node overlaps, zero core overlaps, zero curve pass-throughs & zero line crossings across all 38 nodes & 42 edges', () => {
     const hw = SKILLTREE_STAGE.nodeWidth / 2;
     const hh = SKILLTREE_STAGE.nodeHeight / 2;
     const pad = 8;
@@ -141,22 +158,34 @@ describe('economy formulas & deep 34-node skilltree', () => {
       }
     }
 
-    // 3. Keine Bézier-Verbindung läuft durch einen fremden Knoten und keine zwei Kurven kreuzen sich
-    const edges = PERM_UPGRADE_IDS.map((id) => {
+    // 3. Alle 42 Kanten (inkl. Multi-Parent-Synergie-Brücken) laufen durch keinen fremden Knoten & kreuzen sich nicht
+    const edges = [];
+    for (const id of PERM_UPGRADE_IDS) {
       const def = PERM_UPGRADES[id];
-      const p0 = def.parentId
-        ? { x: PERM_UPGRADES[def.parentId].x, y: PERM_UPGRADES[def.parentId].y }
-        : { x: SKILLTREE_STAGE.coreX, y: SKILLTREE_STAGE.coreY };
-      const p3 = { x: def.x, y: def.y };
-      const midX = (p0.x + p3.x) / 2;
-      const p1 = { x: midX, y: p0.y };
-      const p2 = { x: midX, y: p3.y };
-      const samples = [];
-      for (let s = 0; s <= 24; s++) {
-        samples.push(evalCubicBezier(p0, p1, p2, p3, s / 24));
+      const parents = getSkillParentIds(id);
+      const sourceIds = parents.length > 0 ? parents : [null];
+      for (const pid of sourceIds) {
+        const p0 = pid
+          ? { x: PERM_UPGRADES[pid].x, y: PERM_UPGRADES[pid].y }
+          : { x: SKILLTREE_STAGE.coreX, y: SKILLTREE_STAGE.coreY };
+        const p3 = { x: def.x, y: def.y };
+        const isVertical = Math.abs(p0.x - p3.x) < 2;
+        const midX = (p0.x + p3.x) / 2;
+        const p1 = { x: midX, y: p0.y };
+        const p2 = { x: midX, y: p3.y };
+        const samples = [];
+        for (let s = 0; s <= 24; s++) {
+          const t = s / 24;
+          samples.push(
+            isVertical
+              ? { x: p0.x + (p3.x - p0.x) * t, y: p0.y + (p3.y - p0.y) * t }
+              : evalCubicBezier(p0, p1, p2, p3, t),
+          );
+        }
+        edges.push({ id, parentId: pid, samples });
       }
-      return { id, parentId: def.parentId, samples };
-    });
+    }
+    expect(edges).toHaveLength(42);
 
     for (const edge of edges) {
       for (const otherId of PERM_UPGRADE_IDS) {
@@ -175,7 +204,10 @@ describe('economy formulas & deep 34-node skilltree', () => {
         const e2 = edges[j];
         // Kanten mit gemeinsamem Start-/Endpunkt treffen sich nur am Knoten selbst
         const shareEndpoint =
-          e1.parentId === e2.parentId || e1.id === e2.parentId || e2.id === e1.parentId;
+          e1.parentId === e2.parentId ||
+          e1.id === e2.parentId ||
+          e2.id === e1.parentId ||
+          e1.id === e2.id;
         const startIdx = shareEndpoint ? 3 : 0;
         const endIdx = shareEndpoint ? e1.samples.length - 4 : e1.samples.length - 1;
         for (let a = startIdx; a < endIdx; a++) {
@@ -186,7 +218,10 @@ describe('economy formulas & deep 34-node skilltree', () => {
               e2.samples[b],
               e2.samples[b + 1],
             );
-            expect(crosses, `Edge crossing between ${e1.id} and ${e2.id}`).toBe(false);
+            expect(
+              crosses,
+              `Edge crossing between ${e1.parentId ?? 'core'}->${e1.id} and ${e2.parentId ?? 'core'}->${e2.id}`,
+            ).toBe(false);
           }
         }
       }
@@ -381,11 +416,11 @@ describe('economy formulas & deep 34-node skilltree', () => {
     const invested = calculateTotalInvested({
       ...empty,
       capacity: 2, // 50 + 110 = 160 CB
-      speed: 1, // 80 CB
+      speed: 1, // 70 CB
       autoInteract: 1, // 2 KK
-      mobileBanking: 1, // 4 KK
+      mobileBanking: 1, // 3 KK
     });
-    expect(invested).toEqual({ kronkorken: 6, cashback: 240 });
+    expect(invested).toEqual({ kronkorken: 5, cashback: 230 });
 
     // Goldkoffer 5x + Basis-Turbo 3x = 15x
     expect(getActiveBoostMultiplier({ goldCaseTimer: 5, turboActiveTimer: 3 })).toBe(
@@ -403,5 +438,84 @@ describe('economy formulas & deep 34-node skilltree', () => {
     expect(getSlotExpectedReturnRatio()).toBeGreaterThan(1.2);
     expect(rollSlotOutcome(0.05).cashbackMult).toBe(0);
     expect(rollSlotOutcome(0.99).cashbackMult).toBe(6.0);
+  });
+
+  it('validates all 4 multi-parent Synergy bridges, Flash-Sales, Spezi-Hype, 5 Mall-Relics & collection progress', () => {
+    const empty = Object.fromEntries(PERM_UPGRADE_IDS.map((k) => [k, 0]));
+
+    // Alle 4 Synergien brauchen BEIDE Elternknoten
+    expect(isPermUpgradeUnlocked('synMagnetCash', { ...empty, autoInteract: 1 })).toBe(false);
+    expect(isPermUpgradeUnlocked('synMagnetCash', { ...empty, billSize: 1 })).toBe(false);
+    expect(isPermUpgradeUnlocked('synMagnetCash', { ...empty, autoInteract: 1, billSize: 1 })).toBe(true);
+
+    expect(isPermUpgradeUnlocked('synTurboRush', { ...empty, expressScanner: 1, pickup: 1 })).toBe(true);
+    expect(isPermUpgradeUnlocked('synSpeziHype', { ...empty, bots: 1, moneyTrolley: 1 })).toBe(true);
+    expect(isPermUpgradeUnlocked('synExpressLogistics', { ...empty, sprintShoes: 1, moneyElevator: 1 })).toBe(
+      true,
+    );
+
+    // 1. synMagnetCash: schnellere Flash-Sales, +60 % Cashback & +2 KK
+    const baseSale = getFlashSaleConfig(empty);
+    const synSale = getFlashSaleConfig({ ...empty, synMagnetCash: 1 });
+    expect(baseSale.multiplier).toBe(FLASH_SALE_MULTIPLIER);
+    expect(synSale.spawnMinSec).toBeLessThan(baseSale.spawnMinSec);
+    expect(synSale.bonusKronkorken).toBe(2);
+    expect(getCashbackRate({ ...empty, synMagnetCash: 1 }, { inFlashSale: true })).toBeCloseTo(0.1 * 1.6, 5);
+    expect(getCashbackRate(empty, { inFlashSale: true })).toBeCloseTo(0.1 * 1.25, 5);
+
+    // 2. synTurboRush: +35 % Bonus-Kasse bei aktivem Buff oder Flash-Sale
+    const flashBoost = getActiveBoostMultiplier(
+      { flashSaleTimer: 8, flashSaleShopId: 'kiosk' },
+      { ...empty, synTurboRush: 1 },
+      'kiosk',
+    );
+    expect(flashBoost).toBeCloseTo(FLASH_SALE_MULTIPLIER * 1.35, 5);
+    // In einem anderen Laden wirkt der Flash-Sale nicht
+    expect(
+      getActiveBoostMultiplier({ flashSaleTimer: 8, flashSaleShopId: 'kiosk' }, empty, 'sneaker'),
+    ).toBe(1);
+
+    // 3. synSpeziHype: Spezi-Hype Buff (+50 % Kasse & +35 % Lauftempo)
+    expect(getWalkSpeed(empty, { speziHypeTimer: 5 })).toBeCloseTo(BASE_WALK_SPEED * SPEZI_HYPE_SPEED_MULT, 5);
+    expect(getActiveBoostMultiplier({ speziHypeTimer: 5 }, empty)).toBeCloseTo(SPEZI_HYPE_SPEND_MULT, 5);
+
+    // 4. synExpressLogistics: Logistik-Tempo skaliert mit Lauftempo-Bonus
+    const fastPerm = { ...empty, speed: 4, sprintShoes: 4 };
+    const logBase = getLogisticsSpeedMultiplier(fastPerm);
+    const logSyn = getLogisticsSpeedMultiplier({ ...fastPerm, synExpressLogistics: 1 });
+    expect(logSyn).toBeGreaterThan(logBase * 1.35);
+
+    // 5 Mall-Relikte + Geheimes 2. Ending Meta-Bonus
+    expect(MALL_RELICS).toHaveLength(5);
+    expect(MALL_RELIC_IDS).toHaveLength(5);
+    expect(getMetaSpendBonusMultiplier({ foundRelics: [], secretEndingUnlocked: false })).toBe(1);
+    expect(getMetaSpendBonusMultiplier({ foundRelics: MALL_RELIC_IDS, secretEndingUnlocked: false })).toBeCloseTo(
+      1.25,
+      5,
+    );
+    expect(getMetaSpendBonusMultiplier({ foundRelics: MALL_RELIC_IDS, secretEndingUnlocked: true })).toBeCloseTo(
+      1.5,
+      5,
+    );
+
+    // Trophäen- & Sammel-Fortschritt (0 % -> 100 %)
+    const emptyCol = computeCollectionProgress({ permUpgrades: empty });
+    expect(emptyCol.counts.percent).toBeLessThan(15);
+    expect(emptyCol.counts.endingsTotal).toBe(2);
+    expect(emptyCol.counts.relicsTotal).toBe(5);
+
+    const fullPerms = Object.fromEntries(PERM_UPGRADE_IDS.map((k) => [k, PERM_UPGRADES[k].maxLevel]));
+    const fullCol = computeCollectionProgress({
+      victories: 1,
+      secretEndingUnlocked: true,
+      bestVictorySeconds: 25,
+      foundRelics: MALL_RELIC_IDS,
+      discoveredShopIds: SHOPS.map((s) => s.id),
+      highestBillTier: 10,
+      flashSalesClaimed: 5,
+      totalSlotSpins: 3,
+      permUpgrades: fullPerms,
+    });
+    expect(fullCol.counts.percent).toBe(100);
   });
 });

@@ -117,6 +117,24 @@ describe('menuController – deterministische Menü-Navigation & Keybindings', (
       'closeSlotmachine',
     );
 
+    expect(
+      resolveMenuKeyAction({ code: 'KeyF', phase: 'playing', activeZoneType: 'secretDeal' }).type,
+    ).toBe('openSecretDeal');
+    expect(resolveMenuKeyAction({ code: 'KeyF', phase: 'secretDeal' }).type).toBe('closeSecretDeal');
+    expect(resolveMenuKeyAction({ code: 'Escape', phase: 'secretDeal' }).type).toBe(
+      'closeSecretDeal',
+    );
+
+    // Trophäen- & Sammel-Buch per [C] öffnen & schließen (und per [Esc] schließen)
+    expect(resolveMenuKeyAction({ code: 'KeyC', phase: 'playing' }).type).toBe('openCollection');
+    expect(resolveMenuKeyAction({ code: 'KeyC', phase: 'title' }).type).toBe('openCollection');
+    expect(
+      resolveMenuKeyAction({ code: 'KeyC', phase: 'playing', openSubModal: 'collection' }),
+    ).toMatchObject({ type: 'closeSubModal', modal: 'collection', preventDefault: true });
+    expect(
+      resolveMenuKeyAction({ code: 'Escape', phase: 'playing', openSubModal: 'collection' }),
+    ).toMatchObject({ type: 'closeSubModal', modal: 'collection', preventDefault: true });
+
     expect(resolveMenuKeyAction({ code: 'Tab', phase: 'upgrades' }).type).toBe('closeUpgrades');
     expect(resolveMenuKeyAction({ code: 'KeyU', phase: 'upgrades' }).type).toBe('closeUpgrades');
     expect(

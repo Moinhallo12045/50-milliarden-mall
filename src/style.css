@@ -592,6 +592,18 @@ body.playing-capture * {
   color: #0c4a6e;
 }
 
+.buff-sale {
+  background: #fce7f3;
+  border: 1.5px solid #db2777;
+  color: #831843;
+}
+
+.buff-spezi {
+  background: #ffedd5;
+  border: 1.5px solid #ea580c;
+  color: #7c2d12;
+}
+
 /* Event-Richtungs-Pfeil (Goldkoffer / neuer Laden) — direkt unter .hud-top-center gestapelt */
 .hud-event-arrow {
   display: inline-flex;
@@ -1997,6 +2009,188 @@ kbd {
   justify-content: center;
   border: 1.5px solid var(--emerald-dark);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.skill-node.synergy {
+  border-color: var(--brass-bright);
+  box-shadow:
+    inset 0 0 0 1px rgba(242, 207, 109, 0.35),
+    0 0 14px rgba(242, 207, 109, 0.22);
+}
+
+.skill-node.synergy::after {
+  content: '🔗';
+  position: absolute;
+  top: -8px;
+  right: -7px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--emerald-fill);
+  color: #f7f3e8;
+  font-size: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--brass-bright);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.skill-node.synergy.locked {
+  border-color: var(--brass);
+  background: color-mix(in srgb, var(--tag-brass-bg) 55%, var(--node-bg-locked));
+  opacity: 0.92;
+}
+
+.skill-node.synergy.owned {
+  background: linear-gradient(135deg, var(--tag-brass-bg) 0%, var(--tag-live-bg) 100%);
+  border-color: var(--brass-bright);
+}
+
+.section-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.legend-synergy {
+  background: linear-gradient(135deg, var(--tag-brass-bg), var(--tag-live-bg));
+  color: var(--ink);
+  border: 1px solid var(--brass-bright);
+}
+
+/* =========================================================================
+   TROPHÄEN- & SAMMEL-BUCH + GEHEIMER KAUFVERTRAG
+   ========================================================================= */
+.collection-progress-bar {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--paper-deep);
+  border: 1px solid var(--border-paper);
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.collection-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--emerald), var(--brass-bright));
+  transition: width 0.25s ease;
+}
+
+.collection-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 12px;
+}
+
+.collection-section {
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: var(--paper-alt);
+  border: 1.5px solid var(--border-paper);
+}
+
+.collection-section h3 {
+  margin: 0 0 7px;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  color: var(--emerald);
+}
+
+.collection-subhead {
+  margin-top: 11px !important;
+}
+
+.collection-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+#col-milestones-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.collection-item {
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--paper);
+  border: 1px solid var(--border-paper);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.collection-item.done {
+  border-color: var(--emerald);
+  background: var(--tag-live-bg);
+}
+
+.collection-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.collection-item-desc {
+  font-size: 11.5px;
+  line-height: 1.38;
+  color: var(--ink-soft);
+}
+
+.collection-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.collection-chip {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--paper);
+  border: 1px dashed var(--border-paper);
+  color: var(--ink-muted);
+}
+
+.collection-chip.done {
+  background: var(--tag-brass-bg);
+  border-style: solid;
+  border-color: var(--brass);
+  color: var(--tag-brass-ink);
+}
+
+.secret-deal-req-box {
+  padding: 13px 15px;
+  border-radius: 10px;
+  background: var(--paper-deep);
+  border: 1.5px solid var(--border-brass);
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+@media (max-width: 780px) {
+  .collection-grid,
+  #col-milestones-list {
+    grid-template-columns: 1fr;
+  }
 }
 
 .skill-node.locked {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SHOPS, formatAmountNumber, getBillStyle } from './economy.js';
+import { MALL_RELICS, SHOPS, formatAmountNumber, getBillStyle } from './economy.js';
 import { drawTintedUELogo, onUELogoReady } from './ueLogo.js';
 
 export const TRUCK_CRASH_IMPACT_T = 0.5;
@@ -38,10 +38,11 @@ export const WORLD_CONFIG = {
   secretPassage: {
     wallX: -12.35,
     chamberMinX: -17.1,
-    minZ: -31.5,
-    maxZ: -28.5,
+    minZ: -32.0,
+    maxZ: -28.0,
   },
-  slotZone: { x: -15.2, y: 0, z: -30.0, radius: 1.85 },
+  slotZone: { x: -15.3, y: 0, z: -29.0, radius: 1.45 },
+  secretDealZone: { x: -15.3, y: 0, z: -31.1, radius: 1.45 },
 };
 
 export const SHOP_LAYOUTS = {
@@ -2162,25 +2163,25 @@ function buildSecretSlotChamber() {
     roughness: 0.2,
   });
 
-  // Floor carpet & ceiling
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.12, 4.6), velvetMat);
+  // Floor carpet & ceiling (großzügig für Slotmachine + Mall-Kaufvertrag-Pult!)
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.12, 5.4), velvetMat);
   floor.position.set(cx, 0.04, cz);
-  const ceil = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.16, 4.6), darkWoodMat);
+  const ceil = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.16, 5.4), darkWoodMat);
   ceil.position.set(cx, 3.6, cz);
   group.add(floor, ceil);
 
   // Back wall (-X) and side walls (±Z)
-  const backW = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.6, 4.6), darkWoodMat);
+  const backW = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.6, 5.4), darkWoodMat);
   backW.position.set(-18.3, 1.8, cz);
   const sideN = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.6, 0.24), darkWoodMat);
-  sideN.position.set(cx, 1.8, cz - 2.25);
+  sideN.position.set(cx, 1.8, cz - 2.65);
   const sideS = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.6, 0.24), darkWoodMat);
-  sideS.position.set(cx, 1.8, cz + 2.25);
+  sideS.position.set(cx, 1.8, cz + 2.65);
   group.add(backW, sideN, sideS);
 
   // Emissives Decken-Lichtpanel in der Geheimkammer (spart ein permanentes PointLight auf jedem Mall-Pixel!)
   const roomLightPanel = new THREE.Mesh(
-    new THREE.BoxGeometry(2.6, 0.08, 2.0),
+    new THREE.BoxGeometry(2.6, 0.08, 2.6),
     new THREE.MeshStandardMaterial({
       color: '#fef3c7',
       emissive: '#fde68a',
@@ -2191,9 +2192,9 @@ function buildSecretSlotChamber() {
   roomLightPanel.position.set(-15.8, 3.44, cz);
   group.add(roomLightPanel);
 
-  // Classic Brass & Emerald 3D Slotmachine facing +X!
+  // Classic Brass & Emerald 3D Slotmachine facing +X (südliche Hälfte der Kammer)
   const machine = new THREE.Group();
-  machine.position.set(-16.9, 0, cz);
+  machine.position.set(-16.9, 0, -29.0);
   machine.rotation.y = Math.PI / 2;
 
   const cabMat = new THREE.MeshStandardMaterial({
@@ -2244,13 +2245,150 @@ function buildSecretSlotChamber() {
 
   group.add(machine);
 
-  // Subtle golden interaction ring inside secret chamber
+  // Subtle golden interaction ring for Slotmachine
   const slotRing = makeZoneRing('#d4a843', WORLD_CONFIG.slotZone.radius);
   slotRing.position.set(WORLD_CONFIG.slotZone.x, 0, WORLD_CONFIG.slotZone.z);
   group.add(slotRing);
 
+  // Geheimes Mall-Übernahme-Vertragspult (nördliche Hälfte der Kammer)
+  const lectern = new THREE.Group();
+  lectern.position.set(-16.8, 0, -31.1);
+  lectern.rotation.y = Math.PI / 2;
+  const pedBase = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.14, 0.72), brassMat);
+  pedBase.position.y = 0.07;
+  const pedColumn = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.12, 0.42), darkWoodMat);
+  pedColumn.position.y = 0.68;
+  const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.12, 0.78), darkWoodMat);
+  deskTop.position.set(0, 1.28, 0.04);
+  deskTop.rotation.x = 0.26;
+  const contractPaper = new THREE.Mesh(
+    new THREE.BoxGeometry(0.68, 0.03, 0.48),
+    new THREE.MeshStandardMaterial({
+      color: '#fef3c7',
+      emissive: '#f59e0b',
+      emissiveIntensity: 0.45,
+      roughness: 0.35,
+    }),
+  );
+  contractPaper.position.set(0, 1.35, 0.05);
+  contractPaper.rotation.x = 0.26;
+  const dealSealMat = new THREE.MeshStandardMaterial({
+    color: '#d4a843',
+    emissive: '#d4a843',
+    emissiveIntensity: 0.85,
+    roughness: 0.2,
+    metalness: 0.65,
+  });
+  const waxSeal = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.05, 16), dealSealMat);
+  waxSeal.position.set(0.16, 1.38, 0.14);
+  waxSeal.rotation.x = 0.26;
+  lectern.add(pedBase, pedColumn, deskTop, contractPaper, waxSeal);
+  group.add(lectern);
+
+  const dealRing = makeZoneRing('#34b87f', WORLD_CONFIG.secretDealZone.radius);
+  dealRing.position.set(WORLD_CONFIG.secretDealZone.x, 0, WORLD_CONFIG.secretDealZone.z);
+  group.add(dealRing);
+
   enableShadows(machine, true, true);
-  group.userData = { reels, leverPivot, slotRing };
+  enableShadows(lectern, true, true);
+  group.userData = { reels, leverPivot, slotRing, dealRing, dealSealMat, contractPaper };
+  return group;
+}
+
+function buildRelicFolderMesh(relic) {
+  const group = new THREE.Group();
+  group.position.set(relic.x, relic.y, relic.z);
+
+  const folderGroup = new THREE.Group();
+  folderGroup.position.y = 0.92;
+  const coverMat = new THREE.MeshStandardMaterial({
+    color: '#d4a843',
+    emissive: '#b8892e',
+    emissiveIntensity: 0.55,
+    metalness: 0.65,
+    roughness: 0.25,
+  });
+  const folder = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.68, 0.1), coverMat);
+  const paperEdge = new THREE.Mesh(
+    new THREE.BoxGeometry(0.48, 0.62, 0.115),
+    new THREE.MeshStandardMaterial({ color: '#fef9c3', roughness: 0.4 }),
+  );
+  const seal = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.11, 0.11, 0.125, 16),
+    new THREE.MeshStandardMaterial({
+      color: '#dc2626',
+      emissive: '#ef4444',
+      emissiveIntensity: 0.6,
+      roughness: 0.3,
+    }),
+  );
+  seal.rotation.x = Math.PI / 2;
+  folderGroup.add(folder, paperEdge, seal);
+  group.add(folderGroup);
+
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28, 0.48, 2.2, 16, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: '#fde047',
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  beam.position.y = 1.1;
+  group.add(beam);
+
+  const ring = makeZoneRing('#facc15', 1.1);
+  group.add(ring);
+
+  group.userData = { relic, folderGroup, ring };
+  return group;
+}
+
+function buildFlashSaleBeacon() {
+  const group = new THREE.Group();
+  group.visible = false;
+
+  const outerHalo = new THREE.Mesh(
+    new THREE.RingGeometry(2.6, 3.25, 36),
+    new THREE.MeshBasicMaterial({
+      color: '#f472b6',
+      transparent: true,
+      opacity: 0.88,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  outerHalo.rotation.x = -Math.PI / 2;
+  outerHalo.position.y = 0.08;
+
+  const pillar = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.7, 2.9, 3.8, 24, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: '#fbbf24',
+      transparent: true,
+      opacity: 0.14,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  pillar.position.y = 1.95;
+
+  const orb = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.42, 0),
+    new THREE.MeshStandardMaterial({
+      color: '#fde047',
+      emissive: '#f472b6',
+      emissiveIntensity: 1.5,
+      metalness: 0.6,
+      roughness: 0.2,
+    }),
+  );
+  orb.position.y = 2.85;
+
+  group.add(outerHalo, pillar, orb);
+  group.userData = { outerHalo, pillar, orb };
   return group;
 }
 
@@ -3706,6 +3844,19 @@ export function buildMallWorld(scene) {
   let goldCaseActive = false;
   let goldCaseLifeLeft = 0;
 
+  // 5 versteckte Mall-Akten (Mini-Lore + Schlüssel zum 2. Ending)
+  const relicMeshes = {};
+  for (const relic of MALL_RELICS) {
+    const mesh = buildRelicFolderMesh(relic);
+    mallGroup.add(mesh);
+    relicMeshes[relic.id] = mesh;
+  }
+
+  // VIP-Flash-Sale 3D-Beacon (wiederverwendbar für jeden freigeschalteten Laden)
+  const flashSaleBeacon = buildFlashSaleBeacon();
+  mallGroup.add(flashSaleBeacon);
+  let activeFlashSaleShopId = null;
+
   const fountain = buildAtriumFountain();
   mallGroup.add(fountain);
 
@@ -4103,6 +4254,43 @@ export function buildMallWorld(scene) {
     return goldCaseActive ? goldCaseBriefcase.position : null;
   }
 
+  function syncCollectedRelics(foundRelicIds = []) {
+    const foundSet = new Set(foundRelicIds);
+    for (const relic of MALL_RELICS) {
+      if (relicMeshes[relic.id]) {
+        relicMeshes[relic.id].visible = !foundSet.has(relic.id);
+      }
+    }
+  }
+
+  function checkRelicPickup(playerPos, foundRelicIds = []) {
+    if (!playerPos) return null;
+    const foundSet = new Set(foundRelicIds);
+    for (const relic of MALL_RELICS) {
+      if (foundSet.has(relic.id)) continue;
+      if (Math.abs(playerPos.y - relic.y) > 1.7) continue;
+      const dist = Math.hypot(playerPos.x - relic.x, playerPos.z - relic.z);
+      if (dist <= 1.85) {
+        if (relicMeshes[relic.id]) relicMeshes[relic.id].visible = false;
+        const origin = new THREE.Vector3(relic.x, relic.y + 1.0, relic.z);
+        cashParticles.spawn(origin, origin.clone().add(new THREE.Vector3(0, 2.8, 0)), 7, 12);
+        return relic;
+      }
+    }
+    return null;
+  }
+
+  function setFlashSaleShop(shopId) {
+    activeFlashSaleShopId = shopId ?? null;
+    if (!activeFlashSaleShopId || !SHOP_LAYOUTS[activeFlashSaleShopId]) {
+      flashSaleBeacon.visible = false;
+      return;
+    }
+    const layout = SHOP_LAYOUTS[activeFlashSaleShopId];
+    flashSaleBeacon.position.set(layout.zoneX, layout.y, layout.zoneZ);
+    flashSaleBeacon.visible = true;
+  }
+
   function triggerSlotReelSpin() {
     slotSpinVisualTimer = 1.25;
   }
@@ -4119,7 +4307,7 @@ export function buildMallWorld(scene) {
     dt,
     timeRemaining,
     activeZoneId,
-    { upgradeAffordable = false, onPoliceAudio = null, bustedMode = false } = {},
+    { upgradeAffordable = false, onPoliceAudio = null, bustedMode = false, secretDealReady = false } = {},
   ) {
     animTime += dt;
 
@@ -4301,10 +4489,17 @@ export function buildMallWorld(scene) {
       }
     }
 
-    // Geheime 3D-Slotmachine Walzen & Hebel
+    // Geheime 3D-Slotmachine & Mall-Übernahme-Pult
     const slotRing = secretSlotChamber.userData.slotRing;
     const slotActive = activeZoneId === 'slotmachine';
     slotRing.userData.dashedRing.rotation.z += dt * (slotActive ? 3.5 : 0.8);
+    const dealRing = secretSlotChamber.userData.dealRing;
+    const dealActive = activeZoneId === 'secretDeal';
+    const dealReady = Boolean(secretDealReady);
+    dealRing.userData.dashedRing.rotation.z += dt * (dealActive || dealReady ? 3.2 : 0.7);
+    secretSlotChamber.userData.dealSealMat.emissiveIntensity = dealReady
+      ? 1.1 + Math.sin(animTime * 6.0) * 0.55
+      : 0.45;
     if (slotSpinVisualTimer > 0) {
       slotSpinVisualTimer = Math.max(0, slotSpinVisualTimer - dt);
       secretSlotChamber.userData.reels.forEach((reel, idx) => {
@@ -4317,6 +4512,24 @@ export function buildMallWorld(scene) {
         0,
         Math.min(1, dt * 8),
       );
+    }
+
+    // Versteckte Mall-Akten animieren (schweben & rotieren sanft)
+    for (const relic of MALL_RELICS) {
+      const m = relicMeshes[relic.id];
+      if (!m || !m.visible) continue;
+      m.userData.folderGroup.position.y = 0.92 + Math.sin(animTime * 3.1 + relic.number) * 0.12;
+      m.userData.folderGroup.rotation.y += dt * 1.45;
+      m.userData.ring.userData.dashedRing.rotation.z += dt * 1.6;
+    }
+
+    // VIP-Flash-Sale 3D-Beacon animieren
+    if (flashSaleBeacon.visible) {
+      flashSaleBeacon.userData.orb.rotation.y += dt * 2.8;
+      flashSaleBeacon.userData.orb.position.y = 2.85 + Math.sin(animTime * 5.2) * 0.22;
+      const salePulse = 1 + Math.sin(animTime * 6.5) * 0.06;
+      flashSaleBeacon.userData.outerHalo.scale.set(salePulse, salePulse, 1);
+      flashSaleBeacon.userData.pillar.material.opacity = 0.11 + Math.sin(animTime * 6.5) * 0.05;
     }
 
     for (const shop of SHOPS) {
@@ -4378,6 +4591,10 @@ export function buildMallWorld(scene) {
     checkGoldCasePickup,
     isGoldCaseActive: () => goldCaseActive,
     getGoldCasePosition,
+    syncCollectedRelics,
+    checkRelicPickup,
+    setFlashSaleShop,
+    isFlashSaleActive: () => flashSaleBeacon.visible,
     triggerSlotReelSpin,
     update,
   };

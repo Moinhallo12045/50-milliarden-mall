@@ -76,6 +76,9 @@ export function resolveMenuKeyAction({
     if (phase === 'slotmachine') {
       return { type: 'closeSlotmachine', fromKeyboard: true, preventDefault: true };
     }
+    if (phase === 'secretDeal') {
+      return { type: 'closeSecretDeal', fromKeyboard: true, preventDefault: true };
+    }
     if (phase === 'paused') {
       // Schutz gegen Doppel-Event: Browser löst erst pointerlockchange (-> paused) und wenige ms später keydown(Escape) aus!
       if (nowMs - lastPauseOpenedAt < PAUSE_ESC_DEBOUNCE_MS) {
@@ -99,6 +102,16 @@ export function resolveMenuKeyAction({
   // Echte Text-Eingaben (Feedback-Text, Bot-Name) schlucken alle weiteren Spiel-Tasten
   if (isTextInputFocused) {
     return { type: 'ignore', preventDefault: false };
+  }
+
+  // [C]: Trophäen- & Sammel-Buch öffnen/schließen
+  if (code === 'KeyC' && !repeat) {
+    if (openSubModal === 'collection') {
+      return { type: 'closeSubModal', modal: 'collection', preventDefault: true };
+    }
+    if (!openSubModal && (phase === 'playing' || phase === 'title' || phase === 'paused' || phase === 'upgrades' || phase === 'prestige')) {
+      return { type: 'openCollection', preventDefault: true };
+    }
   }
 
   // Bei offenem Untermenü keine Spiel-Hotkeys (U / Tab / F / Q / M / WASD) durchreichen!
@@ -136,7 +149,7 @@ export function resolveMenuKeyAction({
     return { type: 'noop', preventDefault: code === 'Tab' };
   }
 
-  // [F]: Symmetrisches Öffnen & Schließen für Terminal und Slotmachine
+  // [F]: Symmetrisches Öffnen & Schließen für Terminal, Slotmachine und Geheim-Vertrag
   if (code === 'KeyF' && !repeat) {
     if (phase === 'playing') {
       if (activeZoneType === 'terminal') {
@@ -145,10 +158,15 @@ export function resolveMenuKeyAction({
       if (activeZoneType === 'slotmachine') {
         return { type: 'openSlotmachine', preventDefault: false };
       }
+      if (activeZoneType === 'secretDeal') {
+        return { type: 'openSecretDeal', preventDefault: false };
+      }
     } else if (phase === 'upgrades') {
       return { type: 'closeUpgrades', fromKeyboard: true, preventDefault: false };
     } else if (phase === 'slotmachine') {
       return { type: 'closeSlotmachine', fromKeyboard: true, preventDefault: false };
+    } else if (phase === 'secretDeal') {
+      return { type: 'closeSecretDeal', fromKeyboard: true, preventDefault: false };
     }
   }
 

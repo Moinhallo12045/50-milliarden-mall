@@ -413,12 +413,20 @@ export function createPlayerController(camera) {
       }
     }
 
-    // 4. Versteckte Geheimkammer-Slotmachine hinter dem Huebenthaler-Poster!
+    // 4. Versteckte Geheimkammer-Slotmachine & Mall-Kaufvertrag-Pult hinter dem Huebenthaler-Poster!
     const sz = WORLD_CONFIG.slotZone;
     if (Math.abs(pos.y - sz.y) < 1.6) {
       const dist = Math.hypot(pos.x - sz.x, pos.z - sz.z);
       if (dist <= sz.radius) {
         return { type: 'slotmachine', id: 'slotmachine' };
+      }
+    }
+
+    const dz = WORLD_CONFIG.secretDealZone;
+    if (dz && Math.abs(pos.y - dz.y) < 1.6) {
+      const dist = Math.hypot(pos.x - dz.x, pos.z - dz.z);
+      if (dist <= dz.radius) {
+        return { type: 'secretDeal', id: 'secretDeal' };
       }
     }
 
@@ -437,7 +445,7 @@ export function createPlayerController(camera) {
 
   function update(
     dt,
-    { permUpgrades, billSizeLevel, carriedCash, maxCapacity, activeAction },
+    { permUpgrades, buffs = null, billSizeLevel, carriedCash, maxCapacity, activeAction },
   ) {
     const moveZ = (keys.forward ? 1 : 0) - (keys.backward ? 1 : 0);
     const moveX = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
@@ -447,7 +455,7 @@ export function createPlayerController(camera) {
     let playerVz = 0;
 
     if (isMoving) {
-      const baseSpeed = getWalkSpeed(permUpgrades);
+      const baseSpeed = getWalkSpeed(permUpgrades, buffs);
       const speed = keys.sprint ? baseSpeed * getSprintMultiplier(permUpgrades) : baseSpeed;
 
       const forwardX = -Math.sin(yaw);

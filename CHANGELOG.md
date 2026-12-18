@@ -2,6 +2,26 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.9 – 2026-12-18
+
+### Aktive VIP-Flash-Sales, 4 Synergie-Brücken, Mall-Akten & Geheimes 2. Ending
+- **Aktive VIP-Flash-Sales in freigeschalteten Läden:**
+  - Alle `24–36 s` startet in einem der stärksten aktuell freigeschalteten Läden ein **14-Sekunden-VIP-Flash-Sale** (`4×` Ausgabetempo und `+25 %` Extra-Cashback) mit leuchtendem 3D-Lichtstrahl/Halo im Laden, HUD-Timer-Badge, Richtungs-Pfeil und Mall-Durchsage-Jingle.
+- **4 goldene Synergie-Brücken im 38-Knoten-Skilltree (`42` Kanten, kollisionsfrei):**
+  - **Magnet-Flash-Deal** (*Geld-Staubsauger* × *Große Scheine*): Häufigere Flash-Sales (`17–26 s`), `+60 %` Cashback & `+2` Bonus-Kronkorken je abkassiertem Sale.
+  - **Turbo-Kassensturm** (*Express-Scanner* × *Schnell-Greifer*): Aktives Ausgeben halbiert den `[Q]`-Turbo-Cooldown und verleiht `+35 %` Extra-Ausgabetempo bei Goldkoffern & Flash-Sales.
+  - **Thomas’ Spezi-Hype** (*Thomas & Starter-Crew* × *Geld-Trolley*): Jede Spezi-Pause von Thomas löst 8 Sekunden lang `+50 %` Ausgabetempo & `+35 %` Lauftempo aus (inkl. HUD-Badge & Spezi-Zisch-Sound).
+  - **Express-Logistik** (*Sprint-Sohlen* × *1.-OG-Geld-Aufzug*): Überträgt `40 %` des eigenen Lauftempo-Bonus direkt auf Fließbänder, Geld-Aufzug und Vollautomatik-Drohnen.
+  - Der Skilltree-Inspektor zeigt bei Synergien beide klickbaren Eltern-Knoten als Sprung-Links an; alle 42 Kanten sind mathematisch und visuell frei von Überschneidungen oder Doppellinien.
+- **5 versteckte Mall-Akten, Mini-Lore & Geheimes 2. Ending („Mall-Übernahme“):**
+  - Über EG & OG verteilt schweben **5 leuchtende Mall-Akten** (u. a. am Transporter, hinter dem Brunnen, neben Gucci, auf dem OG-Balkon und am Raumfahrt-Kiosk). Jeder Fund schaltet seinen Story-Eintrag frei und bringt dauerhaft `+5 %` Ausgabetempo sowie `+3` Kronkorken beim Erstfund.
+  - In der erweiterten Geheimkammer hinter dem Huebenthaler-Poster steht neben der Slotmachine ein beleuchtetes **Mall-Kaufvertrag-Pult**. Wer alle 5 Akten gesammelt hat und die Notar-Anzahlung (`1 Mio. HT` Run-Umsatz oder `50.000` Cashback) erreicht, unterschreibt den Übernahme-Vertrag und schaltet das **2. Geheime Ending** samt dauerhaftem `+25 %` Mall-Eigentümer-Ausgabetempo frei.
+- **Trophäen- & Sammel-Buch (`[C]` & Menü-Buttons):**
+  - Neues Übersichts-Modal mit prozentualem Komplett-Fortschritt für beide **Endings**, alle **5 Mall-Akten** (inkl. klarer Such-Hinweise), alle **7 Läden**, alle **10 Schein-Stufen** und **8 Meilensteine** (bis zur *Sub-30-Endgame-Legende* und *Synergie-Meister*).
+- **Angenehmeres Sound-Design & knackigeres Pacing:**
+  - Wärmere pentatonische Kassen-/Pickup-Töne und weichere Dreieck-/Sinus-Klangfarben (statt schriller Sägezahn-Töne) plus neue Jingles für Synergien, Flash-Sales, Akten-Funde, Spezi-Hype und das 2. Ending.
+  - Gestraffte Kostenkurven für frühen Bot-, Turbo- und Automatisierungs-Zugang bei erhaltener Anti-0,01s-Sicherung und anspruchsvoller **Sub-30s**-Endgame-Krone; bestehende `v5`-Spielstände werden fälschungssicher nach `v6` übertragen.
+
 ## 3.8 – 2026-12-17
 
 ### Tiefer 34-Knoten-Skilltree & interaktive Pan-&-Zoom-Karte

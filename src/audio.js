@@ -6,6 +6,10 @@ export function createAudioEngine(initialMuted = false, initialVolume = 0.75) {
   let volume = Math.min(1, Math.max(0, Number.isFinite(parsedInitialVol) ? parsedInitialVol : 0.75));
   let lastPickupSound = 0;
   let lastSpendSound = 0;
+  let spendNoteStep = 0;
+
+  // Warme Dur-Pentatonik-Intervalle für angenehmes, nie nervendes Kassen-Feedback
+  const PENTATONIC = [1.0, 1.125, 1.25, 1.5, 1.667, 2.0];
 
   function applyGain() {
     if (!masterGain || !ctx) return;
@@ -36,6 +40,7 @@ export function createAudioEngine(initialMuted = false, initialVolume = 0.75) {
     type = 'sine',
     gain = 0.12,
     delay = 0,
+    attack = 0.014,
   }) {
     if (muted || volume <= 0.001) return;
     const audio = ensureContext();
@@ -52,7 +57,7 @@ export function createAudioEngine(initialMuted = false, initialVolume = 0.75) {
     }
 
     amp.gain.setValueAtTime(0.0001, now);
-    amp.gain.exponentialRampToValueAtTime(gain, now + 0.012);
+    amp.gain.exponentialRampToValueAtTime(gain, now + Math.min(attack, duration * 0.4));
     amp.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
     osc.connect(amp);
@@ -62,7 +67,7 @@ export function createAudioEngine(initialMuted = false, initialVolume = 0.75) {
     osc.stop(now + duration + 0.02);
   }
 
-  function playNoiseBurst(duration = 0.35, gain = 0.14, delay = 0) {
+  function playNoiseBurst(duration = 0.35, gain = 0.14, delay = 0, centerFreq = 1800) {
     if (muted || volume <= 0.001) return;
     const audio = ensureContext();
     if (!audio || !masterGain) return;
@@ -79,7 +84,7 @@ export function createAudioEngine(initialMuted = false, initialVolume = 0.75) {
 
     const filter = audio.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.value = 1800;
+    filter.frequency.value = centerFreq;
 
     const amp = audio.createGain();
     const now = audio.currentTime + delay;
@@ -94,71 +99,110 @@ export function createAudioEngine(initialMuted = false, initialVolume = 0.75) {
 
   function playCashPickup(fillRatio = 0.5) {
     const now = performance.now();
-    if (now - lastPickupSound < 85) return;
+    if (now - lastPickupSound < 92) return;
     lastPickupSound = now;
 
-    const base = 360 + fillRatio * 300;
-    playTone({ freq: base, endFreq: base * 1.18, duration: 0.075, type: 'triangle', gain: 0.075 });
+    const base = 330 + fillRatio * 240;
+    playTone({ freq: base, endFreq: base * 1.15, duration: 0.08, type: 'sine', gain: 0.065 });
+    playTone({ freq: base * 1.5, duration: 0.06, type: 'triangle', gain: 0.032, delay: 0.015 });
   }
 
   function playCashSpend(shopTier = 1) {
     const now = performance.now();
-    if (now - lastSpendSound < 95) return;
+    if (now - lastSpendSound < 105) return;
     lastSpendSound = now;
 
-    const base = 520 + shopTier * 95;
-    playTone({ freq: base, duration: 0.08, type: 'sine', gain: 0.09 });
-    playTone({ freq: base * 1.5, duration: 0.11, type: 'triangle', gain: 0.075, delay: 0.03 });
+    const stepMult = PENTATONIC[spendNoteStep % PENTATONIC.length];
+    spendNoteStep += 1;
+    const root = 392 + Math.min(7, shopTier) * 34;
+    const freq = root * (0.94 + stepMult * 0.14);
+    playTone({ freq, duration: 0.09, type: 'sine', gain: 0.075 });
+    playTone({ freq: freq * 1.5, duration: 0.11, type: 'triangle', gain: 0.048, delay: 0.025 });
   }
 
   function playShopUnlock() {
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((freq, i) => {
-      playTone({ freq, duration: 0.18, type: 'triangle', gain: 0.11, delay: i * 0.07 });
+      playTone({ freq, duration: 0.2, type: 'triangle', gain: 0.1, delay: i * 0.07 });
+      playTone({ freq: freq * 2, duration: 0.14, type: 'sine', gain: 0.032, delay: i * 0.07 + 0.01 });
     });
   }
 
   function playUpgradeBuy() {
-    playTone({ freq: 440, duration: 0.09, type: 'sine', gain: 0.1 });
-    playTone({ freq: 660, duration: 0.14, type: 'triangle', gain: 0.11, delay: 0.055 });
+    playTone({ freq: 440, duration: 0.1, type: 'sine', gain: 0.09 });
+    playTone({ freq: 659.25, duration: 0.14, type: 'triangle', gain: 0.095, delay: 0.05 });
+  }
+
+  function playSynergyUnlock() {
+    const notes = [440, 554.37, 659.25, 880, 1108.73];
+    notes.forEach((freq, i) => {
+      playTone({ freq, duration: 0.24, type: 'triangle', gain: 0.095, delay: i * 0.055 });
+      playTone({ freq: freq * 1.5, duration: 0.18, type: 'sine', gain: 0.035, delay: i * 0.055 + 0.015 });
+    });
   }
 
   function playRespec() {
     const notes = [784, 659.25, 523.25, 392, 587.33];
     notes.forEach((freq, i) => {
-      playTone({ freq, duration: 0.12, type: 'triangle', gain: 0.09, delay: i * 0.045 });
+      playTone({ freq, duration: 0.12, type: 'triangle', gain: 0.085, delay: i * 0.045 });
     });
   }
 
   function playGoldCaseSpawn() {
-    playTone({ freq: 587.33, duration: 0.12, type: 'triangle', gain: 0.1 });
-    playTone({ freq: 880, duration: 0.18, type: 'sine', gain: 0.11, delay: 0.08 });
+    playTone({ freq: 587.33, duration: 0.14, type: 'triangle', gain: 0.09 });
+    playTone({ freq: 880, duration: 0.2, type: 'sine', gain: 0.095, delay: 0.08 });
   }
 
   function playGoldCasePickup() {
     const notes = [523.25, 659.25, 783.99, 987.77, 1318.5];
     notes.forEach((freq, i) => {
-      playTone({ freq, duration: 0.16, type: 'triangle', gain: 0.11, delay: i * 0.055 });
+      playTone({ freq, duration: 0.17, type: 'triangle', gain: 0.095, delay: i * 0.055 });
     });
   }
 
+  function playFlashSale() {
+    // Elegante Kaufhaus-Durchsage-Glocke (4-Ton-Ding-Dong)
+    const notes = [659.25, 783.99, 1046.5, 1318.5];
+    notes.forEach((freq, i) => {
+      playTone({ freq, duration: 0.22, type: 'sine', gain: 0.095, delay: i * 0.075 });
+      playTone({ freq: freq * 2, duration: 0.14, type: 'triangle', gain: 0.03, delay: i * 0.075 });
+    });
+  }
+
+  function playRelicFound() {
+    // Mysteriös-goldener Entdeckungs-Akkord
+    const notes = [587.33, 739.99, 880, 1174.66];
+    notes.forEach((freq, i) => {
+      playTone({ freq, duration: 0.28, type: 'triangle', gain: 0.1, delay: i * 0.08 });
+      playTone({ freq: freq * 0.5, duration: 0.3, type: 'sine', gain: 0.055, delay: i * 0.08 });
+    });
+  }
+
+  function playSpeziFizz() {
+    // Kurzer, witziger Kohlensäure-Zischer + fröhlicher Plopp für Thomas' Spezi-Hype!
+    playNoiseBurst(0.22, 0.09, 0, 5200);
+    playTone({ freq: 420, endFreq: 760, duration: 0.12, type: 'sine', gain: 0.09, delay: 0.05 });
+    playTone({ freq: 659.25, duration: 0.16, type: 'triangle', gain: 0.085, delay: 0.14 });
+    playTone({ freq: 880, duration: 0.2, type: 'sine', gain: 0.085, delay: 0.21 });
+  }
+
   function playTurboBoost() {
-    playTone({ freq: 240, endFreq: 980, duration: 0.28, type: 'sawtooth', gain: 0.09 });
-    playTone({ freq: 520, endFreq: 1320, duration: 0.34, type: 'triangle', gain: 0.1, delay: 0.05 });
+    // Warmer, druckvoller Energie-Sweep ohne schrilles Sägezahn-Kratzen
+    playTone({ freq: 220, endFreq: 660, duration: 0.28, type: 'triangle', gain: 0.1 });
+    playTone({ freq: 440, endFreq: 1174.66, duration: 0.34, type: 'sine', gain: 0.095, delay: 0.045 });
   }
 
   function playGlassCrash() {
-    playTone({ freq: 145, endFreq: 42, duration: 0.45, type: 'sawtooth', gain: 0.16 });
-    playNoiseBurst(0.55, 0.2, 0.02);
-    // Scattered high glass tinkle
+    playTone({ freq: 145, endFreq: 42, duration: 0.45, type: 'triangle', gain: 0.16 });
+    playNoiseBurst(0.55, 0.18, 0.02, 2200);
     [2200, 2850, 3400, 1950].forEach((f, i) => {
-      playTone({ freq: f, endFreq: f * 0.85, duration: 0.09, type: 'sine', gain: 0.05, delay: 0.08 + i * 0.06 });
+      playTone({ freq: f, endFreq: f * 0.85, duration: 0.09, type: 'sine', gain: 0.048, delay: 0.08 + i * 0.06 });
     });
   }
 
   function playSlotSpin() {
     for (let i = 0; i < 6; i++) {
-      playTone({ freq: 340 + (i % 3) * 110, duration: 0.055, type: 'square', gain: 0.05, delay: i * 0.07 });
+      playTone({ freq: 360 + (i % 3) * 110, duration: 0.055, type: 'triangle', gain: 0.055, delay: i * 0.07 });
     }
   }
 
@@ -167,36 +211,36 @@ export function createAudioEngine(initialMuted = false, initialVolume = 0.75) {
       ? [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98]
       : [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((freq, i) => {
-      playTone({ freq, duration: 0.16, type: 'triangle', gain: 0.11, delay: i * 0.06 });
+      playTone({ freq, duration: 0.17, type: 'triangle', gain: 0.1, delay: i * 0.06 });
     });
   }
 
   function playSlotLoss() {
-    playTone({ freq: 260, endFreq: 190, duration: 0.14, type: 'triangle', gain: 0.09 });
-    playTone({ freq: 185, endFreq: 135, duration: 0.18, type: 'triangle', gain: 0.08, delay: 0.12 });
+    playTone({ freq: 260, endFreq: 190, duration: 0.14, type: 'triangle', gain: 0.08 });
+    playTone({ freq: 185, endFreq: 135, duration: 0.18, type: 'sine', gain: 0.075, delay: 0.12 });
   }
 
   function playError() {
-    playTone({ freq: 195, endFreq: 145, duration: 0.13, type: 'sawtooth', gain: 0.08 });
+    // Sanfter Holz-/Messing-Klopfer statt schrillem Buzzer
+    playTone({ freq: 210, endFreq: 150, duration: 0.11, type: 'triangle', gain: 0.075 });
   }
 
   function playCountdownTick(secondsLeft) {
-    const freq = secondsLeft <= 5 ? 920 : 660;
-    playTone({ freq, duration: 0.09, type: 'square', gain: 0.065 });
+    const freq = secondsLeft <= 5 ? 880 : 620;
+    playTone({ freq, duration: 0.08, type: 'triangle', gain: 0.065 });
   }
 
   function playPoliceSiren() {
     for (let i = 0; i < 3; i++) {
       const offset = i * 0.56;
-      playTone({ freq: 560, endFreq: 960, duration: 0.27, type: 'sawtooth', gain: 0.11, delay: offset });
-      playTone({ freq: 960, endFreq: 560, duration: 0.27, type: 'sawtooth', gain: 0.11, delay: offset + 0.28 });
+      playTone({ freq: 560, endFreq: 960, duration: 0.27, type: 'triangle', gain: 0.11, delay: offset });
+      playTone({ freq: 960, endFreq: 560, duration: 0.27, type: 'triangle', gain: 0.11, delay: offset + 0.28 });
     }
   }
 
   function playTireScreech() {
-    playTone({ freq: 1420, endFreq: 980, duration: 0.36, type: 'sawtooth', gain: 0.055 });
-    playTone({ freq: 1860, endFreq: 1240, duration: 0.32, type: 'triangle', gain: 0.04, delay: 0.04 });
-    playNoiseBurst(0.32, 0.09, 0.01);
+    playTone({ freq: 1320, endFreq: 920, duration: 0.34, type: 'triangle', gain: 0.05 });
+    playNoiseBurst(0.32, 0.08, 0.01, 2100);
   }
 
   function playPoliceDoorOpen() {
@@ -207,7 +251,16 @@ export function createAudioEngine(initialMuted = false, initialVolume = 0.75) {
   function playVictoryFanfare() {
     const chord = [523.25, 659.25, 783.99, 1046.5, 1318.5];
     chord.forEach((freq, idx) => {
-      playTone({ freq, duration: 0.42, type: 'triangle', gain: 0.12, delay: idx * 0.09 });
+      playTone({ freq, duration: 0.42, type: 'triangle', gain: 0.11, delay: idx * 0.09 });
+      playTone({ freq: freq * 0.5, duration: 0.4, type: 'sine', gain: 0.05, delay: idx * 0.09 });
+    });
+  }
+
+  function playSecretEndingFanfare() {
+    const chord = [440, 554.37, 659.25, 880, 1108.73, 1318.5];
+    chord.forEach((freq, idx) => {
+      playTone({ freq, duration: 0.46, type: 'triangle', gain: 0.11, delay: idx * 0.085 });
+      playTone({ freq: freq * 0.5, duration: 0.42, type: 'sine', gain: 0.055, delay: idx * 0.085 });
     });
   }
 
@@ -232,9 +285,13 @@ export function createAudioEngine(initialMuted = false, initialVolume = 0.75) {
     playCashSpend,
     playShopUnlock,
     playUpgradeBuy,
+    playSynergyUnlock,
     playRespec,
     playGoldCaseSpawn,
     playGoldCasePickup,
+    playFlashSale,
+    playRelicFound,
+    playSpeziFizz,
     playTurboBoost,
     playGlassCrash,
     playSlotSpin,
@@ -246,5 +303,6 @@ export function createAudioEngine(initialMuted = false, initialVolume = 0.75) {
     playTireScreech,
     playPoliceDoorOpen,
     playVictoryFanfare,
+    playSecretEndingFanfare,
   };
 }

@@ -11,12 +11,15 @@ import { createBotManager } from './bots.js';
 import {
   GOAL_AMOUNT,
   PERM_UPGRADES,
+  SHOPS,
   formatAmountNumber,
   formatInteger,
   getAutomationStats,
   getEffectiveBillTier,
+  getFlashSaleConfig,
   getGoldCaseConfig,
   getMaxCapacity,
+  getShopById,
   getTotalBotCount,
   getTurboConfig,
   isShopUnlocked,
@@ -137,6 +140,7 @@ let lastCapturingState = null;
 
 let titleOrbitTime = 0;
 let nextGoldCaseSpawnIn = 12;
+let nextFlashSaleIn = 18;
 let cutsceneTimer = 0;
 let bustedTimer = 0;
 let crashCueTriggered = false;
@@ -182,6 +186,20 @@ function scheduleNextGoldCaseSpawn(initial = false) {
   return cfg.spawnMinSec + Math.random() * (cfg.spawnMaxSec - cfg.spawnMinSec);
 }
 
+function scheduleNextFlashSale(initial = false) {
+  const cfg = getFlashSaleConfig(gameState.meta.permUpgrades);
+  if (initial) return Math.min(cfg.spawnMinSec, 16) + Math.random() * 6;
+  return cfg.spawnMinSec + Math.random() * (cfg.spawnMaxSec - cfg.spawnMinSec);
+}
+
+function pickFlashSaleShop() {
+  const unlocked = SHOPS.filter((s) => isShopUnlocked(s, gameState.run.runSpent));
+  if (unlocked.length === 0) return null;
+  // Wähle bevorzugt aus den 2 stärksten aktuell freigeschalteten Läden (relevant in jeder Spielphase!)
+  const pool = unlocked.length > 2 ? unlocked.slice(-2) : unlocked;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
 function hasMobileBanking() {
   return (gameState.meta.permUpgrades.mobileBanking ?? 0) >= 1;
 }
@@ -211,7 +229,11 @@ function applyGraphicsQuality() {
 
 function syncCaptureMode() {
   const modalOpen =
-    ui.isSettingsOpen() || ui.isHowtoOpen() || ui.isCreditsOpen() || ui.isFeedbackOpen();
+    ui.isSettingsOpen() ||
+    ui.isHowtoOpen() ||
+    ui.isCreditsOpen() ||
+    ui.isFeedbackOpen() ||
+    ui.isCollectionOpen();
   const capturing = gameState.phase === 'playing' && !modalOpen;
   if (capturing !== lastCapturingState) {
     lastCapturingState = capturing;
@@ -395,6 +417,8 @@ function prepareRunWorld() {
   player.resetToSpawn();
   world.resetShopVisuals();
   world.clearGoldCase();
+  world.setFlashSaleShop(null);
+  world.syncCollectedRelics(gameState.meta.foundRelics);
   world.setTruckCrashProgress(1);
   world.updateTruckCashVisual(1);
   automation.reset();
@@ -412,6 +436,7 @@ function prepareRunWorld() {
   spendPopupShopId = null;
   spendHistory.length = 0;
   nextGoldCaseSpawnIn = scheduleNextGoldCaseSpawn(true);
+  nextFlashSaleIn = scheduleNextFlashSale(true);
 }
 
 function startRun({ forceIntro = false } = {}) {
@@ -537,6 +562,56 @@ function closeSlotmachineModal({ fromKeyboard = false } = {}) {
   resumePlaying({ fromKeyboard });
 }
 
+function openSecretDealModal() {
+  if (gameState.phase !== 'playing') return;
+  player.clearKeys();
+  gameState.save();
+  gameState.setPhase('secretDeal');
+  exitPointerLockSafe();
+  ui.syncPhase();
+}
+
+function closeSecretDealModal({ fromKeyboard = false } = {}) {
+  if (gameState.phase !== 'secretDeal') return;
+  resumePlaying({ fromKeyboard });
+}
+
+function handleSignSecretDeal() {
+  const res = gameState.signSecretMallDeal();
+  if (!res.ok) {
+    audio.playError();
+    ui.showToast('Alle 5 Akten und die Notar-Anzahlung werden benötigt!', '#b91c1c');
+    return;
+  }
+  flushSpendPopup(true);
+  player.clearKeys();
+  exitPointerLockSafe();
+  audio.playSecretEndingFanfare();
+  npcs.triggerAllCheer(4.0);
+  ui.syncPhase();
+  ui.showToast('📜 Geheimes Ending freigeschaltet: +25 % Ausgabetempo in allen Runs!', '#b8892e');
+}
+
+function openCollectionModal() {
+  if (gameState.phase === 'playing') {
+    player.clearKeys();
+    gameState.save();
+    exitPointerLockSafe();
+  }
+  ui.openCollection();
+  syncCaptureMode();
+  markStaticSceneDirty();
+}
+
+function handleCloseCollection() {
+  if (gameState.phase === 'playing') {
+    resumePlaying({ fromKeyboard: true });
+  } else {
+    syncCaptureMode();
+    markStaticSceneDirty();
+  }
+}
+
 function handleSpinSlotmachine(betFraction) {
   const res = gameState.spinSecretSlotmachine(betFraction);
   if (!res.ok) {
@@ -573,6 +648,8 @@ function showUpgradeBoughtToast(upgradeId, newLevel, boughtCount = 1) {
     ui.showToast('Freigeschaltet: Geld-Aufzug in den 1. Stock!', '#14422f');
   } else if (upgradeId === 'fullAutomation') {
     ui.showToast('Freigeschaltet: Vollautomatik ab Van & Geld-Drohnen!', '#b8892e');
+  } else if (def.isSynergy) {
+    ui.showToast(`🔗 Synergie verknüpft: ${def.name}!`, '#b8892e');
   } else if (def.isKeystone) {
     ui.showToast(`Meilenstein freigeschaltet: ${def.name}!`, '#b8892e');
   } else if (boughtCount > 1) {
@@ -587,7 +664,12 @@ function showUpgradeBoughtToast(upgradeId, newLevel, boughtCount = 1) {
 function buyPermUpgrade(upgradeId) {
   const res = gameState.buyPermUpgrade(upgradeId);
   if (res.ok) {
-    audio.playUpgradeBuy();
+    const def = PERM_UPGRADES[upgradeId];
+    if (def?.isSynergy || def?.isKeystone) {
+      audio.playSynergyUnlock();
+    } else {
+      audio.playUpgradeBuy();
+    }
     if (upgradeId === 'bots' || upgradeId === 'crewExpansion') {
       bots.syncCount(getTotalBotCount(gameState.meta.permUpgrades), gameState.meta.botNames);
     }
@@ -600,7 +682,12 @@ function buyPermUpgrade(upgradeId) {
 function buyMaxPermUpgrade(upgradeId) {
   const res = gameState.buyMaxPermUpgrade(upgradeId);
   if (res.ok) {
-    audio.playUpgradeBuy();
+    const def = PERM_UPGRADES[upgradeId];
+    if (def?.isSynergy || def?.isKeystone) {
+      audio.playSynergyUnlock();
+    } else {
+      audio.playUpgradeBuy();
+    }
     if (upgradeId === 'bots' || upgradeId === 'crewExpansion') {
       bots.syncCount(getTotalBotCount(gameState.meta.permUpgrades), gameState.meta.botNames);
     }
@@ -711,6 +798,8 @@ function resetSave() {
   bots.syncCount(0, gameState.meta.botNames);
   world.resetShopVisuals();
   world.clearGoldCase();
+  world.setFlashSaleShop(null);
+  world.syncCollectedRelics(gameState.meta.foundRelics);
   world.setTruckCrashProgress(1);
   world.updateTruckCashVisual(1);
   automation.reset();
@@ -756,10 +845,14 @@ const ui = createUIController({
   onResetSave: resetSave,
   onSpinSlotmachine: handleSpinSlotmachine,
   onCloseSlotmachine: closeSlotmachineModal,
+  onSignSecretDeal: handleSignSecretDeal,
+  onCloseSecretDeal: closeSecretDealModal,
+  onCloseCollection: handleCloseCollection,
   onQuitApp: quitDesktopApp,
 });
 
 applyGraphicsQuality();
+world.syncCollectedRelics(gameState.meta.foundRelics);
 ui.syncPhase();
 
 // =========================================================================
@@ -767,10 +860,11 @@ ui.syncPhase();
 // =========================================================================
 {
   const tips = [
-    'Gerücht aus der Mall: Hinter dem großen Huebenthaler-Poster im Erdgeschoss soll noch eine alte Maschine stehen…',
-    'Tipp: Bot #1 ist Thomas – rechne damit, dass er zwischendurch eine kleine Spezi-Pause macht!',
-    'Tipp: Über EG-Fließbänder und den 1.-Stock-Aufzug lädst du blitzschnell ab – danach übernimmt die Vollautomatik direkt ab Van!',
-    'Tipp: Öffne den Skilltree am Terminal mit [F]/[U] (oder überall mit Smartphone-Banking) – per Mausrad und Ziehen erkundest du alle 4 Äste!',
+    'Gerücht aus der Mall: Hinter dem großen Huebenthaler-Poster im Erdgeschoss soll noch eine alte Maschine – und ein geheimes Vertragspult – stehen…',
+    'Tipp: In der Mall liegen 5 leuchtende Akten versteckt. Schau ins Trophäen-Buch ([C]) für Such-Hinweise!',
+    'Tipp: Wenn ein Laden beim VIP-Flash-Sale aufleuchtet, sprinte dorthin für 4× Ausgabetempo und Extra-Cashback!',
+    'Tipp: Bot #1 ist Thomas – verbinde seine Crew im Skilltree per Synergie-Brücke für globale Spezi-Hype-Buffs!',
+    'Tipp: Über EG-Fließbänder und den 1.-OG-Aufzug lädst du blitzschnell ab – danach übernimmt die Vollautomatik direkt ab Van!',
     'Tipp: Nutze rechts die Hoch-Rolltreppe für einen Tempo-Boost ins Luxus-Obergeschoss!',
   ];
   // Zeige den geheimen Poster-Hinweis bevorzugt beim Start & rotiere alle Tipps auch auf dem Start-Screen!
@@ -855,7 +949,15 @@ window.addEventListener('focus', () => {
 
 document.addEventListener('mousemove', (e) => {
   if (gameState.phase !== 'playing') return;
-  if (ui.isSettingsOpen() || ui.isHowtoOpen() || ui.isCreditsOpen() || ui.isFeedbackOpen()) return;
+  if (
+    ui.isSettingsOpen() ||
+    ui.isHowtoOpen() ||
+    ui.isCreditsOpen() ||
+    ui.isFeedbackOpen() ||
+    ui.isCollectionOpen()
+  ) {
+    return;
+  }
 
   if (document.pointerLockElement === canvas) {
     lastFallbackMouse = null;
@@ -943,6 +1045,15 @@ window.addEventListener('keydown', (e) => {
       return;
     case 'closeSlotmachine':
       closeSlotmachineModal({ fromKeyboard: action.fromKeyboard });
+      return;
+    case 'openSecretDeal':
+      openSecretDealModal();
+      return;
+    case 'closeSecretDeal':
+      closeSecretDealModal({ fromKeyboard: action.fromKeyboard });
+      return;
+    case 'openCollection':
+      openCollectionModal();
       return;
     case 'openPause':
       openPauseMenu();
@@ -1032,9 +1143,16 @@ function computeEventArrowInfo() {
   let label = '';
 
   const gcPos = world.getGoldCasePosition();
+  const flashShopId = gameState.run.flashSaleTimer > 0 ? gameState.run.flashSaleShopId : null;
   if (gcPos) {
     targetPos = gcPos;
     label = '💼 Goldkoffer (5×)';
+  } else if (flashShopId && SHOP_LAYOUTS[flashShopId]) {
+    const saleLayout = SHOP_LAYOUTS[flashShopId];
+    const saleShop = getShopById(flashShopId);
+    scratchArrowTarget.set(saleLayout.zoneX, saleLayout.y, saleLayout.zoneZ);
+    targetPos = scratchArrowTarget;
+    label = `⚡ FLASH-SALE: ${saleShop?.shortName ?? flashShopId} (4×)`;
   } else if (terminalGuideTimer > 0 && activeZone?.type !== 'terminal') {
     const tz = WORLD_CONFIG.terminalZone;
     scratchArrowTarget.set(tz.x, tz.y, tz.z);
@@ -1093,6 +1211,15 @@ function handleBotSpendCallback(shopId, amount, originVec, emitParticles, popupA
 
 function handleBotBubbleCallback(worldPos, text, color) {
   ui.spawnFloatingText(worldPos, text, color, true);
+}
+
+function handleThomasBreakCallback() {
+  if ((gameState.meta.permUpgrades.synSpeziHype ?? 0) < 1) return;
+  const res = gameState.triggerSpeziHype();
+  if (res.ok) {
+    audio.playSpeziFizz();
+    ui.showToast('🥤 SPEZI-HYPE! Thomas teilt Spezi – 8 s lang +50 % Kasse & +35 % Tempo!', '#b8892e');
+  }
 }
 
 function handleAutoDeliverFX(fromPos, toPos, shop) {
@@ -1216,13 +1343,20 @@ function tick(now = performance.now()) {
 
   const phase = gameState.phase;
   const anyModalOpen =
-    ui.isSettingsOpen() || ui.isHowtoOpen() || ui.isCreditsOpen() || ui.isFeedbackOpen();
+    ui.isSettingsOpen() ||
+    ui.isHowtoOpen() ||
+    ui.isCreditsOpen() ||
+    ui.isFeedbackOpen() ||
+    ui.isCollectionOpen();
   const isStaticMenuPhase =
     phase === 'paused' ||
     phase === 'upgrades' ||
     phase === 'slotmachine' ||
+    phase === 'secretDeal' ||
+    phase === 'secretEnding' ||
     phase === 'prestige' ||
     phase === 'victory' ||
+    (phase === 'playing' && ui.isCollectionOpen()) ||
     (phase === 'title' && anyModalOpen);
 
   if (lastStaticPhase !== phase) {
@@ -1316,13 +1450,32 @@ function tick(now = performance.now()) {
     // 2. Spielerbewegung & Zonenerkennung
     const maxCap = getMaxCapacity(gameState.meta.permUpgrades);
     const effectiveBillTier = getEffectiveBillTier(gameState.meta.permUpgrades);
+    const moveBuffs = gameState.getBuffs();
     activeZone = player.update(dt, {
       permUpgrades: gameState.meta.permUpgrades,
+      buffs: moveBuffs,
       billSizeLevel: effectiveBillTier,
       carriedCash: gameState.run.carriedCash,
       maxCapacity: maxCap,
       activeAction,
     });
+
+    // 2a. Versteckte Mall-Akten einsammeln (5 Stück für geheimes 2. Ending + je +5 % Kasse & +3 KK)
+    const hitRelic = world.checkRelicPickup(player.pos, gameState.meta.foundRelics);
+    if (hitRelic) {
+      const relicRes = gameState.collectRelic(hitRelic.id);
+      if (relicRes.ok) {
+        world.syncCollectedRelics(gameState.meta.foundRelics);
+        audio.playRelicFound();
+        const suffix = relicRes.allFound
+          ? ' Alle 5 komplett – ab zum Vertragspult hinter dem Poster!'
+          : ' (+5 % Kasse & +3 Kronkorken)';
+        ui.showToast(
+          `📄 Akte #${relicRes.relic.number}: ${relicRes.relic.title} (${relicRes.foundCount}/${relicRes.totalCount})${suffix}`,
+          '#b8892e',
+        );
+      }
+    }
 
     // 2b. Goldkoffer-Bonus spawnen & einsammeln
     if ((gameState.meta.permUpgrades.goldCaseDrops ?? 0) >= 1) {
@@ -1343,6 +1496,32 @@ function tick(now = performance.now()) {
           '#b8892e',
         );
         nextGoldCaseSpawnIn = scheduleNextGoldCaseSpawn(false);
+      }
+    }
+
+    // 2c. Aktive VIP-Flash-Sales in freigeschalteten Läden (4× Tempo & Extra-Cashback!)
+    if (gameState.run.flashSaleTimer > 0 && gameState.run.flashSaleShopId) {
+      world.setFlashSaleShop(gameState.run.flashSaleShopId);
+    } else {
+      if (world.isFlashSaleActive()) {
+        world.setFlashSaleShop(null);
+      }
+      nextFlashSaleIn -= dt;
+      if (nextFlashSaleIn <= 0) {
+        const saleShop = pickFlashSaleShop();
+        if (saleShop) {
+          const saleRes = gameState.triggerFlashSale(saleShop.id);
+          if (saleRes.ok) {
+            world.setFlashSaleShop(saleShop.id);
+            audio.playFlashSale();
+            const bonusPct = Math.round(saleRes.cashbackBonus * 100);
+            ui.showToast(
+              `⚡ VIP-FLASH-SALE bei ${saleShop.name} (${saleShop.floorLabel})! ${saleRes.duration} s lang ${saleRes.multiplier}× Tempo & +${bonusPct} % Cashback!`,
+              '#b8892e',
+            );
+          }
+        }
+        nextFlashSaleIn = scheduleNextFlashSale(false);
       }
     }
 
@@ -1430,6 +1609,17 @@ function tick(now = performance.now()) {
                 2,
               );
             }
+            if (res.flashSaleClaimed) {
+              if (res.flashSaleBonusKK > 0) {
+                audio.playSynergyUnlock();
+                ui.showToast(
+                  `⚡ VIP-Flash-Sale bei ${shop.shortName}: +${res.flashSaleBonusKK} Kronkorken & Extra-Cashback!`,
+                  '#b8892e',
+                );
+              } else {
+                ui.showToast(`⚡ VIP-Flash-Sale bei ${shop.shortName}: 4× Tempo & Extra-Cashback!`, '#b8892e');
+              }
+            }
             handleShopUnlocks(res.newlyUnlocked);
             if (res.triggeredVictory) {
               handleVictoryTriggered();
@@ -1451,9 +1641,11 @@ function tick(now = performance.now()) {
         permUpgrades: gameState.meta.permUpgrades,
         runSpent: gameState.run.runSpent,
         buffs,
+        meta: gameState.meta,
         botNames: gameState.meta.botNames,
         onBotSpend: handleBotSpendCallback,
         onBotBubble: handleBotBubbleCallback,
+        onThomasBreak: handleThomasBreakCallback,
       });
     }
 
@@ -1464,6 +1656,7 @@ function tick(now = performance.now()) {
         gameState.meta.permUpgrades,
         gameState.run.runSpent,
         buffs,
+        gameState.meta,
       );
       const autoRes = gameState.spendAutomationCash(dt);
       recordSpend(autoRes.spent);
@@ -1510,6 +1703,7 @@ function tick(now = performance.now()) {
     });
     world.update(dt, effectivePoliceTimer, activeZone?.id ?? null, {
       upgradeAffordable,
+      secretDealReady: gameState.canSignSecretDeal().ok,
       onPoliceAudio: handlePoliceAudioCallback,
     });
     ui.updateFloatingTexts(dt, camera);
