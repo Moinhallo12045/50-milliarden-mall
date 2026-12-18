@@ -2,6 +2,39 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.10 – 2026-12-18
+
+### 3-Slot-Multisave, 3-Stufen-Laden-Logistik, Geräte-Weiche (Touch), scrollfreie Menüs, Crew-Aufgaben & Euro-Scheine
+- **Multisave mit 3 Speicher-Slots & vollständiger Slot-Wipe:**
+  - Direkt im Hauptmenü stehen **3 getrennte Speicher-Slots** mit kompakter Fortschritts-Vorschau (Run, Kronkorken, Siege / Akten) und 2-Stufen-Löschfunktion bereit; bestehende Spielstände liegen nahtlos in Slot 1.
+  - **Globale Einstellungen:** Audio (Mute & Lautstärke), Grafikqualität, FPS-Limit, Kamera-Empfindlichkeit, Eingabe-Modus und Theme gelten global für alle 3 Slots und bleiben beim Löschen eines Slots erhalten.
+  - **Vollständiger Slot-Wipe:** Setzt den gewählten Slot sauber auf Anfang zurück – inklusive Kronkorken, Cashback, Skilltree, Laden-Logistik, Bot-Namen, Bot-Aufgaben, Intro-Status, gefundener Mall-Akten, Geheimnissen, 2. Ending und Event-Tracker.
+- **Individuelle 3-Stufen-Laden-Logistik (pro Laden, je Lv. 1–5) & abgerundete Fließbänder:**
+  - Alle Fließbänder laufen als kontinuierliche, **abgerundete Kurven-Bänder** mit mitlaufender Pfeil-Textur, gebogenen Chrom-Schienen und Messing-Umlenkrollen.
+  - Im scrollfreien Tab **Laden-Logistik** (mit EG-/OG-Umschalter direkt im Upgrade-Menü) wird jeder der 7 Läden einzeln mit Cashback über 3 Stufen + eigenen Puffer ausgebaut, wobei jeder Bereich **inkrementell von Lv. 1 bis Lv. 5** gesteigert werden kann:
+    - **Stufe 1 – Band (Trichter → Laden-Puffer):** Transportiert eingeworfenes Geld vom Trichter in eine 3D-Ablageschale am Laden (sichtbar wachsender Geldstapel in Euro-Farben) – ohne zu kaufen. Abkassiert wird manuell am Laden (auch mit leerer Hand), durch Bots oder ab Stufe 2. Upgrades erhöhen das Band-Tempo.
+    - **Puffer-Ausbau (Lv. 1–5):** Großzügiger Start-Puffer ab Band-Bau plus eigenes Puffer-Upgrade pro Laden (`+85 %` Puffer-Kapazität pro Level).
+    - **Stufe 2 – 3D-Kaufmaschine am Band-Ende:** Stellt eine automatische 3D-Kasse mit Scanner-Laser ans Band-Ende, die den Laden-Puffer selbstständig abkauft. Upgrades erhöhen das Maschinen-Tempo.
+    - **Stufe 3 – Vollautomatik ab Geldtransporter:** Ergänzt den goldenen Drohnen-Empfänger am Laden und liefert samt Kauf komplett automatisch ab Van. Upgrades steigern den Van-Durchsatz.
+  - Die Skilltree-Knoten *EG-Einwurf-Trichter*, *1.-OG-Geld-Aufzug* und *Van-Ansaugbrücke & Drohnen* schalten die jeweilige Etagen-/Van-Infrastruktur frei; die Laden-Logistik bietet Direkt-Sprünge zum passenden Knoten.
+- **Kronkorken-Upgrades & Respec nur außerhalb eines Runs:**
+  - **Kronkorken-Knoten** sowie **Skilltree-Respec** stehen gezielt **außerhalb eines laufenden Runs** (Hauptmenü & nach Run-Ende) zur Verfügung; während eines Runs lassen sich weiterhin sämtliche **Cashback-Knoten** und **Laden-Logistik-Stufen** ausbauen. Ein Respec erstattet neben Skilltree-Kronkorken und -Cashback auch das in die Laden-Logistik investierte Cashback zu 100 %.
+- **Erst-Event-Pause-Modals, lesbare Mall-Akten & spoilerfreie Geheimnisse:**
+  - Beim ersten Auftreten neuer Mechaniken pro Slot (Goldkoffer, VIP-Flash-Sale, Thomas’ Spezi-Hype, Geheimkammer, erster neuer Laden, Turbo `[Q]` und Endlos-Modus) pausiert ein kompaktes Erklär-Modal das Spiel und schließt per `Leertaste`, `Enter` oder `Esc`.
+  - **Lesbare Mall-Akten:** Jede gefundene Mall-Akte öffnet sich direkt als formatiertes Dokument (Akten-Code, Stempel, Absender, Betreff und Volltext) und lässt sich jederzeit erneut über das Trophäen- & Geheimnisse-Buch (`[C]`) aufrufen.
+  - **Spoilerfreie Geheimnisse (`[C]`):** Unentdeckte Geheimnisse (2. Ending, Geheimkammer-Automat, unentdeckte Mall-Akten) bleiben konsequent hinter `???` verborgen; offene Meilensteine geben nur knappe Hinweise ohne Schritt-für-Schritt-Spoiler.
+- **Scrollfreie Menüs & Geräte-Weiche (Phone / Tablet / Desktop):**
+  - Kein Menü und kein Modal scrollt mehr – inhaltsreiche Ansichten nutzen kompakte **Tabs & Seiten** (Trophäen-Buch mit 3 Tabs, Einstellungen mit 2 Tabs & 3-Spalten-Namensraster, Upgrade-Menü mit Skilltree-/Laden-Logistik-Tabs, Feedback-Inbox mit Seiten-Navigation, kompakte 2-Spalten-Menüs für Hauptmenü & Pause).
+  - **Geräte-Weiche (`Auto / Desktop / Touch`):** Automatische Erkennung von Smartphones (mit Querformat-Pause-Overlay im Hochformat), Tablets (Touch-Controls ohne Querformat-Zwang) und Desktop (WASD + Maus), inkl. virtuellem Joystick (mit Auto-Sprint am Rand), rechtem Touch-Look-Pad und Direkt-Buttons (`[F]`, `[Q]`, `[U]`, `[C]`, Pause).
+- **Unzuverlässigerer Thomas, freischaltbare Crew-Kontrolle im Terminal & Skilltree-Kauf-UX:**
+  - **Thomas (Bot #1)** hebt sich mit häufigeren & längeren Spezi-Pausen, kurzem Zögern am Transporter und gelegentlichen Trödel-Umwegen spürbar von späteren Crew-Bots ab.
+  - **Neuer Skilltree-Knoten „Crew-Kontrolle“ (hinter Thomas & Starter-Crew):** Schaltet den eigenen Tab **📋 Crew-Kontrolle** direkt im Terminal frei (ohne pausieren zu müssen) – für **alle 12 Bots inklusive Thomas** lassen sich 4 Rollen (*Allrounder*, *Nur EG*, *Nur OG*, *Flash-Sale-Jäger*) sowie Bot-Namen ab #2 direkt verwalten; vorher arbeiten Bots als Allrounder.
+  - **Skilltree-Kauf-UX:** Erster Klick wählt sicher im Inspektor aus, ein zweiter Klick auf denselben ausgewählten Knoten kauft direkt `+1` (mit strengerem `8 px`-Drag-Schwellenwert) und triggert einen leuchtenden Kauf-Puls direkt am Knoten.
+- **Konsistente Euro-Banknoten-Farben, Kamera-Steuerung & präzise Hitbox-Fixes:**
+  - Alle Schein-Stufen folgen durchgängig den echten Euro-Banknoten-Farben (**5er Grau**, **10er Rot**, **20er Blau**, **50er Orange**, **100er Grün**, **200er Gelb**, **500er Violett** plus **Gold**, **Diamant**, **Platin**) – synchron in Hand-Bündel, Geldtransporter-Paletten, Partikeln, Bot-Stapeln, Förderband-/Drohnen-Kisten, 3D-Laden-Puffern, HUD & Sammel-Buch.
+  - **Nahtloses 360°-Umschauen:** Zuverlässiges PointerLock-Auto-Relock (inkl. Cooldown-Retry und Maus-Bewegungs-Relock in der Desktop-App) sowie sanftes Kappen statt Verwerfen schneller Maus-Drehungen verhindern das Anstoßen am linken/rechten Fensterrand.
+  - **Rolltreppen-EG-Hitbox abgedichtet** (seitliche Balustraden-Wände inkl. Anti-Tunneling, lückenloser Unterbau & strenger Frontal-Einstieg) und **gedrehte 2D-OBB-Hitbox** exakt passend zum schräg stehenden Geldtransporter.
+
 ## 3.9 – 2026-12-18
 
 ### Aktive VIP-Flash-Sales, 4 Synergie-Brücken, Mall-Akten & Geheimes 2. Ending

@@ -157,4 +157,27 @@ describe('menuController – deterministische Menü-Navigation & Keybindings', (
       expect(resolveMenuKeyAction({ code, phase: 'playing' }).type).toBe('gameKey');
     }
   });
+
+  it('schließt Erst-Event- und Akten-Modals sauber per Esc, Space oder Enter und blockiert Spiel-Hotkeys', () => {
+    for (const modal of ['event', 'relicDoc']) {
+      for (const code of ['Escape', 'Space', 'Enter']) {
+        expect(
+          resolveMenuKeyAction({ code, phase: 'playing', openSubModal: modal }),
+        ).toMatchObject({ type: 'closeSubModal', modal, preventDefault: true });
+      }
+      for (const code of ['KeyW', 'KeyF', 'KeyU', 'KeyC', 'KeyQ', 'Tab']) {
+        expect(
+          resolveMenuKeyAction({ code, phase: 'playing', openSubModal: modal }).type,
+        ).toBe('noop');
+      }
+    }
+
+    // Crew-Aufgaben-Panel schließt sauber per Esc und blockiert Spiel-Hotkeys
+    expect(
+      resolveMenuKeyAction({ code: 'Escape', phase: 'paused', openSubModal: 'crewRoles' }),
+    ).toMatchObject({ type: 'closeSubModal', modal: 'crewRoles', preventDefault: true });
+    expect(
+      resolveMenuKeyAction({ code: 'KeyU', phase: 'paused', openSubModal: 'crewRoles' }).type,
+    ).toBe('noop');
+  });
 });

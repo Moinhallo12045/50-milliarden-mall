@@ -10,7 +10,7 @@ import { drawTintedUELogo, onUELogoReady } from './ueLogo.js';
 import { SHOP_LAYOUTS, WORLD_CONFIG, getRampY } from './world.js';
 
 const EYE_HEIGHT = 1.68;
-const PLAYER_RADIUS = 0.45;
+export const PLAYER_RADIUS = 0.45;
 const MAX_STACK_BUNDLES = 16;
 
 function makeBillTexture(style) {
@@ -58,14 +58,14 @@ function makeBillTexture(style) {
   return tex;
 }
 
-function resolveBoxCollision(pos, box, radius) {
+export function resolveBoxCollision(pos, box, radius = PLAYER_RADIUS) {
   const minX = box.minX - radius;
   const maxX = box.maxX + radius;
   const minZ = box.minZ - radius;
   const maxZ = box.maxZ + radius;
 
   if (pos.x <= minX || pos.x >= maxX || pos.z <= minZ || pos.z >= maxZ) {
-    return;
+    return false;
   }
 
   const pushLeft = Math.abs(pos.x - minX);
@@ -78,6 +78,222 @@ function resolveBoxCollision(pos, box, radius) {
   else if (minPush === pushRight) pos.x = maxX;
   else if (minPush === pushBack) pos.z = minZ;
   else pos.z = maxZ;
+  return true;
+}
+
+/**
+ * Präzise 2D-OBB-Kollision (gedrehte Hitbox in der XZ-Ebene, z. B. für den schräg stehenden Geldtransporter).
+ */
+export function resolveOrientedBoxCollision(pos, obb, radius = PLAYER_RADIUS) {
+  const cos = Math.cos(obb.rotY);
+  const sin = Math.sin(obb.rotY);
+  const dx = pos.x - obb.centerX;
+  const dz = pos.z - obb.centerZ;
+
+  const localPos = {
+    x: dx * cos - dz * sin,
+    z: dx * sin + dz * cos,
+  };
+
+  if (!resolveBoxCollision(localPos, obb, radius)) {
+    return false;
+  }
+
+  pos.x = obb.centerX + localPos.x * cos + localPos.z * sin;
+  pos.z = obb.centerZ - localPos.x * sin + localPos.z * cos;
+  return true;
+}
+
+export function createEscalatorObstacles(config = WORLD_CONFIG) {
+  const { leftRampX, rightRampX, rampStartZ, rampEndZ } = config;
+  const buildForRamp = (rampX) => ({
+    body: {
+      minX: rampX.min,
+      maxX: rampX.max,
+      minZ: rampEndZ - 0.15,
+      maxZ: rampStartZ - 0.55,
+    },
+    groundSideLeft: {
+      minX: rampX.min - 0.04,
+      maxX: rampX.min + 0.24,
+      minZ: rampEndZ - 0.15,
+      maxZ: rampStartZ + 1.25,
+    },
+    groundSideRight: {
+      minX: rampX.max - 0.24,
+      maxX: rampX.max + 0.04,
+      minZ: rampEndZ - 0.15,
+      maxZ: rampStartZ + 1.25,
+    },
+    upperSideLeft: {
+      minX: rampX.min - 0.04,
+      maxX: rampX.min + 0.24,
+      minZ: rampEndZ - 1.25,
+      maxZ: rampEndZ + 0.05,
+    },
+    upperSideRight: {
+      minX: rampX.max - 0.24,
+      maxX: rampX.max + 0.04,
+      minZ: rampEndZ - 1.25,
+      maxZ: rampEndZ + 0.05,
+    },
+  });
+  return {
+    left: buildForRamp(leftRampX),
+    right: buildForRamp(rightRampX),
+  };
+}
+
+/**
+ * Reine, testbare Bewegungs- & Kollisionsauflösung über EG, Rolltreppen und 1. OG.
+ */
+export function resolvePlayerSurfaceMovement(
+  pos,
+  surface,
+  prevX,
+  prevZ,
+  config = WORLD_CONFIG,
+  escalatorObstacles = createEscalatorObstacles(config),
+) {
+  const {
+    bounds,
+    leftRampX,
+    rightRampX,
+    rampStartZ,
+    rampEndZ,
+    floor2Y,
+    atriumVoid,
+    secretPassage,
+  } = config;
+
+  const isInsideChannel = (x, rampX) => x >= rampX.min + 0.2 && x <= rampX.max - 0.2;
+
+  if (surface === 'ground') {
+    // Nur bewusstes Vorwärts-Betreten durch den vorderen Einstiegskanal startet die Rolltreppe!
+    const enteringFromFront = prevZ > rampStartZ - 0.2 && pos.z <= rampStartZ - 0.08;
+    if (enteringFromFront && isInsideChannel(prevX, leftRampX) && isInsideChannel(pos.x, leftRampX)) {
+      pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.36, leftRampX.max - 0.36);
+      pos.z = Math.min(pos.z, rampStartZ - 0.14);
+      pos.y = getRampY(pos.z);
+      return 'leftRamp';
+    }
+    if (enteringFromFront && isInsideChannel(prevX, rightRampX) && isInsideChannel(pos.x, rightRampX)) {
+      pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.36, rightRampX.max - 0.36);
+      pos.z = Math.min(pos.z, rampStartZ - 0.14);
+      pos.y = getRampY(pos.z);
+      return 'rightRamp';
+    }
+
+    // Anti-Tunneling-Schutz: Wer seitlich von außen gegen eine Rolltreppe läuft, darf auch bei hohem Lauftempo
+    // niemals durch die schmale Balustrade in den Einstiegskanal gedrückt werden!
+    const blockSideEntry = (rampX) => {
+      const inRampZ =
+        pos.z >= rampEndZ - 0.15 - PLAYER_RADIUS && pos.z <= rampStartZ + 1.25 + PLAYER_RADIUS;
+      if (!inRampZ) return;
+      const rightOuter = rampX.max + 0.04 + PLAYER_RADIUS;
+      const leftOuter = rampX.min - 0.04 - PLAYER_RADIUS;
+      if (prevX >= rampX.max && pos.x < rightOuter) {
+        pos.x = rightOuter;
+      } else if (prevX <= rampX.min && pos.x > leftOuter) {
+        pos.x = leftOuter;
+      }
+    };
+    blockSideEntry(leftRampX);
+    blockSideEntry(rightRampX);
+
+    // Seitenwangen (Balustraden bis zur Kammplatte) & massiver Unterbau dichten beide Rolltreppen im EG komplett ab
+    resolveBoxCollision(pos, escalatorObstacles.left.groundSideLeft, PLAYER_RADIUS);
+    resolveBoxCollision(pos, escalatorObstacles.left.groundSideRight, PLAYER_RADIUS);
+    resolveBoxCollision(pos, escalatorObstacles.left.body, PLAYER_RADIUS);
+    resolveBoxCollision(pos, escalatorObstacles.right.groundSideLeft, PLAYER_RADIUS);
+    resolveBoxCollision(pos, escalatorObstacles.right.groundSideRight, PLAYER_RADIUS);
+    resolveBoxCollision(pos, escalatorObstacles.right.body, PLAYER_RADIUS);
+
+    if (config.truckObstacle.rotY !== undefined) {
+      resolveOrientedBoxCollision(pos, config.truckObstacle, PLAYER_RADIUS);
+    } else {
+      resolveBoxCollision(pos, config.truckObstacle, PLAYER_RADIUS);
+    }
+    resolveBoxCollision(pos, config.fountainObstacle, PLAYER_RADIUS);
+    resolveBoxCollision(pos, config.elevatorObstacle, PLAYER_RADIUS);
+    resolveBoxCollision(pos, config.terminalObstacle, PLAYER_RADIUS);
+
+    // Durchlaufbare Geheimwand hinter dem „Huebenthaler“-Poster (x < -12.35 bei z: -32..-28)
+    const inSecretDoorway = pos.z >= secretPassage.minZ && pos.z <= secretPassage.maxZ;
+    if (inSecretDoorway) {
+      pos.x = THREE.MathUtils.clamp(pos.x, secretPassage.chamberMinX, bounds.maxX);
+    } else {
+      pos.x = THREE.MathUtils.clamp(pos.x, bounds.minX, bounds.maxX);
+    }
+    if (pos.x < bounds.minX - 0.15) {
+      pos.z = THREE.MathUtils.clamp(pos.z, secretPassage.minZ, secretPassage.maxZ);
+    } else {
+      pos.z = THREE.MathUtils.clamp(pos.z, bounds.minZ, bounds.maxZ);
+    }
+    pos.y = 0;
+    return 'ground';
+  }
+
+  if (surface === 'leftRamp') {
+    pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.36, leftRampX.max - 0.36);
+    if (pos.z > rampStartZ - 0.02) {
+      pos.z = rampStartZ + 0.35;
+      pos.y = 0;
+      return 'ground';
+    }
+    if (pos.z < rampEndZ + 0.02) {
+      pos.z = rampEndZ - 0.35;
+      pos.y = floor2Y;
+      return 'upper';
+    }
+    pos.y = getRampY(pos.z);
+    return 'leftRamp';
+  }
+
+  if (surface === 'rightRamp') {
+    pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.36, rightRampX.max - 0.36);
+    if (pos.z > rampStartZ - 0.02) {
+      pos.z = rampStartZ + 0.35;
+      pos.y = 0;
+      return 'ground';
+    }
+    if (pos.z < rampEndZ + 0.02) {
+      pos.z = rampEndZ - 0.35;
+      pos.y = floor2Y;
+      return 'upper';
+    }
+    pos.y = getRampY(pos.z);
+    return 'rightRamp';
+  }
+
+  // surface === 'upper'
+  if (pos.z >= rampEndZ + 0.08) {
+    const enteringFromTop = prevZ <= rampEndZ + 0.2;
+    if (enteringFromTop && isInsideChannel(prevX, leftRampX) && isInsideChannel(pos.x, leftRampX)) {
+      pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.36, leftRampX.max - 0.36);
+      pos.z = Math.max(pos.z, rampEndZ + 0.14);
+      pos.y = getRampY(pos.z);
+      return 'leftRamp';
+    }
+    if (enteringFromTop && isInsideChannel(prevX, rightRampX) && isInsideChannel(pos.x, rightRampX)) {
+      pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.36, rightRampX.max - 0.36);
+      pos.z = Math.max(pos.z, rampEndZ + 0.14);
+      pos.y = getRampY(pos.z);
+      return 'rightRamp';
+    }
+    pos.z = rampEndZ - 0.25;
+  }
+
+  resolveBoxCollision(pos, escalatorObstacles.left.upperSideLeft, PLAYER_RADIUS);
+  resolveBoxCollision(pos, escalatorObstacles.left.upperSideRight, PLAYER_RADIUS);
+  resolveBoxCollision(pos, escalatorObstacles.right.upperSideLeft, PLAYER_RADIUS);
+  resolveBoxCollision(pos, escalatorObstacles.right.upperSideRight, PLAYER_RADIUS);
+  resolveBoxCollision(pos, atriumVoid, PLAYER_RADIUS);
+
+  pos.x = THREE.MathUtils.clamp(pos.x, bounds.minX, bounds.maxX);
+  pos.z = THREE.MathUtils.clamp(pos.z, bounds.minZ, rampEndZ + 0.1);
+  pos.y = floor2Y;
+  return 'upper';
 }
 
 function buildHandCashStack(camera) {
@@ -184,21 +400,17 @@ export function createPlayerController(camera) {
     interact: false,
   };
 
+  // Virtuelle Touch-Eingaben (Phone & Tablet)
+  const virtualInput = {
+    moveX: 0,
+    moveZ: 0,
+    sprint: false,
+    interact: false,
+  };
+
   const hand = buildHandCashStack(camera);
 
-  // Recessed ramp underside boxes so PLAYER_RADIUS never blocks the south ramp entrance (Z = -3.0)
-  const leftRampBox = {
-    minX: WORLD_CONFIG.leftRampX.min,
-    maxX: WORLD_CONFIG.leftRampX.max,
-    minZ: WORLD_CONFIG.rampEndZ,
-    maxZ: WORLD_CONFIG.rampStartZ - 0.85,
-  };
-  const rightRampBox = {
-    minX: WORLD_CONFIG.rightRampX.min,
-    maxX: WORLD_CONFIG.rightRampX.max,
-    minZ: WORLD_CONFIG.rampEndZ,
-    maxZ: WORLD_CONFIG.rampStartZ - 0.85,
-  };
+  const escalatorObstacles = createEscalatorObstacles(WORLD_CONFIG);
 
   function syncCamera(bobOffset = 0) {
     camera.position.set(pos.x, pos.y + EYE_HEIGHT + bobOffset, pos.z);
@@ -226,6 +438,22 @@ export function createPlayerController(camera) {
     keys.right = false;
     keys.sprint = false;
     keys.interact = false;
+    virtualInput.moveX = 0;
+    virtualInput.moveZ = 0;
+    virtualInput.sprint = false;
+    virtualInput.interact = false;
+  }
+
+  function setVirtualMove(mx, mz) {
+    const cx = THREE.MathUtils.clamp(Number(mx) || 0, -1, 1);
+    const cz = THREE.MathUtils.clamp(Number(mz) || 0, -1, 1);
+    virtualInput.moveX = Math.abs(cx) < 0.08 ? 0 : cx;
+    virtualInput.moveZ = Math.abs(cz) < 0.08 ? 0 : cz;
+    virtualInput.sprint = Math.hypot(virtualInput.moveX, virtualInput.moveZ) > 0.85;
+  }
+
+  function setVirtualInteract(pressed) {
+    virtualInput.interact = Boolean(pressed);
   }
 
   function setKey(code, pressed) {
@@ -265,115 +493,25 @@ export function createPlayerController(camera) {
   }
 
   function onMouseMove(dx, dy) {
-    // Filtert vereinzelte Browser-/PointerLock-Acquire-Spikes nach dem Schließen von Menüs
+    // Filtert nur echte Browser-/PointerLock-Acquire-Warp-Spikes, kappt schnelle Drehungen aber sanft statt sie zu verwerfen
     if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
-    if (Math.abs(dx) > 220 || Math.abs(dy) > 220) return;
+    if (Math.abs(dx) > 650 || Math.abs(dy) > 650) return;
+    const clampedDx = THREE.MathUtils.clamp(dx, -180, 180);
+    const clampedDy = THREE.MathUtils.clamp(dy, -180, 180);
     const sensitivity = 0.0021 * mouseSensitivity;
-    yaw -= dx * sensitivity;
-    pitch = THREE.MathUtils.clamp(pitch - dy * sensitivity, -1.3, 1.3);
+    yaw -= clampedDx * sensitivity;
+    pitch = THREE.MathUtils.clamp(pitch - clampedDy * sensitivity, -1.3, 1.3);
   }
 
   function resolveMovement(prevX, prevZ) {
-    const {
-      bounds,
-      leftRampX,
-      rightRampX,
-      rampStartZ,
-      rampEndZ,
-      floor2Y,
-      atriumVoid,
-      secretPassage,
-    } = WORLD_CONFIG;
-
-    if (surface === 'ground') {
-      // Nur bewusstes Vorwärts-Betreten der echten Stufen (nach der flachen Sicherheits-Kammplatte) startet die Rolltreppe!
-      const enteringFromFront = prevZ >= rampStartZ - 0.35 && pos.z <= rampStartZ - 0.14;
-      if (enteringFromFront && pos.x >= leftRampX.min + 0.18 && pos.x <= leftRampX.max - 0.18) {
-        surface = 'leftRamp';
-        pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.36, leftRampX.max - 0.36);
-        pos.z = Math.min(pos.z, rampStartZ - 0.18);
-        pos.y = getRampY(pos.z);
-        return;
-      }
-      if (enteringFromFront && pos.x >= rightRampX.min + 0.18 && pos.x <= rightRampX.max - 0.18) {
-        surface = 'rightRamp';
-        pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.36, rightRampX.max - 0.36);
-        pos.z = Math.min(pos.z, rampStartZ - 0.18);
-        pos.y = getRampY(pos.z);
-        return;
-      }
-
-      resolveBoxCollision(pos, leftRampBox, PLAYER_RADIUS);
-      resolveBoxCollision(pos, rightRampBox, PLAYER_RADIUS);
-      resolveBoxCollision(pos, WORLD_CONFIG.truckObstacle, PLAYER_RADIUS);
-      resolveBoxCollision(pos, WORLD_CONFIG.fountainObstacle, PLAYER_RADIUS);
-      resolveBoxCollision(pos, WORLD_CONFIG.elevatorObstacle, PLAYER_RADIUS);
-      resolveBoxCollision(pos, WORLD_CONFIG.terminalObstacle, PLAYER_RADIUS);
-
-      // Durchlaufbare Geheimwand hinter dem „Huebenthaler“-Poster (x < -12.35 bei z: -31.5..-28.5)!
-      const inSecretDoorway = pos.z >= secretPassage.minZ && pos.z <= secretPassage.maxZ;
-      if (inSecretDoorway) {
-        pos.x = THREE.MathUtils.clamp(pos.x, secretPassage.chamberMinX, bounds.maxX);
-      } else {
-        pos.x = THREE.MathUtils.clamp(pos.x, bounds.minX, bounds.maxX);
-      }
-      if (pos.x < bounds.minX - 0.15) {
-        pos.z = THREE.MathUtils.clamp(pos.z, secretPassage.minZ, secretPassage.maxZ);
-      } else {
-        pos.z = THREE.MathUtils.clamp(pos.z, bounds.minZ, bounds.maxZ);
-      }
-      pos.y = 0;
-    } else if (surface === 'leftRamp') {
-      pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.36, leftRampX.max - 0.36);
-      if (pos.z > rampStartZ - 0.02) {
-        surface = 'ground';
-        pos.z = rampStartZ + 0.35;
-        pos.y = 0;
-      } else if (pos.z < rampEndZ + 0.02) {
-        surface = 'upper';
-        pos.z = rampEndZ - 0.35;
-        pos.y = floor2Y;
-      } else {
-        pos.y = getRampY(pos.z);
-      }
-    } else if (surface === 'rightRamp') {
-      pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.36, rightRampX.max - 0.36);
-      if (pos.z > rampStartZ - 0.02) {
-        surface = 'ground';
-        pos.z = rampStartZ + 0.35;
-        pos.y = 0;
-      } else if (pos.z < rampEndZ + 0.02) {
-        surface = 'upper';
-        pos.z = rampEndZ - 0.35;
-        pos.y = floor2Y;
-      } else {
-        pos.y = getRampY(pos.z);
-      }
-    } else if (surface === 'upper') {
-      if (pos.z >= rampEndZ + 0.14) {
-        if (pos.x >= leftRampX.min + 0.18 && pos.x <= leftRampX.max - 0.18) {
-          surface = 'leftRamp';
-          pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.36, leftRampX.max - 0.36);
-          pos.z = Math.max(pos.z, rampEndZ + 0.18);
-          pos.y = getRampY(pos.z);
-          return;
-        }
-        if (pos.x >= rightRampX.min + 0.18 && pos.x <= rightRampX.max - 0.18) {
-          surface = 'rightRamp';
-          pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.36, rightRampX.max - 0.36);
-          pos.z = Math.max(pos.z, rampEndZ + 0.18);
-          pos.y = getRampY(pos.z);
-          return;
-        }
-        pos.z = rampEndZ - 0.25;
-      }
-
-      resolveBoxCollision(pos, atriumVoid, PLAYER_RADIUS);
-
-      pos.x = THREE.MathUtils.clamp(pos.x, bounds.minX, bounds.maxX);
-      pos.z = THREE.MathUtils.clamp(pos.z, bounds.minZ, rampEndZ + 0.1);
-      pos.y = floor2Y;
-    }
+    surface = resolvePlayerSurfaceMovement(
+      pos,
+      surface,
+      prevX,
+      prevZ,
+      WORLD_CONFIG,
+      escalatorObstacles,
+    );
   }
 
   function detectActiveZone() {
@@ -447,16 +585,26 @@ export function createPlayerController(camera) {
     dt,
     { permUpgrades, buffs = null, billSizeLevel, carriedCash, maxCapacity, activeAction },
   ) {
-    const moveZ = (keys.forward ? 1 : 0) - (keys.backward ? 1 : 0);
-    const moveX = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-    const isMoving = moveX !== 0 || moveZ !== 0;
+    const moveZ = THREE.MathUtils.clamp(
+      (keys.forward ? 1 : 0) - (keys.backward ? 1 : 0) + virtualInput.moveZ,
+      -1,
+      1,
+    );
+    const moveX = THREE.MathUtils.clamp(
+      (keys.right ? 1 : 0) - (keys.left ? 1 : 0) + virtualInput.moveX,
+      -1,
+      1,
+    );
+    const moveMag = Math.min(1, Math.hypot(moveX, moveZ));
+    const isMoving = moveMag > 0.05;
+    const sprinting = (keys.sprint || virtualInput.sprint) && isMoving;
 
     let playerVx = 0;
     let playerVz = 0;
 
     if (isMoving) {
       const baseSpeed = getWalkSpeed(permUpgrades, buffs);
-      const speed = keys.sprint ? baseSpeed * getSprintMultiplier(permUpgrades) : baseSpeed;
+      const speed = (sprinting ? baseSpeed * getSprintMultiplier(permUpgrades) : baseSpeed) * moveMag;
 
       const forwardX = -Math.sin(yaw);
       const forwardZ = -Math.cos(yaw);
@@ -498,7 +646,7 @@ export function createPlayerController(camera) {
     }
 
     if (isMoving) {
-      bobTimer += dt * (keys.sprint ? 12.5 : 8.5);
+      bobTimer += dt * (sprinting ? 12.5 : 8.5);
     } else {
       bobTimer = 0;
     }
@@ -557,6 +705,11 @@ export function createPlayerController(camera) {
     },
     setKey,
     clearKeys,
+    setVirtualMove,
+    setVirtualInteract,
+    get isInteracting() {
+      return keys.interact || virtualInput.interact;
+    },
     setMouseSensitivity,
     onMouseMove,
     resetToSpawn,

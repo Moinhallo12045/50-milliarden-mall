@@ -8,11 +8,20 @@ import {
   PERM_UPGRADES,
   PERM_UPGRADE_IDS,
   POLICE_DELAY_PER_LEVEL,
+  SHOPS,
+  SHOP_AUTO_MAX_LEVEL,
   TRAFFIC_JAM_DELAY_PER_LEVEL,
   calculateLegacyV4Invested,
   calculateTotalInvested,
 } from '../src/economy.js';
-import { STORAGE_KEY, computeSaveSignature, createGameState } from '../src/state.js';
+import {
+  SAVE_SLOT_COUNT,
+  SETTINGS_STORAGE_KEY,
+  STORAGE_KEY,
+  computeSaveSignature,
+  createGameState,
+  getSlotStorageKey,
+} from '../src/state.js';
 
 function createMemoryStorage() {
   const map = new Map();
@@ -146,7 +155,7 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
 
     const migrated = createGameState(storage);
     expect(migrated.tamperDetected).toBe(false);
-    expect(migrated.meta.version).toBe(6);
+    expect(migrated.meta.version).toBe(9);
     expect(migrated.migrationSummary?.migrated).toBe(true);
     expect(migrated.meta.botNames[0]).toBe('Thomas');
     expect(migrated.meta.botNames[1]).toBe('Huebi');
@@ -258,37 +267,88 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
     expect(gs.run.slotKronkorkenEarned).toBeLessThanOrEqual(8);
   });
 
-  it('enforces milestone automation progression (conveyorEG -> moneyElevator -> fullAutomation)', () => {
+  it('enforces per-shop 3-stage automation (Stage 1 Buffer without buy -> Stage 2 BuyMachine -> Stage 3 FullAuto)', () => {
     const storage = createMemoryStorage();
     const gs = createGameState(storage);
     gs.startNewRun();
 
-    // Genug Cashback besorgen (1.000 + 8.000 + 45.000 = 54.000 CB -> 600.000 Umsatz)
-    gs.spendBotCashAtShop('kiosk', 600_000);
+    // Genug Cashback besorgen (Infra + Laden-Stufen)
+    gs.spendBotCashAtShop('kiosk', 10_000_000);
     expect(gs.buyPermUpgrade('conveyorEG').ok).toBe(true);
     expect(gs.spendAutomationCash(1.0).spent).toBe(0);
 
+    // Ohne Laden-Stufe-1 transferiert der Trichter noch nichts
     gs.pickupCash(2.0);
     expect(gs.run.carriedCash).toBeGreaterThan(0);
-    expect(gs.autoUnloadAtBelt(0.5).spent).toBeGreaterThan(0);
-    expect(gs.autoUnloadAtElevator(0.5).spent).toBe(0);
+    const noShopRes = gs.autoUnloadAtBelt(0.5);
+    expect(noShopRes.transferred).toBe(0);
+    expect(noShopRes.spent).toBe(0);
+    expect(noShopRes.noShopUnlocked).toBe(true);
 
-    expect(gs.buyPermUpgrade('moneyElevator').ok).toBe(true);
+    // Stufe 2 ist vor Stufe 1 gesperrt
+    expect(gs.buyShopAutoStage('kiosk', 2)).toMatchObject({ ok: false, reason: 'missing_prev_stage' });
+
+    // STUFE 1 für Kiosk freischalten -> Band füllt 3D-Puffer, KAUFT aber NICHT!
+    expect(gs.buyShopAutoStage('kiosk', 4)).toMatchObject({ ok: false, reason: 'missing_prev_stage' });
+    expect(gs.buyShopAutoStage('kiosk', 1).ok).toBe(true);
+    expect(gs.buyShopAutoStage('kiosk', 4).ok).toBe(true); // Puffer-Ausbau pro Laden (Lv. 1)
+    expect(gs.meta.shopAutomation.kiosk.bufferLevel).toBe(1);
+    const runSpentBefore = gs.run.runSpent;
+    const transferRes = gs.autoUnloadAtBelt(1.0);
+    expect(transferRes.transferred).toBeGreaterThan(0);
+    expect(transferRes.spent).toBe(0);
+    expect(gs.run.runSpent).toBe(runSpentBefore);
+    expect(gs.run.shopBuffers.kiosk).toBeCloseTo(transferRes.transferred, 4);
     expect(gs.spendAutomationCash(1.0).spent).toBe(0);
-    gs.pickupCash(2.0);
-    expect(gs.autoUnloadAtElevator(0.5).spent).toBeGreaterThan(0);
 
+    // Spieler kann den Puffer am Kiosk auch mit leerer Hand abkassieren!
+    gs.run.carriedCash = 0;
+    const manualDrain = gs.spendCashAtShop('kiosk', 0.25);
+    expect(manualDrain.spentFromBuffer).toBeGreaterThan(0);
+    expect(manualDrain.spent).toBeCloseTo(manualDrain.spentFromBuffer, 5);
+
+    // STUFE 2 (Kaufmaschine am Band-Ende) kauft den restlichen Puffer automatisch aus!
+    expect(gs.buyShopAutoStage('kiosk', 2).ok).toBe(true);
+    const autoMachine = gs.spendAutomationCash(2.0);
+    expect(autoMachine.machineSpent).toBeGreaterThan(0);
+    expect(autoMachine.fullAutoSpent).toBe(0);
+
+    // OG-Aufzug + Stufe 1 für OG-Laden Supercar
+    expect(gs.buyPermUpgrade('moneyElevator').ok).toBe(true);
+    expect(gs.buyShopAutoStage('supercar', 1).ok).toBe(true);
+    gs.pickupCash(2.0);
+    const ogTransfer = gs.autoUnloadAtElevator(0.5);
+    expect(ogTransfer.transferred).toBeGreaterThan(0);
+    expect(ogTransfer.spent).toBe(0);
+    expect(ogTransfer.targetShop.id).toBe('supercar');
+
+    // STUFE 3 (Vollautomatik ab Van) erfordert fullAutomation & liefert/kauft selbst bei leerem Puffer!
+    expect(gs.buyShopAutoStage('kiosk', 3)).toMatchObject({ ok: false, reason: 'missing_infra' });
     expect(gs.buyPermUpgrade('fullAutomation').ok).toBe(true);
-    expect(gs.spendAutomationCash(1.0).spent).toBeGreaterThan(0);
+    expect(gs.buyShopAutoStage('kiosk', 3).ok).toBe(true);
+    gs.run.shopBuffers.kiosk = 0;
+    const autoFull = gs.spendAutomationCash(1.0);
+    expect(autoFull.fullAutoSpent).toBeGreaterThan(0);
+    expect(autoFull.spent).toBeGreaterThan(0);
   });
 
-  it('prevents 0.01s instant-wins even at 100% maxed 38-node skilltree (realistic endgame Sub-30s requires active play & buffs)', () => {
+  it('prevents 0.01s instant-wins even at 100% maxed 38-node skilltree & Lv.5 per-shop automation (realistic endgame Sub-30s requires active play & buffs)', () => {
     const storage = createMemoryStorage();
     const maxedPerms = Object.fromEntries(
       PERM_UPGRADE_IDS.map((id) => [id, PERM_UPGRADES[id].maxLevel]),
     );
+    const maxedShopAuto = Object.fromEntries(
+      SHOPS.map((s) => [
+        s.id,
+        {
+          stage1Level: SHOP_AUTO_MAX_LEVEL,
+          stage2Level: SHOP_AUTO_MAX_LEVEL,
+          stage3Level: SHOP_AUTO_MAX_LEVEL,
+        },
+      ]),
+    );
     const maxedMeta = {
-      version: 6,
+      version: 9,
       kronkorken: 0,
       cashback: 0,
       runNumber: 80,
@@ -311,6 +371,7 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
       totalSlotSpins: 0,
       secretEndingUnlocked: false,
       permUpgrades: maxedPerms,
+      shopAutomation: maxedShopAuto,
     };
     storage.setItem(
       STORAGE_KEY,
@@ -385,9 +446,10 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
     expect(reloaded.tamperDetected).toBe(false);
     expect(reloaded.meta.fpsLimit).toBe(30);
 
+    const legacyStorage = createMemoryStorage();
     const legacyMeta = { ...reloaded.meta, version: 3, kronkorken: 123 };
     delete legacyMeta.fpsLimit;
-    storage.setItem(
+    legacyStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
         format: 'mall50b_v3',
@@ -396,7 +458,7 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
       }),
     );
 
-    const migrated = createGameState(storage);
+    const migrated = createGameState(legacyStorage);
     expect(migrated.tamperDetected).toBe(false);
     expect(migrated.meta.kronkorken).toBe(123);
     expect(migrated.meta.fpsLimit).toBe(60);
@@ -428,7 +490,7 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
     expect(gs.skilltreeContext).toBe('title');
   });
 
-  it('applies mid-run time extensions (policeDelay / trafficJam / mallPhantom), prevents respec exploits & scales Cashback dynamically', () => {
+  it('blocks Kronkorken upgrades & respec during active runs, allows Cashback mid-run, and refunds shopAutomation on outside-run respec', () => {
     const storage = createMemoryStorage();
     const gs = createGameState(storage);
     gs.startNewRun();
@@ -437,23 +499,13 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
     gs.startNewRun();
     gs.setPhase('upgrades');
 
-    // Pfad bis mallPhantom freischalten und Mid-Run-Zeitverlängerung prüfen
+    // Cashback-Knoten & Laden-Logistik funktionieren IM Run
     expect(gs.buyPermUpgrade('speed').ok).toBe(true);
     expect(gs.buyPermUpgrade('sprintShoes').ok).toBe(true);
+    expect(gs.buyPermUpgrade('conveyorEG').ok).toBe(true);
+    expect(gs.buyShopAutoStage('kiosk', 1).ok).toBe(true);
 
-    const t0 = gs.run.timeRemaining;
-    expect(gs.buyPermUpgrade('policeDelay').ok).toBe(true);
-    expect(gs.run.timeRemaining).toBe(t0 + POLICE_DELAY_PER_LEVEL);
-
-    expect(gs.buyPermUpgrade('trafficJam').ok).toBe(true);
-    expect(gs.run.timeRemaining).toBe(t0 + POLICE_DELAY_PER_LEVEL + TRAFFIC_JAM_DELAY_PER_LEVEL);
-
-    expect(gs.buyPermUpgrade('mallPhantom').ok).toBe(true);
-    expect(gs.run.timeRemaining).toBe(
-      t0 + POLICE_DELAY_PER_LEVEL + TRAFFIC_JAM_DELAY_PER_LEVEL + MALL_PHANTOM_DELAY_BONUS,
-    );
-
-    // VIP-Cashback-Karte erhöht dynamische Cashback-Quote
+    // VIP-Cashback-Karte erhöht dynamische Cashback-Quote direkt im Run
     expect(gs.buyPermUpgrade('checkout').ok).toBe(true);
     expect(gs.buyPermUpgrade('expressScanner').ok).toBe(true);
     expect(gs.buyPermUpgrade('cashbackCard').ok).toBe(true); // 10 % -> 12 %
@@ -461,28 +513,47 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
     gs.spendBotCashAtShop('kiosk', 1_000);
     expect(gs.meta.cashback - cbBefore).toBeCloseTo(120, 4);
 
-    // Kaufe Kapazität + Greifer + Turbo -> Mid-Run-Respec kappt alles fair!
-    expect(gs.buyPermUpgrade('capacity').ok).toBe(true);
-    expect(gs.buyPermUpgrade('pickup').ok).toBe(true);
-    expect(gs.buyPermUpgrade('turboSkill').ok).toBe(true);
-    gs.setPhase('playing');
-    gs.pickupCash(10);
-    expect(gs.run.carriedCash).toBeGreaterThan(500);
-    expect(gs.activateTurboSkill().ok).toBe(true);
-    gs.triggerGoldCaseDrop();
-    expect(gs.run.goldCaseTimer).toBeGreaterThan(0);
+    // Kronkorken-Upgrades & Respec sind IM Run streng gesperrt!
+    expect(gs.buyPermUpgrade('policeDelay')).toMatchObject({
+      ok: false,
+      reason: 'kronkorken_only_outside_run',
+    });
+    expect(gs.buyMaxPermUpgrade('policeDelay')).toMatchObject({
+      ok: false,
+      reason: 'kronkorken_only_outside_run',
+    });
+    expect(gs.buyPermUpgrade('autoInteract')).toMatchObject({
+      ok: false,
+      reason: 'kronkorken_only_outside_run',
+    });
+    expect(gs.respecPermUpgrades()).toMatchObject({
+      ok: false,
+      reason: 'respec_only_outside_run',
+    });
 
-    gs.setPhase('upgrades');
-    expect(gs.respecPermUpgrades().ok).toBe(true);
-    expect(gs.run.timeRemaining).toBeLessThanOrEqual(150);
-    expect(gs.run.carriedCash).toBeLessThanOrEqual(500);
-    expect(gs.run.goldCaseTimer).toBe(0);
-    expect(gs.run.turboActiveTimer).toBe(0);
-
-    // maxLevel Enforcement auf Single-Level-Perk
-    expect(gs.buyPermUpgrade('speed').ok).toBe(true);
+    // Nach Run-Ende (prestige) sind Kronkorken-Upgrades & Respec wieder frei!
+    gs.finishRunToPrestige('police');
+    const cbBeforeRespec = gs.meta.cashback;
+    expect(gs.buyPermUpgrade('policeDelay').ok).toBe(true);
+    expect(gs.buyPermUpgrade('trafficJam').ok).toBe(true);
+    expect(gs.buyPermUpgrade('mallPhantom').ok).toBe(true);
     expect(gs.buyPermUpgrade('autoInteract').ok).toBe(true);
     expect(gs.buyPermUpgrade('autoInteract').reason).toBe('max_level');
+
+    // Neuer Run übernimmt die verlängerte Polizei-Zeit sauber
+    gs.startNewRun();
+    expect(gs.run.timeRemaining).toBe(
+      150 + POLICE_DELAY_PER_LEVEL + TRAFFIC_JAM_DELAY_PER_LEVEL + MALL_PHANTOM_DELAY_BONUS,
+    );
+
+    // Außerhalb eines Runs erstattet Respec Skilltree-KK, Skilltree-CB UND Laden-Logistik-CB!
+    gs.finishRunToPrestige('police');
+    const respec = gs.respecPermUpgrades();
+    expect(respec.ok).toBe(true);
+    expect(respec.refundedKronkorken).toBeGreaterThan(0);
+    expect(respec.refundedCashback).toBeGreaterThan(0);
+    expect(gs.meta.shopAutomation.kiosk.stage1Level).toBe(0);
+    expect(gs.meta.cashback).toBeGreaterThan(cbBeforeRespec);
   });
 
   it('handles Turbo Overclock, Gold Case Magnet & 0% volume persistence accurately', () => {
@@ -493,20 +564,21 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
 
     gs.spendBotCashAtShop('kiosk', 10_000_000); // 100 KK + 1 Mio. CB
     gs.finishRunToPrestige('police');
-    gs.startNewRun();
 
+    // Kronkorken-Perks werden außerhalb des Runs gekauft
     expect(gs.buyPermUpgrade('capacity').ok).toBe(true);
     expect(gs.buyPermUpgrade('pickup').ok).toBe(true);
     expect(gs.buyPermUpgrade('turboSkill').ok).toBe(true);
     expect(gs.buyPermUpgrade('turboOverclock').ok).toBe(true);
-
-    const turbo = gs.activateTurboSkill();
-    expect(turbo).toMatchObject({ ok: true, duration: 8, multiplier: 3.5, cooldown: 21 });
-
     expect(gs.buyPermUpgrade('checkout').ok).toBe(true);
     expect(gs.buyPermUpgrade('billSize').ok).toBe(true);
     expect(gs.buyPermUpgrade('goldCaseDrops').ok).toBe(true);
     expect(gs.buyPermUpgrade('goldCaseMagnet').ok).toBe(true);
+
+    gs.startNewRun();
+
+    const turbo = gs.activateTurboSkill();
+    expect(turbo).toMatchObject({ ok: true, duration: 8, multiplier: 3.5, cooldown: 21 });
     expect(gs.triggerGoldCaseDrop()).toMatchObject({ duration: 14, multiplier: 5 });
 
     // Lautstärke 0 % darf beim Neustart nicht auf 75 % zurückspringen!
@@ -523,9 +595,8 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
     gs.startNewRun();
     gs.spendBotCashAtShop('kiosk', 15_000_000); // reichlich CB + KK
     gs.finishRunToPrestige('police');
-    gs.startNewRun();
 
-    // Multi-Parent-Synergie synMagnetCash blockiert bis BEIDE Eltern (autoInteract + billSize) da sind
+    // Multi-Parent-Synergie synMagnetCash blockiert bis BEIDE Eltern (autoInteract + billSize) da sind (Kauf im Prestige-Menü)
     expect(gs.buyPermUpgrade('synMagnetCash').reason).toBe('prerequisite_locked');
     expect(gs.buyPermUpgrade('speed').ok).toBe(true);
     expect(gs.buyPermUpgrade('autoInteract').ok).toBe(true);
@@ -533,6 +604,19 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
     expect(gs.buyPermUpgrade('checkout').ok).toBe(true);
     expect(gs.buyPermUpgrade('billSize').ok).toBe(true);
     expect(gs.buyPermUpgrade('synMagnetCash').ok).toBe(true);
+
+    // Auch synTurboRush & synSpeziHype außerhalb des Runs freischalten
+    expect(gs.buyPermUpgrade('expressScanner').ok).toBe(true);
+    expect(gs.buyPermUpgrade('capacity').ok).toBe(true);
+    expect(gs.buyPermUpgrade('pickup').ok).toBe(true);
+    expect(gs.buyPermUpgrade('turboSkill').ok).toBe(true);
+    expect(gs.buyPermUpgrade('synTurboRush').ok).toBe(true);
+    expect(gs.buyPermUpgrade('conveyorEG').ok).toBe(true);
+    expect(gs.buyPermUpgrade('bots').ok).toBe(true);
+    expect(gs.buyPermUpgrade('moneyTrolley').ok).toBe(true);
+    expect(gs.buyPermUpgrade('synSpeziHype').ok).toBe(true);
+
+    gs.startNewRun();
 
     // VIP-Flash-Sale bei Kiosk -> +60 % Cashback & +2 KK durch synMagnetCash!
     const kkBefore = gs.meta.kronkorken;
@@ -549,11 +633,6 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
     expect(gs.meta.flashSalesClaimed).toBe(1);
 
     // synTurboRush verkürzt Turbo-Cooldown doppelt so schnell beim aktiven Ausgeben
-    expect(gs.buyPermUpgrade('expressScanner').ok).toBe(true);
-    expect(gs.buyPermUpgrade('capacity').ok).toBe(true);
-    expect(gs.buyPermUpgrade('pickup').ok).toBe(true);
-    expect(gs.buyPermUpgrade('turboSkill').ok).toBe(true);
-    expect(gs.buyPermUpgrade('synTurboRush').ok).toBe(true);
     expect(gs.activateTurboSkill().ok).toBe(true);
     const cdBefore = gs.run.turboCooldown;
     gs.pickupCash(2.0);
@@ -561,10 +640,6 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
     expect(gs.run.turboCooldown).toBeCloseTo(cdBefore - 0.5, 4);
 
     // synSpeziHype startet 8 s Buff
-    expect(gs.buyPermUpgrade('conveyorEG').ok).toBe(true);
-    expect(gs.buyPermUpgrade('bots').ok).toBe(true);
-    expect(gs.buyPermUpgrade('moneyTrolley').ok).toBe(true);
-    expect(gs.buyPermUpgrade('synSpeziHype').ok).toBe(true);
     expect(gs.triggerSpeziHype()).toMatchObject({ ok: true, duration: 8 });
     expect(gs.run.speziHypeTimer).toBe(8);
 
@@ -585,12 +660,159 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
     expect(gs.phase).toBe('secretEnding');
     expect(gs.meta.secretEndingUnlocked).toBe(true);
 
-    // Persistenz in v6 nach Reload prüfen (inkl. v5 -> v6 Upgrade-Kompatibilität)
+    // Persistenz in v9 nach Reload prüfen (inkl. Upgrade-Kompatibilität)
     const reloaded = createGameState(storage);
     expect(reloaded.tamperDetected).toBe(false);
-    expect(reloaded.meta.version).toBe(6);
+    expect(reloaded.meta.version).toBe(9);
     expect(reloaded.meta.foundRelics).toHaveLength(5);
     expect(reloaded.meta.secretEndingUnlocked).toBe(true);
     expect(reloaded.meta.flashSalesClaimed).toBe(1);
+  });
+
+  it('isolates 3 save slots, keeps global settings across switches & wipes, and performs a full slot wipe incl. relics, secret ending & seenEvents', () => {
+    const storage = createMemoryStorage();
+    const gs = createGameState(storage);
+    expect(SAVE_SLOT_COUNT).toBe(3);
+    expect(gs.activeSlot).toBe(0);
+
+    // Globale Einstellungen setzen
+    gs.setVolume(0.35);
+    gs.setMouseSensitivity(1.75);
+    gs.setTheme('light');
+    gs.setFpsLimit(30);
+    gs.toggleHighQuality(); // -> false
+
+    // Slot 1 mit vollem Fortschritt befüllen
+    gs.startNewRun();
+    gs.spendBotCashAtShop('kiosk', 5_000_000);
+    gs.finishRunToPrestige('police');
+    gs.setBotName(1, 'Slot1Bot');
+    gs.markIntroSeen();
+    gs.markEventSeen('goldCase');
+    gs.markEventSeen('flashSale');
+    for (const relicId of MALL_RELIC_IDS) {
+      gs.collectRelic(relicId);
+    }
+    gs.signSecretMallDeal();
+    expect(gs.meta.secretEndingUnlocked).toBe(true);
+    expect(gs.meta.foundRelics).toHaveLength(5);
+    expect(gs.hasSeenEvent('goldCase')).toBe(true);
+
+    // Wechsel auf Slot 2 -> sauber leer, globale Settings bleiben erhalten!
+    gs.selectSlot(1);
+    expect(gs.activeSlot).toBe(1);
+    expect(gs.meta.runNumber).toBe(1);
+    expect(gs.meta.kronkorken).toBe(0);
+    expect(gs.meta.cashback).toBe(0);
+    expect(gs.meta.foundRelics).toHaveLength(0);
+    expect(gs.meta.secretEndingUnlocked).toBe(false);
+    expect(gs.meta.seenEvents).toEqual([]);
+    expect(gs.meta.botNames[1]).not.toBe('Slot1Bot');
+    expect(gs.meta.volume).toBeCloseTo(0.35, 5);
+    expect(gs.meta.mouseSensitivity).toBeCloseTo(1.75, 5);
+    expect(gs.meta.theme).toBe('light');
+    expect(gs.meta.fpsLimit).toBe(30);
+    expect(gs.meta.highQuality).toBe(false);
+
+    // Slot 2 eigenen Fortschritt geben
+    gs.startNewRun();
+    gs.spendBotCashAtShop('kiosk', 20_000);
+    gs.finishRunToPrestige('police');
+    expect(gs.meta.runNumber).toBe(2);
+
+    // Slot-Übersicht prüfen
+    const summaries = gs.getSlotSummaries();
+    expect(summaries).toHaveLength(3);
+    expect(summaries[0].isEmpty).toBe(false);
+    expect(summaries[0].secretEndingUnlocked).toBe(true);
+    expect(summaries[0].foundRelicsCount).toBe(5);
+    expect(summaries[1].active).toBe(true);
+    expect(summaries[1].isEmpty).toBe(false);
+    expect(summaries[1].runNumber).toBe(2);
+    expect(summaries[2].isEmpty).toBe(true);
+
+    // Zurück zu Slot 1 -> kompletter Wipe setzt ALLES auf 0, ohne Slot 2 oder globale Settings anzutasten!
+    gs.selectSlot(0);
+    expect(gs.meta.secretEndingUnlocked).toBe(true);
+    gs.wipeSlot(0);
+    expect(storage.getItem(getSlotStorageKey(0))).toBeNull();
+    expect(storage.getItem(SETTINGS_STORAGE_KEY)).not.toBeNull();
+    expect(gs.meta.runNumber).toBe(1);
+    expect(gs.meta.kronkorken).toBe(0);
+    expect(gs.meta.cashback).toBe(0);
+    expect(gs.meta.bestRunSpent).toBe(0);
+    expect(gs.meta.foundRelics).toEqual([]);
+    expect(gs.meta.discoveredShopIds).toEqual(['kiosk']);
+    expect(gs.meta.secretEndingUnlocked).toBe(false);
+    expect(gs.meta.introSeen).toBe(false);
+    expect(gs.meta.seenEvents).toEqual([]);
+    expect(gs.meta.botNames[0]).toBe(LOCKED_FIRST_BOT_NAME);
+    expect(gs.meta.botNames[1]).not.toBe('Slot1Bot');
+    // Globale Settings unverändert erhalten!
+    expect(gs.meta.volume).toBeCloseTo(0.35, 5);
+    expect(gs.meta.mouseSensitivity).toBeCloseTo(1.75, 5);
+    expect(gs.meta.theme).toBe('light');
+    expect(gs.meta.fpsLimit).toBe(30);
+    expect(gs.meta.highQuality).toBe(false);
+
+    // Slot 2 weiterhin unberührt!
+    const afterWipe = createGameState(storage);
+    afterWipe.selectSlot(1);
+    expect(afterWipe.meta.runNumber).toBe(2);
+    expect(afterWipe.meta.theme).toBe('light');
+  });
+
+  it('gates assignable bot roles behind crewControl, persists roles for all bots incl. Thomas per slot & keeps inputMode globally across slots & wipes', () => {
+    const storage = createMemoryStorage();
+    const gs = createGameState(storage);
+
+    expect(gs.meta.inputMode).toBe('auto');
+    expect(gs.setInputMode('touch')).toBe('touch');
+    expect(gs.setInputMode('invalid')).toBe('touch');
+
+    // Ohne Skilltree-Knoten „crewControl“ sind Rollenänderungen gesperrt (alle Bots laufen als Allrounder)
+    expect(gs.setBotRole(0, 'flashHunter')).toBe(false);
+    expect(gs.setAllBotRoles('egOnly')).toBe(false);
+
+    // Genug Cashback + Kronkorken erspielen und conveyorEG -> bots -> crewControl freischalten
+    gs.startNewRun();
+    gs.spendBotCashAtShop('kiosk', 100_000); // 10.000 CB + 10 KK
+    gs.finishRunToPrestige('police');
+    expect(gs.buyPermUpgrade('conveyorEG').ok).toBe(true);
+    expect(gs.buyPermUpgrade('bots').ok).toBe(true);
+    expect(gs.buyPermUpgrade('crewControl').ok).toBe(true);
+
+    // Nach Freischaltung von crewControl kann auch Bot #1 (Thomas, Index 0) eine eigene Rolle erhalten!
+    expect(gs.setBotRole(0, 'flashHunter')).toBe(true);
+    expect(gs.setBotRole(1, 'egOnly')).toBe(true);
+    expect(gs.setBotRole(2, 'ogOnly')).toBe(true);
+    expect(gs.setBotRole(0, 'invalidRole')).toBe(false);
+
+    const reloaded = createGameState(storage);
+    expect(reloaded.tamperDetected).toBe(false);
+    expect(reloaded.meta.botRoles[0]).toBe('flashHunter');
+    expect(reloaded.meta.botRoles[1]).toBe('egOnly');
+    expect(reloaded.meta.botRoles[2]).toBe('ogOnly');
+    expect(reloaded.meta.inputMode).toBe('touch');
+
+    // Slot-Wechsel behält globales inputMode, isoliert aber botRoles & crewControl!
+    reloaded.selectSlot(1);
+    expect(reloaded.meta.inputMode).toBe('touch');
+    expect(reloaded.meta.botRoles[0]).toBe('allrounder');
+    expect(reloaded.setAllBotRoles('egOnly')).toBe(false);
+
+    // In Slot 2 ebenfalls crewControl freischalten -> setAllBotRoles & Slot-Wipe prüfen
+    reloaded.startNewRun();
+    reloaded.spendBotCashAtShop('kiosk', 100_000);
+    reloaded.finishRunToPrestige('police');
+    expect(reloaded.buyPermUpgrade('conveyorEG').ok).toBe(true);
+    expect(reloaded.buyPermUpgrade('bots').ok).toBe(true);
+    expect(reloaded.buyPermUpgrade('crewControl').ok).toBe(true);
+
+    expect(reloaded.setAllBotRoles('egOnly')).toBe(true);
+    expect(reloaded.meta.botRoles.every((r) => r === 'egOnly')).toBe(true);
+    reloaded.wipeSlot(1);
+    expect(reloaded.meta.botRoles[0]).toBe('allrounder');
+    expect(reloaded.meta.inputMode).toBe('touch');
   });
 });

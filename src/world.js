@@ -17,7 +17,16 @@ export const WORLD_CONFIG = {
   // Deutlich breitere Mall (±13.0 Innenbreite -> großzügige Laufwege in EG & OG!)
   bounds: { minX: -12.35, maxX: 12.35, minZ: -52.8, maxZ: 10.2 },
   atriumVoid: { minX: -5.4, maxX: 5.4, minZ: -44.0, maxZ: -25.0 },
-  truckObstacle: { minX: -9.8, maxX: -3.8, minZ: 2.8, maxZ: 9.8 },
+  // Präzise gedrehte Hitbox (OBB), exakt passend zu Position (-6.5, 6.2), Rotation (-0.75 rad) & Karosserie-Maßen des Transporters
+  truckObstacle: {
+    centerX: -6.5,
+    centerZ: 6.2,
+    rotY: -0.75,
+    minX: -1.65,
+    maxX: 1.65,
+    minZ: -2.55,
+    maxZ: 6.05,
+  },
   fountainObstacle: { minX: -2.3, maxX: 2.3, minZ: -36.8, maxZ: -32.2 },
   elevatorObstacle: { minX: -1.08, maxX: 1.08, minZ: -20.85, maxZ: -18.45 },
   beltUnloadZone: { x: 0, y: 0, z: -4.2, radius: 2.15 },
@@ -316,7 +325,7 @@ function makeTruckDecalTexture() {
   return tex;
 }
 
-function makeTruckCashTopTexture() {
+function makeTruckCashTopTexture(style = getBillStyle(0)) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 128;
@@ -325,12 +334,16 @@ function makeTruckCashTopTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
 
   function render() {
-    ctx.fillStyle = '#4ade80';
+    ctx.fillStyle = style.color;
     ctx.fillRect(0, 0, 256, 128);
-    ctx.strokeStyle = '#14532d';
+    ctx.strokeStyle = style.bandColor;
     ctx.lineWidth = 8;
     ctx.strokeRect(8, 8, 240, 112);
-    drawTintedUELogo(ctx, 128, 64, 150, 82, '#14532d', 0.94);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(128, 64, 72, 42, 0, 0, Math.PI * 2);
+    ctx.fill();
+    drawTintedUELogo(ctx, 128, 64, 150, 82, style.bandColor, 0.94);
     tex.needsUpdate = true;
   }
 
@@ -1590,16 +1603,17 @@ function buildArmoredTruck() {
   // =========================================================================
   // 36 GROSSE HUEBENTHALER-GELDPALETTEN ALS 4 INSTANCEDMESHES (252 -> 4 Draw Calls!)
   // =========================================================================
+  const initialBillStyle = getBillStyle(0);
   const bandMat = new THREE.MeshStandardMaterial({
-    color: '#facc15',
-    emissive: '#a16207',
-    emissiveIntensity: 0.35,
-    roughness: 0.28,
+    color: initialBillStyle.bandColor,
+    emissive: initialBillStyle.bandColor,
+    emissiveIntensity: 0.16,
+    roughness: 0.32,
   });
   const cashTopMat = new THREE.MeshStandardMaterial({
-    map: makeTruckCashTopTexture(),
-    emissive: '#22c55e',
-    emissiveIntensity: 0.42,
+    map: makeTruckCashTopTexture(initialBillStyle),
+    emissive: initialBillStyle.color,
+    emissiveIntensity: 0.2,
     roughness: 0.3,
   });
 
@@ -1695,6 +1709,8 @@ function buildArmoredTruck() {
     leftDoorPivot,
     rightDoorPivot,
     cashPileGroup,
+    cashTopMat,
+    bandMat,
     bigPalletInst,
     bigStrapInst,
     spillInst,
@@ -3262,7 +3278,7 @@ function createCashParticleSystem(scene) {
       rot: new THREE.Euler(),
       arcHeight: 1.0,
       spin: new THREE.Vector3(),
-      color: new THREE.Color('#4ade80'),
+      color: new THREE.Color(getBillStyle(0).color),
     });
   }
 
@@ -4194,6 +4210,26 @@ export function buildMallWorld(scene) {
     }
   }
 
+  let lastTruckBillTier = 0;
+
+  function setBillStyle(billSizeLevel = 0) {
+    const tier = Math.max(0, Math.floor(billSizeLevel || 0));
+    if (tier === lastTruckBillTier) return;
+    lastTruckBillTier = tier;
+    const style = getBillStyle(tier);
+    const { cashTopMat, bandMat } = truck.userData;
+    if (cashTopMat) {
+      if (cashTopMat.map) cashTopMat.map.dispose();
+      cashTopMat.map = makeTruckCashTopTexture(style);
+      cashTopMat.emissive.set(style.color);
+      cashTopMat.needsUpdate = true;
+    }
+    if (bandMat) {
+      bandMat.color.set(style.bandColor);
+      bandMat.emissive.set(style.bandColor);
+    }
+  }
+
   /**
    * Lässt den Geldberg im/am Transporter weitgehend linear zu den 50 Mrd. Huebenthalern schrumpfen!
    */
@@ -4585,6 +4621,7 @@ export function buildMallWorld(scene) {
     setShadowsEnabled,
     setTruckCrashProgress,
     spawnGlassBurst,
+    setBillStyle,
     updateTruckCashVisual,
     spawnGoldCase,
     clearGoldCase,

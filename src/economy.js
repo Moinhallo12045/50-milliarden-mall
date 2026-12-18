@@ -116,6 +116,63 @@ export const DEFAULT_BOT_NAMES = [
   'Rild-Runner',
 ];
 
+// Zuweisbare Crew-Aufgaben (gelten für ALLE Bots inkl. Thomas!)
+export const BOT_ROLES = {
+  allrounder: {
+    id: 'allrounder',
+    label: 'Allrounder',
+    shortLabel: 'Alle',
+    icon: '🧭',
+    desc: 'Beliefert stets den stärksten freigeschalteten Laden (EG & OG).',
+  },
+  egOnly: {
+    id: 'egOnly',
+    label: 'EG-Läden',
+    shortLabel: 'Nur EG',
+    icon: '🏬',
+    desc: 'Konzentriert sich auf den stärksten Laden im Erdgeschoss.',
+  },
+  ogOnly: {
+    id: 'ogOnly',
+    label: 'OG-Läden',
+    shortLabel: 'Nur OG',
+    icon: '🚀',
+    desc: 'Beliefert den stärksten OG-Laden (solange OG gesperrt ist: bester EG-Laden).',
+  },
+  flashHunter: {
+    id: 'flashHunter',
+    label: 'Flash-Sale-Jäger',
+    shortLabel: 'Flash-Sale',
+    icon: '🔥',
+    desc: 'Sprintet bei aktivem VIP-Flash-Sale sofort zum Sale-Laden (sonst stärkster Laden).',
+  },
+};
+
+export const BOT_ROLE_IDS = Object.keys(BOT_ROLES);
+export const DEFAULT_BOT_ROLES = DEFAULT_BOT_NAMES.map(() => 'allrounder');
+
+export function selectBotTargetShop(roleId, runSpent, activeFlashSaleShopId = null) {
+  const unlocked = SHOPS.filter((s) => isShopUnlocked(s, runSpent));
+  if (unlocked.length === 0) return SHOPS[0];
+
+  if (roleId === 'flashHunter' && activeFlashSaleShopId) {
+    const saleShop = unlocked.find((s) => s.id === activeFlashSaleShopId);
+    if (saleShop) return saleShop;
+  }
+
+  if (roleId === 'egOnly') {
+    const egShops = unlocked.filter((s) => s.floor === 1);
+    return egShops.length > 0 ? egShops[egShops.length - 1] : unlocked[unlocked.length - 1];
+  }
+
+  if (roleId === 'ogOnly') {
+    const ogShops = unlocked.filter((s) => s.floor === 2);
+    return ogShops.length > 0 ? ogShops[ogShops.length - 1] : unlocked[unlocked.length - 1];
+  }
+
+  return unlocked[unlocked.length - 1];
+}
+
 export const SHOPS = [
   {
     id: 'kiosk',
@@ -210,71 +267,178 @@ export const SHOPS = [
   },
 ];
 
-// 5 versteckte Mall-Akten in EG & OG -> Mini-Lore, +5 % Kasse je Akte & Schlüssel zum 2. Ending!
+// 5 versteckte Mall-Akten in EG & OG -> lesbare Dokumente, +5 % Kasse je Akte & Schlüssel zum 2. Ending
 export const MALL_RELICS = [
   {
     id: 'akte_van',
     number: 1,
+    docCode: 'AKTE-001',
+    stamp: 'EILIG',
     title: 'Lieferschein #001',
+    sender: 'Mall-Direktion · Logistikbüro',
+    subject: 'Sonderfahrt Geldtransporter · Einfahrt Süd',
     floor: 1,
     floorLabel: 'EG',
     x: -10.8,
     y: 0,
     z: 7.2,
-    hint: 'Im Erdgeschoss ganz links neben dem gecrashten Geldtransporter…',
+    hint: 'Irgendwo im Erdgeschoss.',
     lore: 'Absender: Mall-Direktion. Handschriftlicher Vermerk: „Bremsen defekt? Quatsch – wir wollten endlich eine Express-Lieferung direkt ins Foyer!“',
+    body: [
+      'Lieferumfang: 50.000.000.000 Huebenthaler (Euro-Sortierung, voll verladen).',
+      'Handschriftlicher Vermerk am Rand: „Bremsen defekt? Quatsch – wir wollten endlich eine Express-Lieferung direkt ins Foyer!“',
+      'Anmerkung des Fahrers: „Wenn das auffliegt, schieben wir es einfach auf die glatte Einfahrt.“',
+    ],
   },
   {
     id: 'akte_fountain',
     number: 2,
+    docCode: 'AKTE-002',
+    stamp: 'VERTRAULICH',
     title: 'Durchnässter Bauplan',
+    sender: 'Architekturbüro Mall-Nord',
+    subject: 'Grundriss Erdgeschoss · Westwand',
     floor: 1,
     floorLabel: 'EG',
     x: 0.0,
     y: 0,
     z: -38.8,
-    hint: 'Im Erdgeschoss plätschert es direkt hinter dem großen Brunnen…',
+    hint: 'Irgendwo im Erdgeschoss.',
     lore: 'Skizze am Rand: „Links hinter dem großen Huebenthaler-Poster liegt die alte Direktoren-Kammer. Der Durchgang bleibt für Eingeweihte offen.“',
+    body: [
+      'Der halb aufgeweichte Grundriss zeigt eine nachträglich verdeckte Nische an der Westwand im Erdgeschoss.',
+      'Randnotiz in roter Tinte: „Links hinter dem großen Huebenthaler-Poster liegt die alte Direktoren-Kammer. Der Durchgang bleibt für Eingeweihte offen.“',
+      'Ein Stempel bestätigt: „Zugang nicht vermauern – Reserve-Automat & Pult verbleiben im Raum.“',
+    ],
   },
   {
     id: 'akte_gucci',
     number: 3,
+    docCode: 'AKTE-003',
+    stamp: 'STRENG GEHEIM',
     title: 'Schwarze VIP-Quittung',
+    sender: 'Direktionskasse · Sonderposten',
+    subject: 'Jahreslieferung Göttertrunk · Sondervereinbarung',
     floor: 1,
     floorLabel: 'EG',
     x: -10.6,
     y: 0,
     z: -48.6,
-    hint: 'Ganz hinten links im Erdgeschoss, hinter der Gucci-Boutique…',
+    hint: 'Irgendwo im Erdgeschoss.',
     lore: 'Quittung über 12.000 Flaschen eiskalte Spezi – unterschrieben vom Polizeichef: „Gegen das Jahresabo drücken wir bei der Übernahme beide Augen zu.“',
+    body: [
+      'Beleg über 12.000 Flaschen eiskalte Spezi – vollständig bezahlt aus der Direktionskasse.',
+      'Gegengezeichnet vom Polizeichef: „Gegen das Jahresabo drücken wir bei der Übernahme beide Augen zu.“',
+      'Zusatzstempel: „Gültig bei Vorlage sämtlicher Beweisstücke am Pult der Direktion.“',
+    ],
   },
   {
     id: 'akte_balcony',
     number: 4,
+    docCode: 'AKTE-004',
+    stamp: 'INTERN',
     title: 'Thomas’ Pausen-Protokoll',
+    sender: 'Thomas · Bot #1 (Crew-Leitung)',
+    subject: 'Tätigkeitsbericht & Spezi-Pausen',
     floor: 2,
     floorLabel: 'OG',
     x: 0.0,
     y: 5.5,
     z: -23.4,
-    hint: 'Im 1. Obergeschoss vorne am Geländer mit Blick auf die Rolltreppen…',
+    hint: 'Irgendwo im 1. Obergeschoss.',
     lore: 'Thomas’ geheimer Bericht: „Alle denken, ich mache nur Spezi-Pausen – dabei verhandle ich heimlich den Kaufvertrag für die komplette Mall.“',
+    body: [
+      'Eintrag 14:07 Uhr: „Offiziell wieder kurze Spezi-Pause. Inoffiziell habe ich die letzten Klauseln im Obergeschoss geprüft.“',
+      'Notiz von Thomas: „Alle denken, ich mache nur Spezi-Pausen – dabei verhandle ich heimlich den Kaufvertrag für die komplette Mall.“',
+      'P.S.: „Stellvertretender Geschäftsführer klingt übrigens gar nicht so schlecht.“',
+    ],
   },
   {
     id: 'akte_space',
     number: 5,
+    docCode: 'AKTE-005',
+    stamp: 'NOTARIELL',
     title: 'Goldener Kaufvertrag',
+    sender: 'Notariat der 50-Milliarden-Mall',
+    subject: '§1 Übernahme-Klausel · Gesamteigentum',
     floor: 2,
     floorLabel: 'OG',
     x: 9.8,
     y: 5.5,
     z: -50.6,
-    hint: 'Ganz hinten im 1. Obergeschoss, rechts neben dem Raumfahrt-Kiosk…',
+    hint: 'Irgendwo im 1. Obergeschoss.',
     lore: '§1 Übernahme-Klausel: Wer alle 5 Akten zusammenführt und am Vertragspult in der Geheimkammer hinter dem Poster unterschreibt, übernimmt die ganze Mall!',
+    body: [
+      '§1 Übernahme-Klausel: Wer alle 5 Beweis-Akten zusammenführt und am Vertragspult in der geheimen Direktoren-Kammer hinter dem Poster unterschreibt, übernimmt die gesamte 50-Milliarden-Mall.',
+      '§2 Anzahlung: Erforderlich sind 1 Mio. Huebenthaler Run-Umsatz oder 50.000 Cashback als notarielle Sicherheitsleistung.',
+      '§3 Eigentümer-Bonus: Die neue Leitung erhält dauerhaft +25 % Ausgabetempo in allen Läden.',
+    ],
   },
 ];
 
 export const MALL_RELIC_IDS = MALL_RELICS.map((r) => r.id);
+
+// Einmalige Erst-Event-Erklärungen (pro Save-Slot in `meta.seenEvents` gespeichert)
+export const FIRST_TIME_EVENTS = {
+  goldCase: {
+    id: 'goldCase',
+    icon: '💼',
+    kicker: 'NEUES EVENT',
+    title: 'Goldkoffer gesichtet!',
+    text: 'Am Geldtransporter ist ein schwebender Goldkoffer erschienen. Schnapp ihn dir rechtzeitig für 5× Ausgabetempo an jeder Kasse!',
+    accent: 'brass',
+  },
+  flashSale: {
+    id: 'flashSale',
+    icon: '🔥',
+    kicker: 'NEUES EVENT',
+    title: 'VIP-Flash-Sale gestartet!',
+    text: 'Ein freigeschalteter Laden leuchtet jetzt gold-orange auf. Folge dem Pfeil oben für 4× Ausgabetempo und Extra-Cashback!',
+    accent: 'brass',
+  },
+  speziHype: {
+    id: 'speziHype',
+    icon: '🥤',
+    kicker: 'SYNERGIE AKTIV',
+    title: 'Thomas’ Spezi-Hype!',
+    text: 'Immer wenn Thomas seine Spezi-Pause einlegt, erhältst du jetzt 8 Sekunden lang +50 % Kassier-Tempo und +35 % Lauftempo!',
+    accent: 'emerald',
+  },
+  secretChamber: {
+    id: 'secretChamber',
+    icon: '🚪',
+    kicker: 'GEHEIMNIS ENTDECKT',
+    title: 'Versteckte Direktoren-Kammer!',
+    text: 'Du hast den geheimen Durchgang hinter dem Poster gefunden! Hier warten der Huebenthaler-Automat und ein mysteriöses Vertragspult.',
+    accent: 'brass',
+  },
+  firstShopUnlock: {
+    id: 'firstShopUnlock',
+    icon: '🛍️',
+    kicker: 'NEUER LADEN',
+    title: 'Erster neuer Laden geöffnet!',
+    text: 'Mit steigendem Umsatz öffnen sich stärkere Läden im Erd- und Obergeschoss – sie schlucken dein Bargeld um ein Vielfaches schneller.',
+    accent: 'emerald',
+  },
+  turboUnlocked: {
+    id: 'turboUnlocked',
+    icon: '⚡',
+    kicker: 'AKTIVE FÄHIGKEIT',
+    title: 'Turbo-Boost [Q] freigeschaltet!',
+    text: 'Drücke im Spiel [Q], um für kurze Zeit 3× Kassier-Tempo zu zünden – ideal in Kombination mit Flash-Sales oder Goldkoffern.',
+    accent: 'emerald',
+  },
+  endlessMode: {
+    id: 'endlessMode',
+    icon: '∞',
+    kicker: 'ENDLOS-MODUS',
+    title: 'Kein Polizei-Limit mehr!',
+    text: 'Du hast die 50 Milliarden geknackt! Im Endlos-Modus bleibt die Polizei draußen – gib weiter aus, sammle Cashback und brich deinen Rekord.',
+    accent: 'brass',
+  },
+};
+
+export const FIRST_TIME_EVENT_IDS = Object.keys(FIRST_TIME_EVENTS);
 
 // Mapping für Legacy-v3.0–v3.4-Spielstände (`start*` -> v4-Basis-IDs)
 export const LEGACY_START_UPGRADE_MAP = {
@@ -786,12 +950,12 @@ export const PERM_UPGRADES = {
   },
 
   // =========================================================================
-  // AST 4 (SW): AUTOMATION & CREW — 9 Knoten, Tiefe 5
+  // AST 4 (SW): AUTOMATION & CREW — 10 Knoten, Tiefe 5
   // =========================================================================
   conveyorEG: {
     id: 'conveyorEG',
-    name: 'EG-Fließbänder',
-    shortName: 'EG-Bänder',
+    name: 'EG-Einwurf-Trichter',
+    shortName: 'EG-Trichter',
     icon: '⚙️',
     currency: 'cashback',
     branch: 'automation',
@@ -799,7 +963,7 @@ export const PERM_UPGRADES = {
     parentId: null,
     x: 804,
     y: 444,
-    effectLabel: 'Schaltet EG-Fließbänder samt Band-Einwurfstation zum schnellen Abladen frei',
+    effectLabel: 'Baut den zentralen Einwurf-Trichter & schaltet Stufe 1 (Band) + Stufe 2 (Kaufmaschine) pro EG-Laden frei',
     baseCost: 650,
     factor: 1.0,
     maxLevel: 1,
@@ -815,15 +979,15 @@ export const PERM_UPGRADES = {
     parentId: 'conveyorEG',
     x: 628,
     y: 404,
-    effectLabel: 'Aktiviert den gläsernen Geld-Aufzug & die OG-Bänder ins Obergeschoss',
+    effectLabel: 'Aktiviert den Glas-Aufzug & schaltet Stufe 1 (Band) + Stufe 2 (Kaufmaschine) pro OG-Laden frei',
     baseCost: 4_500,
     factor: 1.0,
     maxLevel: 1,
   },
   fullAutomation: {
     id: 'fullAutomation',
-    name: 'Vollautomatik ab Van',
-    shortName: 'Vollautomatik',
+    name: 'Van-Ansaugbrücke',
+    shortName: 'Van-Brücke',
     icon: '🛸',
     currency: 'cashback',
     branch: 'automation',
@@ -831,7 +995,7 @@ export const PERM_UPGRADES = {
     parentId: 'moneyElevator',
     x: 452,
     y: 404,
-    effectLabel: 'Rohrpost & fliegende Geld-Drohnen liefern selbstständig ab Transporter (22 % Basis)',
+    effectLabel: 'Baut Van-Ansaugbrücke & Drohnen-Zentrale: schaltet Stufe 3 (Vollautomatik ab Van) pro Laden frei',
     baseCost: 24_000,
     factor: 1.0,
     maxLevel: 1,
@@ -901,6 +1065,22 @@ export const PERM_UPGRADES = {
     factor: 2.05,
     maxLevel: 4,
   },
+  crewControl: {
+    id: 'crewControl',
+    name: 'Crew-Kontrolle',
+    shortName: 'Crew-Kontrolle',
+    icon: '📋',
+    currency: 'cashback',
+    branch: 'automation',
+    tier: 3,
+    parentId: 'bots',
+    x: 452,
+    y: 472,
+    effectLabel: 'Schaltet den Tab „Crew-Kontrolle“ direkt im Terminal frei (Aufgaben & Namen für alle Bots inkl. Thomas)',
+    baseCost: 3_200,
+    factor: 1.0,
+    maxLevel: 1,
+  },
   speziFuel: {
     id: 'speziFuel',
     name: 'Spezi-Koffein',
@@ -911,7 +1091,7 @@ export const PERM_UPGRADES = {
     tier: 3,
     parentId: 'bots',
     x: 452,
-    y: 524,
+    y: 542,
     effectLabel: '+25 % Bot-Tempo, Kapazität & Kasse pro Level; verkürzt Thomas’ Spezi-Pausen (max. Lv. 3)',
     baseCost: 24,
     factor: 2.4,
@@ -927,7 +1107,7 @@ export const PERM_UPGRADES = {
     tier: 3,
     parentId: 'bots',
     x: 452,
-    y: 604,
+    y: 610,
     effectLabel: '+2 weitere NPC-Helfer pro Level (erweitert deine Crew von 4 auf bis zu 12 Bots)',
     baseCost: 55,
     factor: 2.3,
@@ -1013,17 +1193,18 @@ export const PERM_UPGRADES = {
 
 export const PERM_UPGRADE_IDS = Object.keys(PERM_UPGRADES);
 
+// Konsistente Euro-Banknoten-Farben (5 € Grau → 10 € Rot → 20 € Blau → 50 € Orange → 100 € Grün → 200 € Gelb → 500 € Violett) + Edel-Stufen
 export const BILL_TIERS = [
-  { label: '5', name: '5er-Schein', color: '#4ade80', bandColor: '#14532d' },
-  { label: '10', name: '10er-Schein', color: '#f87171', bandColor: '#7f1d1d' },
-  { label: '20', name: '20er-Schein', color: '#60a5fa', bandColor: '#1e3a8a' },
-  { label: '50', name: '50er-Schein', color: '#fb923c', bandColor: '#7c2d12' },
-  { label: '100', name: '100er-Schein', color: '#34d399', bandColor: '#064e3b' },
-  { label: '200', name: '200er-Schein', color: '#facc15', bandColor: '#713f12' },
-  { label: '500', name: '500er-Schein', color: '#c084fc', bandColor: '#581c87' },
-  { label: 'GOLD', name: 'Gold-Schein', color: '#fde047', bandColor: '#854d0e' },
-  { label: 'DIAMANT', name: 'Diamant-Schein', color: '#38bdf8', bandColor: '#0c4a6e' },
-  { label: 'PLATIN', name: 'Platin-Schein', color: '#f1f5f9', bandColor: '#334155' },
+  { label: '5', name: '5er-Schein', color: '#a8b3c2', bandColor: '#334155', euroColor: 'Grau' },
+  { label: '10', name: '10er-Schein', color: '#f87171', bandColor: '#7f1d1d', euroColor: 'Rot' },
+  { label: '20', name: '20er-Schein', color: '#60a5fa', bandColor: '#1e3a8a', euroColor: 'Blau' },
+  { label: '50', name: '50er-Schein', color: '#fb923c', bandColor: '#7c2d12', euroColor: 'Orange' },
+  { label: '100', name: '100er-Schein', color: '#4ade80', bandColor: '#14532d', euroColor: 'Grün' },
+  { label: '200', name: '200er-Schein', color: '#fde047', bandColor: '#854d0e', euroColor: 'Gelb' },
+  { label: '500', name: '500er-Schein', color: '#c084fc', bandColor: '#581c87', euroColor: 'Violett' },
+  { label: 'GOLD', name: 'Gold-Schein', color: '#f59e0b', bandColor: '#78350f', euroColor: 'Gold' },
+  { label: 'DIAMANT', name: 'Diamant-Schein', color: '#38bdf8', bandColor: '#0c4a6e', euroColor: 'Diamant' },
+  { label: 'PLATIN', name: 'Platin-Schein', color: '#f1f5f9', bandColor: '#334155', euroColor: 'Platin' },
 ];
 
 export function getSkillParentIds(upgradeId) {
@@ -1324,12 +1505,25 @@ export function getTotalBotCount(permUpgrades) {
   return Math.max(0, Math.min(DEFAULT_BOT_NAMES.length, Math.floor(raw)));
 }
 
+export function hasCrewControl(permUpgrades) {
+  return (permUpgrades?.crewControl ?? 0) >= 1;
+}
+
 export function getBotEfficiencyMultiplier(permUpgrades) {
   return 1 + 0.25 * (permUpgrades?.speziFuel ?? 0);
 }
 
 export function getThomasBreakDuration(permUpgrades) {
-  return Math.max(1.0, 3.2 - 0.7 * (permUpgrades?.speziFuel ?? 0));
+  // Thomas ist spürbar unzuverlässiger als spätere Crew-Bots (längere Pausen, erst durch Spezi-Koffein zähmbar)
+  return Math.max(1.6, 4.6 - 0.75 * (permUpgrades?.speziFuel ?? 0));
+}
+
+export function getThomasBreakCooldownRange(permUpgrades) {
+  const fuel = permUpgrades?.speziFuel ?? 0;
+  return {
+    min: 7.5 + fuel * 1.8,
+    max: 12.5 + fuel * 2.4,
+  };
 }
 
 export function getBotStats(permUpgrades, targetShop, buffs = null, meta = null) {
@@ -1357,6 +1551,136 @@ export function getLogisticsCapacityMultiplier(permUpgrades) {
   return 1 + 0.65 * (permUpgrades?.logisticsCapacity ?? 0);
 }
 
+export const SHOP_AUTO_MAX_LEVEL = 5;
+
+export const SHOP_AUTO_STAGE_DEFS = {
+  1: {
+    stage: 1,
+    key: 'stage1Level',
+    name: 'Band (Trichter → Laden)',
+    shortName: '1. Band',
+    icon: '➡️',
+    desc: 'Transportiert Geld vom Trichter in den 3D-Laden-Puffer (noch kein Kauf). Upgrades erhöhen das Band-Tempo.',
+  },
+  4: {
+    stage: 4,
+    key: 'bufferLevel',
+    name: 'Laden-Puffer',
+    shortName: 'Puffer',
+    icon: '📦',
+    desc: 'Vergrößert die maximale Geldmenge in der 3D-Ablageschale am Laden (+85 % Puffer-Kapazität pro Level).',
+  },
+  2: {
+    stage: 2,
+    key: 'stage2Level',
+    name: 'Kaufmaschine am Ende',
+    shortName: '2. Kaufmaschine',
+    icon: '🏧',
+    desc: 'Stellt eine 3D-Kaufmaschine ans Band-Ende, die den Laden-Puffer automatisch ausgibt. Upgrades erhöhen das Kassier-Tempo.',
+  },
+  3: {
+    stage: 3,
+    key: 'stage3Level',
+    name: 'Vollautomatik ab Van',
+    shortName: '3. Vollautomatik',
+    icon: '🛸',
+    desc: 'Liefert automatisch direkt vom Geldtransporter in die Kaufmaschine. Upgrades erhöhen den Van-Durchsatz.',
+  },
+};
+
+export const SHOP_AUTO_BASE_COSTS = {
+  kiosk: [180, 480, 2_400, 260],
+  sneaker: [900, 2_400, 9_500, 1_350],
+  electronics: [5_500, 14_000, 48_000, 7_800],
+  gucci: [38_000, 95_000, 290_000, 52_000],
+  supercar: [350_000, 900_000, 2_800_000, 490_000],
+  island: [8_000_000, 22_000_000, 75_000_000, 11_500_000],
+  space: [120_000_000, 320_000_000, 950_000_000, 175_000_000],
+};
+
+const SHOP_AUTO_STAGE_FACTORS = { 1: 2.25, 2: 2.45, 3: 2.65, 4: 2.15 };
+
+export function createDefaultShopAutomation() {
+  const out = {};
+  for (const shop of SHOPS) {
+    out[shop.id] = { stage1Level: 0, bufferLevel: 0, stage2Level: 0, stage3Level: 0 };
+  }
+  return out;
+}
+
+export function getShopAutoStageRequiredPerm(shopId, stage) {
+  const shop = getShopById(shopId);
+  if (!shop) return null;
+  if (stage === 3) return 'fullAutomation';
+  return shop.floor === 2 ? 'moneyElevator' : 'conveyorEG';
+}
+
+export function getShopAutoStageCost(shopId, stage, currentLevel = 0) {
+  const bases = SHOP_AUTO_BASE_COSTS[shopId];
+  if (!bases || stage < 1 || stage > 4) return Infinity;
+  const base = bases[stage - 1];
+  const factor = SHOP_AUTO_STAGE_FACTORS[stage] ?? 2.4;
+  return getUpgradeCost(base, factor, currentLevel);
+}
+
+export function isShopAutoStageUnlocked(shopId, stage, shopAutomation, permUpgrades) {
+  const shop = getShopById(shopId);
+  if (!shop || stage < 1 || stage > 4) return { ok: false, reason: 'invalid' };
+  const reqPerm = getShopAutoStageRequiredPerm(shopId, stage);
+  if (reqPerm && (permUpgrades?.[reqPerm] ?? 0) < 1) {
+    return { ok: false, reason: 'missing_infra', requiredPerm: reqPerm };
+  }
+  const entry = shopAutomation?.[shopId] ?? { stage1Level: 0, bufferLevel: 0, stage2Level: 0, stage3Level: 0 };
+  if ((stage === 2 || stage === 4) && (entry.stage1Level ?? 0) < 1) {
+    return { ok: false, reason: 'missing_prev_stage', requiredStage: 1 };
+  }
+  if (stage === 3 && (entry.stage2Level ?? 0) < 1) {
+    return { ok: false, reason: 'missing_prev_stage', requiredStage: 2 };
+  }
+  return { ok: true, reason: null };
+}
+
+export function getShopBufferCapacity(shop, stage1Level, permUpgrades = null, bufferLevel = 0) {
+  if (!shop || stage1Level < 1) return 0;
+  // Großzügiger Start-Puffer (36× Grund-Kassenrate) + eigenes Puffer-Upgrade (×1,85 pro Level) & Band-Skalierung
+  const bandBonus = 1 + (stage1Level - 1) * 0.25;
+  const bufMult = Math.pow(1.85, Math.max(0, bufferLevel ?? 0));
+  const capMult = getLogisticsCapacityMultiplier(permUpgrades);
+  return Math.round(shop.baseSpendRate * 36 * bandBonus * bufMult * capMult);
+}
+
+export function getShopBeltTransferRate(shop, stage1Level, permUpgrades = null, buffs = null, meta = null) {
+  if (!shop || stage1Level < 1) return 0;
+  const lvMult = 1 + (stage1Level - 1) * 0.45;
+  const speedMult = getLogisticsSpeedMultiplier(permUpgrades);
+  const checkoutShare = 1 + (getCheckoutMultiplier(permUpgrades, meta) - 1) * 0.35;
+  const boostShare = 1 + (getActiveBoostMultiplier(buffs, permUpgrades, shop.id) - 1) * 0.3;
+  return shop.baseSpendRate * 1.4 * lvMult * speedMult * checkoutShare * boostShare;
+}
+
+export function getShopBuyMachineRate(shop, stage2Level, permUpgrades = null, buffs = null, meta = null) {
+  if (!shop || stage2Level < 1) return 0;
+  const lvMult = 1 + (stage2Level - 1) * 0.55;
+  const speedMult = getLogisticsSpeedMultiplier(permUpgrades);
+  const checkoutShare = 1 + (getCheckoutMultiplier(permUpgrades, meta) - 1) * 0.42;
+  const boostShare = 1 + (getActiveBoostMultiplier(buffs, permUpgrades, shop.id) - 1) * 0.4;
+  return shop.baseSpendRate * 0.95 * lvMult * speedMult * checkoutShare * boostShare;
+}
+
+export function getShopFullAutoRate(shop, stage3Level, permUpgrades = null, buffs = null, meta = null) {
+  if (!shop || stage3Level < 1) return 0;
+  if ((permUpgrades?.fullAutomation ?? 0) < 1) return 0;
+  const quantumActive = (permUpgrades?.quantumLogistics ?? 0) >= 1;
+  // Stufe-3-Ausbau Lv. 1 -> Lv. 5 skaliert die Vollautomatik-Leistung von 45 % auf 101 % der vollen Logistik-Kapazität
+  const lvMult = 0.45 + (stage3Level - 1) * 0.14;
+  const baseShare = 0.18 + (permUpgrades?.logisticsCapacity ?? 0) * 0.085 + (quantumActive ? 0.14 : 0);
+  const speedMult = getLogisticsSpeedMultiplier(permUpgrades);
+  const capMult = getLogisticsCapacityMultiplier(permUpgrades);
+  const checkoutShare = 1 + (getCheckoutMultiplier(permUpgrades, meta) - 1) * 0.38;
+  const boostShare = 1 + (getActiveBoostMultiplier(buffs, permUpgrades, shop.id) - 1) * 0.35;
+  return shop.baseSpendRate * baseShare * lvMult * speedMult * capMult * checkoutShare * boostShare;
+}
+
 export function getEffectiveAutomationLevel(permUpgrades) {
   if ((permUpgrades?.conveyorEG ?? 0) < 1) return 0;
   if ((permUpgrades?.moneyElevator ?? 0) < 1) return 1;
@@ -1372,69 +1696,106 @@ export function getEffectiveAutomationLevel(permUpgrades) {
  * - `fullAutomation`: Vollautomatik ab Van (Rohrpost & Drohnen), verstärkt durch
  *   `logisticsSpeed`, `logisticsCapacity`, `quantumLogistics` & `synExpressLogistics`.
  */
-export function getAutomationStats(permUpgrades, runSpent, buffs = null, meta = null) {
+export function getAutomationStats(
+  permUpgrades,
+  runSpent = 0,
+  buffs = null,
+  meta = null,
+  shopAutomation = null,
+) {
   const beltsActive = (permUpgrades?.conveyorEG ?? 0) >= 1;
   const elevatorActive = beltsActive && (permUpgrades?.moneyElevator ?? 0) >= 1;
-  const fullAutoActive = elevatorActive && (permUpgrades?.fullAutomation ?? 0) >= 1;
-  const quantumActive = fullAutoActive && (permUpgrades?.quantumLogistics ?? 0) >= 1;
+  const fullAutoInfra = elevatorActive && (permUpgrades?.fullAutomation ?? 0) >= 1;
+  const quantumActive = fullAutoInfra && (permUpgrades?.quantumLogistics ?? 0) >= 1;
   const autoLv = getEffectiveAutomationLevel(permUpgrades);
-
-  let targetShop = SHOPS[0];
-  for (const shop of SHOPS) {
-    if (!isShopUnlocked(shop, runSpent)) continue;
-    if (!elevatorActive && shop.floor > 1) continue;
-    targetShop = shop;
-  }
+  const shopAuto = shopAutomation ?? meta?.shopAutomation ?? null;
 
   const speedMult = getLogisticsSpeedMultiplier(permUpgrades);
   const capacityMult = getLogisticsCapacityMultiplier(permUpgrades);
-  const checkoutMult = getCheckoutMultiplier(permUpgrades, meta);
-  const boostMult = getActiveBoostMultiplier(buffs, permUpgrades, targetShop?.id ?? null);
-
-  // Kontrollierte, spürbare Vollautomatik (0,18 Basis -> mit Drohnen-Schwarm Lv. 5 + Quanten-Logistik ~0,75)
-  const fullAutoBase = fullAutoActive
-    ? 0.18 + (permUpgrades?.logisticsCapacity ?? 0) * 0.085 + (quantumActive ? 0.14 : 0)
-    : 0;
-  const checkoutShare = 1 + (checkoutMult - 1) * 0.38;
-  const boostShare = 1 + (boostMult - 1) * 0.35;
-  const throughputPerSec = fullAutoActive
-    ? targetShop.baseSpendRate * fullAutoBase * speedMult * capacityMult * checkoutShare * boostShare
-    : 0;
-
-  const beltUnloadRate = beltsActive
-    ? targetShop.baseSpendRate *
-      (fullAutoActive ? 1.55 : elevatorActive ? 1.35 : 1.15) *
-      speedMult *
-      checkoutShare *
-      boostShare
-    : 0;
-
-  const autoUnloadRate = elevatorActive ? beltUnloadRate : 0;
   const tierRampSec = quantumActive ? AUTOMATION_TIER_RAMP_SEC * 0.5 : AUTOMATION_TIER_RAMP_SEC;
 
-  const stageLabel = quantumActive
-    ? 'Quanten-Logistik (ab Van)'
-    : fullAutoActive
-      ? 'Vollautomatik (ab Van)'
-      : elevatorActive
-        ? 'Teilautomatik (Bänder & Aufzug)'
-        : beltsActive
-          ? 'Teilautomatik (EG-Bänder)'
-          : getTotalBotCount(permUpgrades) > 0
-            ? 'Helfer-Bots aktiv'
-            : 'Handarbeit';
+  // Ermittle alle freigeschalteten Läden mit individuell gekauften Automatik-Stufen (Stufe 1 / 2 / 3)
+  let highestBandShop = null;
+  let highestMachineShop = null;
+  let highestFullAutoShop = null;
+  let stage1Count = 0;
+  let stage2Count = 0;
+  let stage3Count = 0;
+  let totalFullAutoThroughput = 0;
+  let totalMachineRate = 0;
+
+  if (shopAuto) {
+    for (const shop of SHOPS) {
+      const entry = shopAuto[shop.id];
+      if (!entry) continue;
+      const s1 = entry.stage1Level ?? 0;
+      const s2 = entry.stage2Level ?? 0;
+      const s3 = entry.stage3Level ?? 0;
+      const floorAllowed = shop.floor === 1 ? beltsActive : elevatorActive;
+      if (floorAllowed && s1 >= 1) stage1Count += 1;
+      if (floorAllowed && s1 >= 1 && s2 >= 1) stage2Count += 1;
+      if (fullAutoInfra && s1 >= 1 && s2 >= 1 && s3 >= 1) stage3Count += 1;
+
+      if (!isShopUnlocked(shop, runSpent)) continue;
+      if (floorAllowed && s1 >= 1) {
+        highestBandShop = shop;
+      }
+      if (floorAllowed && s1 >= 1 && s2 >= 1) {
+        highestMachineShop = shop;
+        totalMachineRate += getShopBuyMachineRate(shop, s2, permUpgrades, buffs, meta);
+      }
+      if (fullAutoInfra && s1 >= 1 && s2 >= 1 && s3 >= 1) {
+        highestFullAutoShop = shop;
+        totalFullAutoThroughput += getShopFullAutoRate(shop, s3, permUpgrades, buffs, meta);
+      }
+    }
+  }
+
+  const targetShop = highestFullAutoShop ?? highestMachineShop ?? highestBandShop ?? SHOPS[0];
+  const targetStage1Lv = highestBandShop ? (shopAuto?.[highestBandShop.id]?.stage1Level ?? 0) : 0;
+  const beltUnloadRate =
+    highestBandShop && targetStage1Lv >= 1
+      ? getShopBeltTransferRate(highestBandShop, targetStage1Lv, permUpgrades, buffs, meta)
+      : 0;
+  const autoUnloadRate = elevatorActive ? beltUnloadRate : 0;
+  const fullAutoActive = fullAutoInfra && stage3Count > 0;
+  const throughputPerSec = totalFullAutoThroughput;
+
+  const stageLabel =
+    quantumActive && stage3Count > 0
+      ? `Quanten-Logistik (${stage3Count}/7 Vollauto)`
+      : stage3Count > 0
+        ? `Vollautomatik (${stage3Count}/7 Läden)`
+        : stage2Count > 0
+          ? `Kaufmaschinen (${stage2Count}/7 Läden)`
+          : stage1Count > 0
+            ? `Trichter-Bänder (${stage1Count}/7 Läden)`
+            : beltsActive
+              ? 'Trichter bereit (Läden freischalten!)'
+              : getTotalBotCount(permUpgrades) > 0
+                ? 'Helfer-Bots aktiv'
+                : 'Handarbeit';
 
   return {
     level: autoLv,
     beltsActive,
+    egSplittersActive: elevatorActive,
     elevatorActive,
+    fullAutoInfra,
     fullAutoActive,
     quantumActive,
+    stage1Count,
+    stage2Count,
+    stage3Count,
+    highestBandShop,
+    highestMachineShop,
+    highestFullAutoShop,
     stageLabel,
     targetShop,
     speedMult,
     capacityMult,
     throughputPerSec,
+    totalMachineRate,
     beltUnloadRate,
     autoUnloadRate,
     tierRampSec,
@@ -1454,20 +1815,29 @@ export function computeCollectionProgress(meta) {
   );
   const unlockedSynergies = SYNERGY_NODE_IDS.filter((id) => (perm[id] ?? 0) >= 1).length;
 
+  const secretTakeoverDone = Boolean(meta?.secretEndingUnlocked);
+  const slotDone = (meta?.totalSlotSpins ?? 0) >= 1;
+
   const endings = [
     {
       id: 'ending_50b',
       icon: '🏆',
       title: '50-Milliarden-Sieg',
       desc: 'Gib 50 Mrd. Huebenthaler in einem Run aus, bevor die Polizei eintrifft.',
+      hint: 'Erreiche 50 Mrd. Huebenthaler Umsatz in einem einzigen Run.',
+      secret: false,
       done: (meta?.victories ?? 0) >= 1,
     },
     {
       id: 'ending_takeover',
-      icon: '🏛️',
-      title: 'Geheimes Ending: Mall-Übernahme',
-      desc: 'Finde alle 5 Mall-Akten und unterschreibe den Kaufvertrag in der Geheimkammer.',
-      done: Boolean(meta?.secretEndingUnlocked),
+      icon: secretTakeoverDone ? '🏛️' : '❓',
+      title: secretTakeoverDone ? 'Geheimes Ending: Mall-Übernahme' : '???',
+      desc: secretTakeoverDone
+        ? 'Alle 5 Mall-Akten zusammengeführt und die gesamte Mall übernommen.'
+        : 'Unentdecktes Geheimnis.',
+      hint: 'Unentdecktes Geheimnis.',
+      secret: true,
+      done: secretTakeoverDone,
     },
   ];
 
@@ -1477,6 +1847,8 @@ export function computeCollectionProgress(meta) {
       icon: '🔥',
       title: 'Schnäppchenjäger',
       desc: 'Ersten VIP-Flash-Sale (4× Tempo) in einem Laden abkassiert.',
+      hint: 'Hinweis: Nutze ein zeitlich begrenztes Laden-Angebot.',
+      secret: false,
       done: (meta?.flashSalesClaimed ?? 0) >= 1,
     },
     {
@@ -1484,6 +1856,8 @@ export function computeCollectionProgress(meta) {
       icon: '🤖',
       title: 'Thomas ist am Start',
       desc: 'Ersten Helfer-Bot (Thomas) im Skilltree angeheuert.',
+      hint: 'Hinweis: Heuere im Skilltree den ersten Helfer an.',
+      secret: false,
       done: getTotalBotCount(perm) >= 1,
     },
     {
@@ -1491,6 +1865,8 @@ export function computeCollectionProgress(meta) {
       icon: '👥',
       title: 'Volle 12er-Crew',
       desc: 'Alle 12 Mitläufer-Bots gleichzeitig im Team.',
+      hint: 'Hinweis: Baue deine Mitläufer-Crew bis zum Maximum aus.',
+      secret: false,
       done: getTotalBotCount(perm) >= DEFAULT_BOT_NAMES.length,
     },
     {
@@ -1498,6 +1874,8 @@ export function computeCollectionProgress(meta) {
       icon: '🛸',
       title: 'Vollautomatik aktiv',
       desc: 'Rohrpost & fliegende Geld-Drohnen ab Van freigeschaltet.',
+      hint: 'Hinweis: Automatisiere den Geldfluss bis zur höchsten Stufe.',
+      secret: false,
       done: (perm.fullAutomation ?? 0) >= 1,
     },
     {
@@ -1505,20 +1883,28 @@ export function computeCollectionProgress(meta) {
       icon: '🔗',
       title: 'Synergie-Meister',
       desc: 'Alle 4 goldenen Ast-Synergien im Skilltree verknüpft.',
+      hint: 'Hinweis: Verbinde alle vier Brücken zwischen den Skilltree-Ästen.',
+      secret: false,
       done: unlockedSynergies >= SYNERGY_NODE_IDS.length,
     },
     {
       id: 'ms_slot',
-      icon: '🎰',
-      title: 'Geheimkammer-Zocker',
-      desc: 'Am versteckten Huebenthaler-Automaten hinter dem Poster gespielt.',
-      done: (meta?.totalSlotSpins ?? 0) >= 1,
+      icon: slotDone ? '🎰' : '❓',
+      title: slotDone ? 'Geheimkammer-Zocker' : '???',
+      desc: slotDone
+        ? 'Am versteckten Huebenthaler-Automaten gespielt.'
+        : 'Unentdecktes Geheimnis.',
+      hint: 'Unentdecktes Geheimnis.',
+      secret: true,
+      done: slotDone,
     },
     {
       id: 'ms_sub60',
       icon: '⚡',
       title: 'Sub-60-Speedrunner',
       desc: '50 Milliarden Huebenthaler unter 01:00.0 ausgegeben.',
+      hint: 'Hinweis: Knacke das 50-Mrd.-Ziel in unter einer Minute.',
+      secret: false,
       done: meta?.bestVictorySeconds !== null && meta?.bestVictorySeconds < SPEEDRUN_TARGET_SECONDS,
     },
     {
@@ -1526,6 +1912,8 @@ export function computeCollectionProgress(meta) {
       icon: '👑',
       title: 'Sub-30-Endgame-Legende',
       desc: '50 Milliarden Huebenthaler unter 00:30.0 ausgegeben.',
+      hint: 'Hinweis: Knacke das 50-Mrd.-Ziel in Rekordzeit unter 30 Sekunden.',
+      secret: false,
       done: meta?.bestVictorySeconds !== null && meta?.bestVictorySeconds < SPEEDRUN_LEGEND_SECONDS,
     },
   ];

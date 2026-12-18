@@ -20,7 +20,10 @@ import {
 import { checkForAppUpdate } from './updates.js';
 import {
   BILL_TIERS,
+  BOT_ROLES,
+  BOT_ROLE_IDS,
   DEFAULT_BOT_NAMES,
+  DEFAULT_BOT_ROLES,
   GOAL_AMOUNT,
   LOCKED_FIRST_BOT_NAME,
   MALL_PHANTOM_DELAY_BONUS,
@@ -31,6 +34,8 @@ import {
   SECRET_DEAL_MIN_CASHBACK,
   SECRET_DEAL_MIN_RUN_SPENT,
   SHOPS,
+  SHOP_AUTO_MAX_LEVEL,
+  SHOP_AUTO_STAGE_DEFS,
   SKILLTREE_STAGE,
   SKILL_BRANCHES,
   SLOT_MAX_SPINS_PER_RUN,
@@ -61,7 +66,12 @@ import {
   getPermUpgradeCost,
   getPickupRate,
   getRunDuration,
+  getShopAutoStageCost,
+  getShopBeltTransferRate,
+  getShopBufferCapacity,
+  getShopBuyMachineRate,
   getShopById,
+  getShopFullAutoRate,
   getShopSpendRate,
   getSkillParentIds,
   getSprintMultiplier,
@@ -69,7 +79,9 @@ import {
   getTotalBotCount,
   getTurboConfig,
   getWalkSpeed,
+  hasCrewControl,
   isPermUpgradeUnlocked,
+  isShopAutoStageUnlocked,
   isShopUnlocked,
 } from './economy.js';
 
@@ -243,24 +255,38 @@ export function createUIController({
   onCloseUpgrades,
   onBuyPermUpgrade,
   onBuyMaxPermUpgrade,
+  onBuyShopAutoStage,
   onRespecKronkorken,
   onBotNameChange,
+  onBotRoleChange,
+  onAllBotRolesChange,
   onToggleMute,
   onVolumeChange,
   onSensitivityChange,
   onThemeChange,
   onFpsLimitChange,
+  onInputModeChange,
   onToggleGraphics,
+  onTouchMove,
+  onTouchLook,
+  onTouchInteract,
+  onTouchTurbo,
+  onTouchSkilltree,
+  onTouchPause,
   onEarlyPrestige,
   onContinueEndless,
   onVictoryPrestige,
   onOpenTitlePrestige,
   onResetSave,
+  onSelectSlot,
+  onWipeSlot,
   onSpinSlotmachine,
   onCloseSlotmachine,
   onSignSecretDeal,
   onCloseSecretDeal,
   onCloseCollection,
+  onCloseEventModal,
+  onCloseRelicDoc,
   onQuitApp,
 }) {
   const el = {
@@ -323,6 +349,7 @@ export function createUIController({
     // Hauptmenü
     overlayTitle: document.getElementById('overlay-title'),
     titlePbBanner: document.getElementById('title-pb-banner'),
+    titleSlotsBar: document.getElementById('title-slots-bar'),
     titleSaveSummary: document.getElementById('title-save-summary'),
     titleUpdateBanner: document.getElementById('title-update-banner'),
     titleUpdateTitle: document.getElementById('title-update-title'),
@@ -365,6 +392,10 @@ export function createUIController({
     btnFeedbackRefresh: document.getElementById('btn-feedback-refresh'),
     feedbackInboxStatus: document.getElementById('feedback-inbox-status'),
     feedbackInboxList: document.getElementById('feedback-inbox-list'),
+    feedbackInboxPager: document.getElementById('feedback-inbox-pager'),
+    btnInboxPrev: document.getElementById('btn-inbox-prev'),
+    btnInboxNext: document.getElementById('btn-inbox-next'),
+    feedbackInboxPageLabel: document.getElementById('feedback-inbox-page-label'),
     feedbackModeNote: document.getElementById('feedback-mode-note'),
     feedbackForm: document.getElementById('feedback-form'),
     feedbackTitle: document.getElementById('feedback-title'),
@@ -384,10 +415,15 @@ export function createUIController({
     // Einstellungen & Bot-Namen Modal
     overlaySettings: document.getElementById('overlay-settings'),
     btnCloseSettings: document.getElementById('btn-close-settings'),
+    tabSettingsGeneral: document.getElementById('tab-settings-general'),
+    tabSettingsCrew: document.getElementById('tab-settings-crew'),
+    settingsPaneGeneral: document.getElementById('settings-pane-general'),
+    settingsPaneCrew: document.getElementById('settings-pane-crew'),
     settingVolume: document.getElementById('setting-volume'),
     settingVolumeVal: document.getElementById('setting-volume-val'),
     settingSens: document.getElementById('setting-sens'),
     settingSensVal: document.getElementById('setting-sens-val'),
+    settingInputVal: document.getElementById('setting-input-val'),
     settingThemeVal: document.getElementById('setting-theme-val'),
     settingFpsVal: document.getElementById('setting-fps-val'),
     btnSettingsMute: document.getElementById('btn-settings-mute'),
@@ -422,6 +458,7 @@ export function createUIController({
     // Pause Overlay
     overlayPause: document.getElementById('overlay-pause'),
     btnResume: document.getElementById('btn-resume'),
+    btnPauseCrew: document.getElementById('btn-pause-crew'),
     btnPauseCollection: document.getElementById('btn-pause-collection'),
     btnPauseCollectionBadge: document.getElementById('btn-pause-collection-badge'),
     btnPauseSettings: document.getElementById('btn-pause-settings'),
@@ -441,6 +478,26 @@ export function createUIController({
     prestigeBestRun: document.getElementById('prestige-best-run'),
     prestigeBotSpent: document.getElementById('prestige-bot-spent'),
     btnRespecKk: document.getElementById('btn-respec-kk'),
+    tabViewSkilltree: document.getElementById('tab-view-skilltree'),
+    tabViewLogistics: document.getElementById('tab-view-logistics'),
+    tabViewCrew: document.getElementById('tab-view-crew'),
+    skilltreeLegend: document.getElementById('skilltree-legend'),
+    skilltreeKkLockChip: document.getElementById('skilltree-kk-lock-chip'),
+    shopLogisticsPane: document.getElementById('shop-logistics-pane'),
+    btnLogFloorEg: document.getElementById('btn-log-floor-eg'),
+    btnLogFloorOg: document.getElementById('btn-log-floor-og'),
+    shopLogisticsGrid: document.getElementById('shop-logistics-grid'),
+    terminalCrewPane: document.getElementById('terminal-crew-pane'),
+    terminalCrewLocked: document.getElementById('terminal-crew-locked'),
+    terminalCrewUnlocked: document.getElementById('terminal-crew-unlocked'),
+    btnJumpCrewControl: document.getElementById('btn-jump-crew-control'),
+    terminalCrewCountPill: document.getElementById('terminal-crew-count-pill'),
+    terminalCrewGrid: document.getElementById('terminal-crew-grid'),
+    terminalCrewPager: document.getElementById('terminal-crew-pager'),
+    btnTermCrewPrev: document.getElementById('btn-term-crew-prev'),
+    btnTermCrewNext: document.getElementById('btn-term-crew-next'),
+    terminalCrewPageLabel: document.getElementById('terminal-crew-page-label'),
+    terminalCrewAllBtns: Array.from(document.querySelectorAll('.terminal-crew-all-btn')),
     btnSkilltreeCollection: document.getElementById('btn-skilltree-collection'),
     skilltreeBoard: document.getElementById('skilltree-board'),
     skilltreeStage: document.getElementById('skilltree-stage'),
@@ -467,6 +524,10 @@ export function createUIController({
     // Trophäen- & Sammel-Buch Modal
     overlayCollection: document.getElementById('overlay-collection'),
     btnCloseCollection: document.getElementById('btn-close-collection'),
+    colTabBtns: Array.from(document.querySelectorAll('.col-tab-btn')),
+    colPaneOverview: document.getElementById('col-pane-overview'),
+    colPaneRelics: document.getElementById('col-pane-relics'),
+    colPaneMilestones: document.getElementById('col-pane-milestones'),
     collectionPctPill: document.getElementById('collection-pct-pill'),
     collectionProgressFill: document.getElementById('collection-progress-fill'),
     colEndingsCount: document.getElementById('col-endings-count'),
@@ -502,6 +563,51 @@ export function createUIController({
     victoryKk: document.getElementById('victory-kk'),
     btnVictoryEndless: document.getElementById('btn-victory-endless'),
     btnVictoryPrestige: document.getElementById('btn-victory-prestige'),
+
+    // Erst-Event-Pause-Modal
+    overlayEventModal: document.getElementById('overlay-event-modal'),
+    eventModalIcon: document.getElementById('event-modal-icon'),
+    eventModalKicker: document.getElementById('event-modal-kicker'),
+    eventModalTitle: document.getElementById('event-modal-title'),
+    eventModalText: document.getElementById('event-modal-text'),
+    btnCloseEventModal: document.getElementById('btn-close-event-modal'),
+
+    // Lesbare Mall-Akte Dokument-Modal
+    overlayRelicDoc: document.getElementById('overlay-relic-doc'),
+    relicDocCode: document.getElementById('relic-doc-code'),
+    relicDocFloor: document.getElementById('relic-doc-floor'),
+    relicDocProgress: document.getElementById('relic-doc-progress'),
+    relicDocStamp: document.getElementById('relic-doc-stamp'),
+    relicDocTitle: document.getElementById('relic-doc-title'),
+    relicDocSender: document.getElementById('relic-doc-sender'),
+    relicDocSubject: document.getElementById('relic-doc-subject'),
+    relicDocBody: document.getElementById('relic-doc-body'),
+    relicDocBonus: document.getElementById('relic-doc-bonus'),
+    relicDocFootNote: document.getElementById('relic-doc-foot-note'),
+    btnCloseRelicDoc: document.getElementById('btn-close-relic-doc'),
+
+    // Crew-Aufgaben-Panel
+    overlayCrewRoles: document.getElementById('overlay-crew-roles'),
+    crewRolesCountPill: document.getElementById('crew-roles-count-pill'),
+    crewRolesGrid: document.getElementById('crew-roles-grid'),
+    crewRolesPager: document.getElementById('crew-roles-pager'),
+    btnCrewPrev: document.getElementById('btn-crew-prev'),
+    btnCrewNext: document.getElementById('btn-crew-next'),
+    crewRolesPageLabel: document.getElementById('crew-roles-page-label'),
+    btnCloseCrewRoles: document.getElementById('btn-close-crew-roles'),
+    crewAllRoleBtns: Array.from(document.querySelectorAll('.crew-all-role-btn')),
+
+    // Touch-Controls & Phone-Querformat-Overlay
+    touchControls: document.getElementById('touch-controls'),
+    touchLookPad: document.getElementById('touch-look-pad'),
+    touchJoystickBase: document.getElementById('touch-joystick-base'),
+    touchJoystickKnob: document.getElementById('touch-joystick-knob'),
+    btnTouchPause: document.getElementById('btn-touch-pause'),
+    btnTouchCollection: document.getElementById('btn-touch-collection'),
+    btnTouchSkilltree: document.getElementById('btn-touch-skilltree'),
+    btnTouchTurbo: document.getElementById('btn-touch-turbo'),
+    btnTouchInteract: document.getElementById('btn-touch-interact'),
+    overlayRotatePhone: document.getElementById('overlay-rotate-phone'),
   };
 
   // Initialisiere statische Kronkorken-SVG-Embleme
@@ -517,14 +623,31 @@ export function createUIController({
 
   let resetConfirmArmed = false;
   let resetConfirmTimerId = null;
+  let armedWipeSlot = -1;
+  let armedWipeSlotTimerId = null;
   let menuConfirmArmed = false;
   let menuConfirmTimerId = null;
   let selectedSkillId = 'capacity';
+  let clickedSkillId = null;
+  let justBoughtSkillId = null;
+  let justBoughtTimerId = null;
+  let workshopView = 'skilltree'; // 'skilltree' | 'logistics'
+  let logisticsFloor = 1; // 1 (EG) | 2 (OG)
   let howtoOpen = false;
   let settingsOpen = false;
+  let settingsTab = 'general';
   let creditsOpen = false;
   let feedbackOpen = false;
+  let feedbackInboxPage = 0;
   let collectionOpen = false;
+  let collectionTab = 'overview';
+  let crewRolesOpen = false;
+  let crewRolesPage = 0;
+  let eventModalOpen = false;
+  let relicDocOpen = false;
+  let relicDocFromCollection = false;
+  let touchModeActive = false;
+  let needsLandscapeLock = false;
   let feedbackCategory = 'bug';
   let feedbackSubmitting = false;
   let lastFeedbackSentAt = 0;
@@ -554,11 +677,22 @@ export function createUIController({
 
   function syncPauseSubModalVisibility() {
     if (gameState.phase !== 'paused') return;
-    const anySub = howtoOpen || settingsOpen || creditsOpen || feedbackOpen || collectionOpen;
+    const anySub =
+      howtoOpen ||
+      settingsOpen ||
+      creditsOpen ||
+      feedbackOpen ||
+      collectionOpen ||
+      crewRolesOpen ||
+      eventModalOpen ||
+      relicDocOpen;
     el.overlayPause.classList.toggle('hidden', anySub);
   }
 
   function getOpenSubModal() {
+    if (relicDocOpen) return 'relicDoc';
+    if (eventModalOpen) return 'event';
+    if (crewRolesOpen) return 'crewRoles';
     if (collectionOpen) return 'collection';
     if (feedbackOpen) return 'feedback';
     if (creditsOpen) return 'credits';
@@ -568,11 +702,248 @@ export function createUIController({
   }
 
   function closeSubModal(modalName = getOpenSubModal()) {
-    if (modalName === 'collection') closeCollection();
+    if (modalName === 'relicDoc') closeRelicDoc();
+    else if (modalName === 'event') closeEventModal();
+    else if (modalName === 'crewRoles') closeCrewRoles();
+    else if (modalName === 'collection') closeCollection();
     else if (modalName === 'feedback') closeFeedback();
     else if (modalName === 'credits') closeCredits();
     else if (modalName === 'settings') closeSettings();
     else if (modalName === 'howto') closeHowto();
+  }
+
+  function setSettingsTab(tab) {
+    settingsTab = tab === 'crew' ? 'crew' : 'general';
+    el.tabSettingsGeneral?.classList.toggle('active', settingsTab === 'general');
+    el.tabSettingsCrew?.classList.toggle('active', settingsTab === 'crew');
+    el.tabSettingsGeneral?.setAttribute('aria-selected', settingsTab === 'general' ? 'true' : 'false');
+    el.tabSettingsCrew?.setAttribute('aria-selected', settingsTab === 'crew' ? 'true' : 'false');
+    el.settingsPaneGeneral?.classList.toggle('hidden', settingsTab !== 'general');
+    el.settingsPaneCrew?.classList.toggle('hidden', settingsTab !== 'crew');
+  }
+
+  function setCollectionTab(tab) {
+    collectionTab = tab === 'relics' || tab === 'milestones' ? tab : 'overview';
+    el.colTabBtns?.forEach((btn) => {
+      const active = btn.dataset.colTab === collectionTab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    el.colPaneOverview?.classList.toggle('hidden', collectionTab !== 'overview');
+    el.colPaneRelics?.classList.toggle('hidden', collectionTab !== 'relics');
+    el.colPaneMilestones?.classList.toggle('hidden', collectionTab !== 'milestones');
+  }
+
+  function renderCrewRolesModal() {
+    if (!el.crewRolesGrid) return;
+    const { meta } = gameState;
+    const activeCount = getTotalBotCount(meta.permUpgrades);
+    const controlUnlocked = hasCrewControl(meta.permUpgrades);
+    if (el.crewRolesCountPill) {
+      el.crewRolesCountPill.textContent = controlUnlocked
+        ? `${activeCount} / ${DEFAULT_BOT_NAMES.length} aktiv`
+        : '🔒 Crew-Kontrolle nötig';
+    }
+
+    el.crewAllRoleBtns?.forEach((btn) => {
+      btn.disabled = !controlUnlocked;
+    });
+
+    if (!controlUnlocked) {
+      el.crewRolesGrid.textContent = '';
+      const lockBox = document.createElement('div');
+      lockBox.className = 'crew-locked-banner';
+      lockBox.style.gridColumn = '1 / -1';
+      lockBox.innerHTML =
+        '<div class="crew-locked-icon">📋🔒</div>' +
+        '<h3>Crew-Kontrolle im Skilltree freischalten</h3>' +
+        '<p class="muted-text">Ohne den Knoten <strong>📋 Crew-Kontrolle</strong> (hinter <em>Thomas &amp; Starter-Crew</em>) laufen alle Bots als Allrounder. Nach dem Freischalten steuerst du deine Crew direkt im Terminal – ohne pausieren zu müssen!</p>';
+      el.crewRolesGrid.appendChild(lockBox);
+      if (el.crewRolesPager) el.crewRolesPager.classList.add('hidden');
+      return;
+    }
+
+    const perPage = 6;
+    const totalPages = Math.max(1, Math.ceil(DEFAULT_BOT_NAMES.length / perPage));
+    crewRolesPage = Math.max(0, Math.min(totalPages - 1, crewRolesPage));
+    const startIdx = crewRolesPage * perPage;
+    const endIdx = Math.min(DEFAULT_BOT_NAMES.length, startIdx + perPage);
+
+    el.crewRolesGrid.textContent = '';
+    for (let i = startIdx; i < endIdx; i++) {
+      const unlocked = i < activeCount;
+      const botName = i === 0 ? LOCKED_FIRST_BOT_NAME : (meta.botNames[i] ?? DEFAULT_BOT_NAMES[i]);
+      const currentRole = meta.botRoles?.[i] ?? DEFAULT_BOT_ROLES[i] ?? 'allrounder';
+
+      const card = document.createElement('div');
+      card.className = `crew-role-card${unlocked ? '' : ' locked'}`;
+
+      const head = document.createElement('div');
+      head.className = 'crew-role-head';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'crew-role-name';
+      nameEl.textContent = i === 0 ? `🥤 #1 ${botName}` : `🤖 #${i + 1} ${botName}`;
+      const tagEl = document.createElement('span');
+      tagEl.className = 'crew-role-tag';
+      tagEl.textContent = unlocked
+        ? i === 0
+          ? 'Aktiv (macht Spezi-Pausen)'
+          : 'Aktiv'
+        : 'Noch im Skilltree freischalten';
+      head.append(nameEl, tagEl);
+
+      const pills = document.createElement('div');
+      pills.className = 'crew-role-pills';
+      for (const roleId of BOT_ROLE_IDS) {
+        const def = BOT_ROLES[roleId];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `crew-role-pill${currentRole === roleId ? ' active' : ''}`;
+        btn.textContent = `${def.icon} ${def.shortLabel}`;
+        btn.title = def.desc;
+        btn.addEventListener('click', () => {
+          onBotRoleChange?.(i, roleId);
+          renderCrewRolesModal();
+          renderTerminalCrewPane();
+        });
+        pills.appendChild(btn);
+      }
+
+      card.append(head, pills);
+      el.crewRolesGrid.appendChild(card);
+    }
+
+    if (el.crewRolesPager) {
+      el.crewRolesPager.classList.toggle('hidden', totalPages <= 1);
+      if (el.crewRolesPageLabel) {
+        el.crewRolesPageLabel.textContent = `Seite ${crewRolesPage + 1} / ${totalPages}`;
+      }
+      if (el.btnCrewPrev) el.btnCrewPrev.disabled = crewRolesPage <= 0;
+      if (el.btnCrewNext) el.btnCrewNext.disabled = crewRolesPage >= totalPages - 1;
+    }
+  }
+
+  function openCrewRoles() {
+    crewRolesOpen = true;
+    renderCrewRolesModal();
+    el.overlayCrewRoles?.classList.remove('hidden');
+    syncPauseSubModalVisibility();
+  }
+
+  function closeCrewRoles() {
+    if (!crewRolesOpen) return;
+    crewRolesOpen = false;
+    el.overlayCrewRoles?.classList.add('hidden');
+    syncPauseSubModalVisibility();
+  }
+
+  function syncDeviceProfile(profile) {
+    if (!profile) return;
+    touchModeActive = Boolean(profile.useTouchControls);
+    needsLandscapeLock = Boolean(profile.needsLandscape);
+    document.body.classList.toggle('touch-active', touchModeActive);
+    document.body.classList.toggle('device-phone', profile.deviceType === 'phone');
+    document.body.classList.toggle('device-tablet', profile.deviceType === 'tablet');
+    el.overlayRotatePhone?.classList.toggle('hidden', !needsLandscapeLock);
+    updateTouchControlsVisibility();
+  }
+
+  function updateTouchControlsVisibility() {
+    if (!el.touchControls) return;
+    const show =
+      touchModeActive &&
+      !needsLandscapeLock &&
+      gameState.phase === 'playing' &&
+      !getOpenSubModal();
+    el.touchControls.classList.toggle('hidden', !show);
+    if (!show) {
+      resetTouchJoystickVisual();
+      el.btnTouchInteract?.classList.remove('pressed');
+    }
+  }
+
+  function resetTouchJoystickVisual() {
+    if (el.touchJoystickKnob) {
+      el.touchJoystickKnob.style.transform = 'translate(0px, 0px)';
+    }
+  }
+
+  function openEventModal(eventDef, { customTitle = null, customText = null } = {}) {
+    if (!eventDef || !el.overlayEventModal) return;
+    eventModalOpen = true;
+    if (el.eventModalIcon) el.eventModalIcon.textContent = eventDef.icon || '✨';
+    if (el.eventModalKicker) {
+      el.eventModalKicker.textContent = eventDef.kicker || 'NEUES EVENT';
+      el.eventModalKicker.className = `tag ${eventDef.accent === 'emerald' ? 'tag-emerald' : 'tag-brass'}`;
+    }
+    if (el.eventModalTitle) el.eventModalTitle.textContent = customTitle || eventDef.title;
+    if (el.eventModalText) el.eventModalText.textContent = customText || eventDef.text;
+    el.overlayEventModal.classList.remove('hidden');
+    syncPauseSubModalVisibility();
+  }
+
+  function closeEventModal() {
+    if (!eventModalOpen) return;
+    eventModalOpen = false;
+    el.overlayEventModal?.classList.add('hidden');
+    syncPauseSubModalVisibility();
+    onCloseEventModal?.();
+  }
+
+  function openRelicDoc(relic, { fromCollection = false, isFirstFind = false } = {}) {
+    if (!relic || !el.overlayRelicDoc) return;
+    relicDocOpen = true;
+    relicDocFromCollection = Boolean(fromCollection);
+    const totalFound = gameState.meta.foundRelics.length;
+    if (el.relicDocCode) el.relicDocCode.textContent = relic.docCode || `AKTE-00${relic.number}`;
+    if (el.relicDocFloor) el.relicDocFloor.textContent = relic.floorLabel || 'EG';
+    if (el.relicDocProgress) {
+      el.relicDocProgress.textContent = `${totalFound} / ${MALL_RELICS.length} Akten`;
+    }
+    if (el.relicDocStamp) el.relicDocStamp.textContent = relic.stamp || 'VERTRAULICH';
+    if (el.relicDocTitle) el.relicDocTitle.textContent = `#${relic.number} · ${relic.title}`;
+    if (el.relicDocSender) el.relicDocSender.textContent = relic.sender || 'Mall-Direktion';
+    if (el.relicDocSubject) el.relicDocSubject.textContent = relic.subject || relic.title;
+    if (el.relicDocBody) {
+      el.relicDocBody.textContent = '';
+      const paragraphs = Array.isArray(relic.body) && relic.body.length > 0 ? relic.body : [relic.lore];
+      for (const line of paragraphs) {
+        const p = document.createElement('p');
+        p.textContent = line;
+        el.relicDocBody.appendChild(p);
+      }
+    }
+    if (el.relicDocBonus) {
+      if (isFirstFind && totalFound === 1) {
+        el.relicDocBonus.textContent =
+          '📄 Erste Mall-Akte entdeckt! Jede gefundene Akte verleiht dauerhaft +5 % Ausgabetempo und +3 Kronkorken.';
+      } else if (isFirstFind && totalFound >= MALL_RELICS.length) {
+        el.relicDocBonus.textContent =
+          '🏛️ Alle 5 Mall-Akten vollständig! (+5 % Ausgabetempo & +3 Kronkorken)';
+      } else if (isFirstFind) {
+        el.relicDocBonus.textContent =
+          `✓ Dauerhafter Bonus freigeschaltet: +5 % Ausgabetempo & +3 Kronkorken (${totalFound}/${MALL_RELICS.length})`;
+      } else {
+        el.relicDocBonus.textContent = '✓ Dauerhaft aktiv: +5 % Ausgabetempo in allen Läden';
+      }
+    }
+    if (el.relicDocFootNote) {
+      el.relicDocFootNote.textContent = fromCollection
+        ? 'Aus dem Trophäen- & Geheimnisse-Buch geöffnet.'
+        : 'Der Timer ist pausiert. Jederzeit nachlesbar im Trophäen-Buch ([C]).';
+    }
+    el.overlayRelicDoc.classList.remove('hidden');
+    syncPauseSubModalVisibility();
+  }
+
+  function closeRelicDoc() {
+    if (!relicDocOpen) return;
+    const wasFromCollection = relicDocFromCollection;
+    relicDocOpen = false;
+    relicDocFromCollection = false;
+    el.overlayRelicDoc?.classList.add('hidden');
+    syncPauseSubModalVisibility();
+    onCloseRelicDoc?.({ fromCollection: wasFromCollection });
   }
 
   function updateCollectionBadges() {
@@ -602,18 +973,19 @@ export function createUIController({
     if (el.colEndingsList) {
       el.colEndingsList.textContent = '';
       for (const ending of progress.endings) {
+        const isHiddenSecret = Boolean(ending.secret && !ending.done);
         const item = document.createElement('div');
-        item.className = `collection-item${ending.done ? ' done' : ''}`;
+        item.className = `collection-item${ending.done ? ' done' : ''}${isHiddenSecret ? ' secret-locked' : ''}`;
         const head = document.createElement('div');
         head.className = 'collection-item-head';
         const t = document.createElement('span');
         t.textContent = `${ending.icon} ${ending.title}`;
         const st = document.createElement('span');
-        st.textContent = ending.done ? '✓ Erreicht' : 'Offen';
+        st.textContent = ending.done ? '✓ Erreicht' : isHiddenSecret ? '???' : 'Offen';
         head.append(t, st);
         const desc = document.createElement('div');
         desc.className = 'collection-item-desc';
-        desc.textContent = ending.desc;
+        desc.textContent = ending.done ? ending.desc : (ending.hint || ending.desc);
         item.append(head, desc);
         el.colEndingsList.appendChild(item);
       }
@@ -623,21 +995,34 @@ export function createUIController({
       el.colRelicsList.textContent = '';
       for (const relic of MALL_RELICS) {
         const found = progress.foundRelics.includes(relic.id);
-        const item = document.createElement('div');
-        item.className = `collection-item${found ? ' done' : ''}`;
+        const item = document.createElement(found ? 'button' : 'div');
+        if (found) item.type = 'button';
+        item.className = `collection-item${found ? ' done clickable' : ' secret-locked'}`;
         const head = document.createElement('div');
         head.className = 'collection-item-head';
         const t = document.createElement('span');
         t.textContent = found
           ? `📄 #${relic.number} ${relic.title} (${relic.floorLabel})`
-          : `🔒 Geheime Akte #${relic.number} (${relic.floorLabel})`;
+          : `❓ Akte #${relic.number} — ???`;
         const st = document.createElement('span');
-        st.textContent = found ? '+5 % Kasse ✓' : 'Gesucht';
+        if (found) {
+          st.className = 'relic-read-tag';
+          st.textContent = '📖 Lesen';
+        } else {
+          st.textContent = 'Unentdeckt';
+        }
         head.append(t, st);
         const desc = document.createElement('div');
         desc.className = 'collection-item-desc';
-        desc.textContent = found ? relic.lore : `Hinweis: ${relic.hint}`;
+        desc.textContent = found
+          ? `${relic.subject || relic.title} • +5 % Kasse ✓`
+          : 'Unentdecktes Geheimnis in der Mall.';
         item.append(head, desc);
+        if (found) {
+          item.addEventListener('click', () => {
+            openRelicDoc(relic, { fromCollection: true, isFirstFind: false });
+          });
+        }
         el.colRelicsList.appendChild(item);
       }
     }
@@ -659,7 +1044,16 @@ export function createUIController({
         const done = idx <= progress.highestBillTier;
         const chip = document.createElement('span');
         chip.className = `collection-chip${done ? ' done' : ''}`;
-        chip.textContent = `${done ? '✓ ' : ''}${tier.name}`;
+        if (done) {
+          const dot = document.createElement('span');
+          dot.className = 'bill-swatch-dot';
+          dot.style.backgroundColor = tier.color;
+          dot.style.borderColor = tier.bandColor;
+          chip.appendChild(dot);
+          chip.appendChild(document.createTextNode(tier.name));
+        } else {
+          chip.textContent = tier.name;
+        }
         el.colBillsChips.appendChild(chip);
       });
     }
@@ -667,18 +1061,19 @@ export function createUIController({
     if (el.colMilestonesList) {
       el.colMilestonesList.textContent = '';
       for (const ms of progress.milestones) {
+        const isHiddenSecret = Boolean(ms.secret && !ms.done);
         const item = document.createElement('div');
-        item.className = `collection-item${ms.done ? ' done' : ''}`;
+        item.className = `collection-item${ms.done ? ' done' : ''}${isHiddenSecret ? ' secret-locked' : ''}`;
         const head = document.createElement('div');
         head.className = 'collection-item-head';
         const t = document.createElement('span');
         t.textContent = `${ms.icon} ${ms.title}`;
         const st = document.createElement('span');
-        st.textContent = ms.done ? '✓' : '○';
+        st.textContent = ms.done ? '✓' : isHiddenSecret ? '???' : '○';
         head.append(t, st);
         const desc = document.createElement('div');
         desc.className = 'collection-item-desc';
-        desc.textContent = ms.desc;
+        desc.textContent = ms.done ? ms.desc : (ms.hint || ms.desc);
         item.append(head, desc);
         el.colMilestonesList.appendChild(item);
       }
@@ -710,7 +1105,7 @@ export function createUIController({
     if (el.secretDealStory) {
       el.secretDealStory.textContent = check.relicsReady
         ? 'Alle 5 Beweisstücke liegen auf dem Tisch! Der Transporter-Crash war ein Insider-Deal der Mall-Direktion – mit deiner Unterschrift übernimmst du offiziell die gesamte 50-Milliarden-Mall (inkl. Spezi-Jahresabo für den Polizeichef).'
-        : `Du hast bislang ${check.foundCount} von ${check.requiredRelics} versteckten Mall-Akten gefunden. Schau ins Trophäen-Buch ([C]) für klare Such-Hinweise zu den fehlenden Dokumenten in EG & OG!`;
+        : `Du hast bislang ${check.foundCount} von ${check.requiredRelics} versteckten Mall-Akten gefunden. Halte in Erd- und Obergeschoss Ausschau nach den übrigen Dokumenten!`;
     }
     if (el.secretDealReqBox) {
       el.secretDealReqBox.textContent = '';
@@ -827,13 +1222,28 @@ export function createUIController({
       empty.textContent =
         'Du hast von diesem Gerät noch keine Meldungen abgeschickt. Sobald du ein Feedback sendest, siehst du hier Status und Antworten direkt im Spiel.';
       el.feedbackInboxList.appendChild(empty);
+      el.feedbackInboxPager?.classList.add('hidden');
       return;
     }
 
     const remoteByNum = new Map((remoteIssues || []).map((r) => [Number(r.number), r]));
     const hasWebhook = Boolean(getConfiguredWebhookUrl());
 
-    for (const entry of tracked) {
+    const perPage = window.innerHeight <= 760 ? 1 : 2;
+    const totalPages = Math.max(1, Math.ceil(tracked.length / perPage));
+    feedbackInboxPage = Math.max(0, Math.min(totalPages - 1, feedbackInboxPage));
+    const pageSlice = tracked.slice(feedbackInboxPage * perPage, feedbackInboxPage * perPage + perPage);
+
+    if (el.feedbackInboxPager) {
+      el.feedbackInboxPager.classList.toggle('hidden', totalPages <= 1);
+      if (el.feedbackInboxPageLabel) {
+        el.feedbackInboxPageLabel.textContent = `Seite ${feedbackInboxPage + 1} / ${totalPages} (${tracked.length} Meldungen)`;
+      }
+      if (el.btnInboxPrev) el.btnInboxPrev.disabled = feedbackInboxPage <= 0;
+      if (el.btnInboxNext) el.btnInboxNext.disabled = feedbackInboxPage >= totalPages - 1;
+    }
+
+    for (const entry of pageSlice) {
       const remote = remoteByNum.get(entry.number) || null;
       const state = remote?.state || entry.seenState || 'open';
       const title = remote?.title || entry.title;
@@ -1318,9 +1728,15 @@ export function createUIController({
       resetConfirmTimerId = null;
     }
     resetConfirmArmed = false;
-    el.btnResetSave.textContent = 'Spielstand zurücksetzen';
-    el.btnPrestigeReset.textContent = 'Spielstand löschen';
-    el.btnTitleReset.textContent = 'Spielstand löschen';
+    el.btnResetSave.textContent = 'Slot zurücksetzen';
+    el.btnPrestigeReset.textContent = 'Slot löschen';
+    el.btnTitleReset.textContent = 'Aktiven Slot löschen';
+
+    if (armedWipeSlotTimerId) {
+      window.clearTimeout(armedWipeSlotTimerId);
+      armedWipeSlotTimerId = null;
+    }
+    armedWipeSlot = -1;
 
     if (menuConfirmTimerId) {
       window.clearTimeout(menuConfirmTimerId);
@@ -1338,9 +1754,9 @@ export function createUIController({
       resetConfirmTimerId = window.setTimeout(() => {
         resetConfirmTimerId = null;
         resetConfirmArmed = false;
-        el.btnResetSave.textContent = 'Spielstand zurücksetzen';
-        el.btnPrestigeReset.textContent = 'Spielstand löschen';
-        el.btnTitleReset.textContent = 'Spielstand löschen';
+        el.btnResetSave.textContent = 'Slot zurücksetzen';
+        el.btnPrestigeReset.textContent = 'Slot löschen';
+        el.btnTitleReset.textContent = 'Aktiven Slot löschen';
       }, 4500);
       return;
     }
@@ -1390,6 +1806,176 @@ export function createUIController({
   el.btnPauseCollection?.addEventListener('click', openCollection);
   el.btnSkilltreeCollection?.addEventListener('click', openCollection);
   el.btnCloseCollection?.addEventListener('click', closeCollection);
+  el.colTabBtns?.forEach((btn) => {
+    btn.addEventListener('click', () => setCollectionTab(btn.dataset.colTab));
+  });
+  el.tabSettingsGeneral?.addEventListener('click', () => setSettingsTab('general'));
+  el.tabSettingsCrew?.addEventListener('click', () => setSettingsTab('crew'));
+  el.tabViewSkilltree?.addEventListener('click', () => setWorkshopView('skilltree'));
+  el.tabViewLogistics?.addEventListener('click', () => setWorkshopView('logistics'));
+  el.tabViewCrew?.addEventListener('click', () => setWorkshopView('crew'));
+  el.btnJumpCrewControl?.addEventListener('click', () => {
+    setWorkshopView('skilltree');
+    selectedSkillId = 'crewControl';
+    renderSkillInspector('crewControl');
+    focusSkillNode('crewControl', { smooth: true });
+  });
+  el.btnTermCrewPrev?.addEventListener('click', () => {
+    crewRolesPage = Math.max(0, crewRolesPage - 1);
+    renderTerminalCrewPane();
+  });
+  el.btnTermCrewNext?.addEventListener('click', () => {
+    crewRolesPage += 1;
+    renderTerminalCrewPane();
+  });
+  el.terminalCrewAllBtns?.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      onAllBotRolesChange?.(btn.dataset.allRole);
+      renderTerminalCrewPane();
+    });
+  });
+  el.btnLogFloorEg?.addEventListener('click', () => {
+    logisticsFloor = 1;
+    renderShopLogisticsPane();
+  });
+  el.btnLogFloorOg?.addEventListener('click', () => {
+    logisticsFloor = 2;
+    renderShopLogisticsPane();
+  });
+  el.btnPauseCrew?.addEventListener('click', openCrewRoles);
+  el.btnCloseCrewRoles?.addEventListener('click', closeCrewRoles);
+  el.btnCrewPrev?.addEventListener('click', () => {
+    crewRolesPage = Math.max(0, crewRolesPage - 1);
+    renderCrewRolesModal();
+  });
+  el.btnCrewNext?.addEventListener('click', () => {
+    crewRolesPage += 1;
+    renderCrewRolesModal();
+  });
+  el.crewAllRoleBtns?.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      onAllBotRolesChange?.(btn.dataset.allRole);
+      renderCrewRolesModal();
+    });
+  });
+  el.btnInboxPrev?.addEventListener('click', () => {
+    feedbackInboxPage = Math.max(0, feedbackInboxPage - 1);
+    renderFeedbackInbox();
+  });
+  el.btnInboxNext?.addEventListener('click', () => {
+    feedbackInboxPage += 1;
+    renderFeedbackInbox();
+  });
+  el.btnCloseEventModal?.addEventListener('click', closeEventModal);
+  el.btnCloseRelicDoc?.addEventListener('click', closeRelicDoc);
+
+  // Eingabe-Modus-Umschalter (Auto / Desktop / Touch)
+  for (const btn of document.querySelectorAll('.input-opt-btn')) {
+    btn.addEventListener('click', () => {
+      onInputModeChange?.(btn.dataset.inputOpt);
+      renderSettingsModal();
+    });
+  }
+
+  // Virtuelle Touch-Controls (Joystick + rechtes Look-Pad + Direkt-Buttons)
+  {
+    let joyPointerId = null;
+    const handleJoyMove = (ev) => {
+      if (!el.touchJoystickBase || !el.touchJoystickKnob) return;
+      const rect = el.touchJoystickBase.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const maxR = rect.width * 0.36;
+      const dx = ev.clientX - cx;
+      const dy = ev.clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      const clampedDist = Math.min(maxR, dist);
+      const nx = dist > 0 ? (dx / dist) * (clampedDist / maxR) : 0;
+      const ny = dist > 0 ? (dy / dist) * (clampedDist / maxR) : 0;
+      el.touchJoystickKnob.style.transform = `translate(${(nx * maxR).toFixed(1)}px, ${(ny * maxR).toFixed(1)}px)`;
+      onTouchMove?.(nx, -ny);
+    };
+    const endJoy = (ev) => {
+      if (joyPointerId === null || ev.pointerId !== joyPointerId) return;
+      joyPointerId = null;
+      resetTouchJoystickVisual();
+      onTouchMove?.(0, 0);
+    };
+    el.touchJoystickBase?.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      joyPointerId = ev.pointerId;
+      el.touchJoystickBase.setPointerCapture?.(ev.pointerId);
+      handleJoyMove(ev);
+    });
+    el.touchJoystickBase?.addEventListener('pointermove', (ev) => {
+      if (joyPointerId === null || ev.pointerId !== joyPointerId) return;
+      ev.preventDefault();
+      handleJoyMove(ev);
+    });
+    el.touchJoystickBase?.addEventListener('pointerup', endJoy);
+    el.touchJoystickBase?.addEventListener('pointercancel', endJoy);
+
+    let lookPointerId = null;
+    let lookLastX = 0;
+    let lookLastY = 0;
+    el.touchLookPad?.addEventListener('pointerdown', (ev) => {
+      if (lookPointerId !== null) return;
+      ev.preventDefault();
+      lookPointerId = ev.pointerId;
+      lookLastX = ev.clientX;
+      lookLastY = ev.clientY;
+      el.touchLookPad.setPointerCapture?.(ev.pointerId);
+    });
+    el.touchLookPad?.addEventListener('pointermove', (ev) => {
+      if (lookPointerId === null || ev.pointerId !== lookPointerId) return;
+      ev.preventDefault();
+      const dx = (ev.clientX - lookLastX) * 1.45;
+      const dy = (ev.clientY - lookLastY) * 1.45;
+      lookLastX = ev.clientX;
+      lookLastY = ev.clientY;
+      onTouchLook?.(dx, dy);
+    });
+    const endLook = (ev) => {
+      if (lookPointerId === null || ev.pointerId !== lookPointerId) return;
+      lookPointerId = null;
+    };
+    el.touchLookPad?.addEventListener('pointerup', endLook);
+    el.touchLookPad?.addEventListener('pointercancel', endLook);
+
+    const setInteractDown = (down) => {
+      el.btnTouchInteract?.classList.toggle('pressed', down);
+      onTouchInteract?.(down);
+    };
+    el.btnTouchInteract?.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      setInteractDown(true);
+    });
+    el.btnTouchInteract?.addEventListener('pointerup', (ev) => {
+      ev.preventDefault();
+      setInteractDown(false);
+    });
+    el.btnTouchInteract?.addEventListener('pointercancel', () => setInteractDown(false));
+    el.btnTouchInteract?.addEventListener('pointerleave', () => setInteractDown(false));
+
+    el.btnTouchTurbo?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      onTouchTurbo?.();
+    });
+    el.btnTouchSkilltree?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      onTouchSkilltree?.();
+    });
+    el.btnTouchCollection?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      openCollection();
+    });
+    el.btnTouchPause?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      onTouchPause?.();
+    });
+  }
   el.btnCloseSecretDeal?.addEventListener('click', () => onCloseSecretDeal?.());
   el.btnSignSecretDeal?.addEventListener('click', () => onSignSecretDeal?.());
   el.btnSecretEndingEndless?.addEventListener('click', onContinueEndless);
@@ -1422,12 +2008,14 @@ export function createUIController({
   });
   el.btnInspBuy.addEventListener('click', () => {
     if (selectedSkillId) {
+      triggerSkillBuyFeedback(selectedSkillId);
       onBuyPermUpgrade(selectedSkillId);
       renderPrestigeModal();
     }
   });
   el.btnInspBuyMax?.addEventListener('click', () => {
     if (selectedSkillId) {
+      triggerSkillBuyFeedback(selectedSkillId);
       onBuyMaxPermUpgrade?.(selectedSkillId);
       renderPrestigeModal();
     }
@@ -1450,6 +2038,15 @@ export function createUIController({
   });
   el.overlayCollection?.addEventListener('click', (e) => {
     if (e.target === el.overlayCollection) closeCollection();
+  });
+  el.overlayCrewRoles?.addEventListener('click', (e) => {
+    if (e.target === el.overlayCrewRoles) closeCrewRoles();
+  });
+  el.overlayEventModal?.addEventListener('click', (e) => {
+    if (e.target === el.overlayEventModal) closeEventModal();
+  });
+  el.overlayRelicDoc?.addEventListener('click', (e) => {
+    if (e.target === el.overlayRelicDoc) closeRelicDoc();
   });
   el.overlaySecretDeal?.addEventListener('click', (e) => {
     if (e.target === el.overlaySecretDeal) onCloseSecretDeal?.();
@@ -1639,8 +2236,19 @@ export function createUIController({
       btn.classList.toggle('btn-ivory', !active);
     }
 
-    // Bot-Namen-Editor: Bot #1 ist IMMER gesperrt auf „Thomas“!
-    const countToShow = Math.max(6, Math.min(DEFAULT_BOT_NAMES.length, getTotalBotCount(meta.permUpgrades) + 4));
+    const inputLabels = { auto: 'Automatisch', desktop: 'Desktop (Maus/WASD)', touch: 'Touch-Steuerung' };
+    const curInput = meta.inputMode || 'auto';
+    if (el.settingInputVal) {
+      el.settingInputVal.textContent = inputLabels[curInput] ?? 'Automatisch';
+    }
+    for (const btn of document.querySelectorAll('.input-opt-btn')) {
+      const active = btn.dataset.inputOpt === curInput;
+      btn.classList.toggle('btn-emerald', active);
+      btn.classList.toggle('btn-ivory', !active);
+    }
+
+    // Bot-Namen-Editor: Alle 12 Bots im kompakten 3-Spalten-Grid (ohne Scrollen!)
+    const countToShow = DEFAULT_BOT_NAMES.length;
     el.settingsBotNamesList.textContent = '';
 
     for (let i = 0; i < countToShow; i++) {
@@ -1851,7 +2459,7 @@ export function createUIController({
       if (treeCam.pointerId === null || ev.pointerId !== treeCam.pointerId) return;
       const dx = ev.clientX - treeCam.startX;
       const dy = ev.clientY - treeCam.startY;
-      if (!treeCam.dragging && Math.hypot(dx, dy) > 5) {
+      if (!treeCam.dragging && Math.hypot(dx, dy) > 8) {
         treeCam.dragging = true;
         el.skilltreeBoard.classList.add('dragging');
       }
@@ -2036,23 +2644,19 @@ export function createUIController({
 
     // Ast 4: Automation & Crew
     if (key === 'conveyorEG') {
-      const nxtStats = getAutomationStats(nextPerm, run.runSpent);
       return isMax
-        ? `Aktiv: EG-Band-Einwurf (${formatAmountNumber(getAutomationStats(perm, run.runSpent).beltUnloadRate)}/s)`
-        : `Handarbeit → EG-Bänder-Einwurf (${formatAmountNumber(nxtStats.beltUnloadRate)}/s an ${nxtStats.targetShop.shortName})`;
+        ? 'Aktiv: EG-Einwurf-Trichter bereit • Läden einzeln im Tab „Laden-Logistik“ ausbauen!'
+        : 'Baut den EG-Einwurf-Trichter → schaltet Stufe 1 (Band) & Stufe 2 (Kaufmaschine) pro EG-Laden frei';
     }
     if (key === 'moneyElevator') {
-      const nxtStats = getAutomationStats(nextPerm, run.runSpent);
       return isMax
-        ? `Aktiv: 1.-OG-Aufzug (${formatAmountNumber(getAutomationStats(perm, run.runSpent).autoUnloadRate)}/s)`
-        : `Nur EG → + 1.-OG-Aufzug (${formatAmountNumber(nxtStats.autoUnloadRate)}/s an ${nxtStats.targetShop.shortName})`;
+        ? 'Aktiv: 1.-OG-Geld-Aufzug bereit • OG-Läden im Tab „Laden-Logistik“ einzeln ausbauen!'
+        : 'Aktiviert den 1.-OG-Aufzug → schaltet Stufe 1 (Band) & Stufe 2 (Kaufmaschine) pro OG-Laden frei';
     }
     if (key === 'fullAutomation') {
-      const curStats = getAutomationStats(perm, run.runSpent);
-      const nxtStats = getAutomationStats(nextPerm, run.runSpent);
       return isMax
-        ? `Aktiv: Vollautomatik (${formatAmountNumber(curStats.throughputPerSec)}/s an ${curStats.targetShop.shortName})`
-        : `Teilautomatik → Vollautomatik ab Van (${formatAmountNumber(nxtStats.throughputPerSec)}/s an ${nxtStats.targetShop.shortName})`;
+        ? 'Aktiv: Van-Ansaugbrücke & Drohnen bereit • Stufe 3 (Vollautomatik) pro Laden freischaltbar!'
+        : 'Baut Van-Ansaugbrücke & Drohnen → schaltet Stufe 3 (Vollautomatik ab Van) pro Laden frei';
     }
     if (key === 'logisticsSpeed') {
       const curFmt = getLogisticsSpeedMultiplier(perm).toFixed(2).replace('.', ',');
@@ -2082,6 +2686,11 @@ export function createUIController({
       return isMax
         ? `Starter-Crew voll (${totalCur} Bots aktiv)`
         : `${totalCur} ${totalCur === 1 ? 'Bot' : 'Bots'} → ${totalCur + 1} Bots (nächster: ${nextName})`;
+    }
+    if (key === 'crewControl') {
+      return isMax
+        ? 'Aktiv: Tab „Crew-Kontrolle“ direkt im Terminal freigeschaltet (Aufgaben & Namen)'
+        : 'Bots nur Allrounder → Eigener Crew-Kontrolle-Tab direkt im Terminal (kein Pausieren nötig)';
     }
     if (key === 'crewExpansion') {
       const totalCur = getTotalBotCount(perm);
@@ -2123,6 +2732,269 @@ export function createUIController({
     return '';
   }
 
+  function triggerSkillBuyFeedback(id) {
+    justBoughtSkillId = id;
+    if (justBoughtTimerId) window.clearTimeout(justBoughtTimerId);
+    justBoughtTimerId = window.setTimeout(() => {
+      justBoughtSkillId = null;
+      justBoughtTimerId = null;
+    }, 520);
+  }
+
+  function setWorkshopView(nextView) {
+    workshopView =
+      nextView === 'logistics' ? 'logistics' : nextView === 'crew' ? 'crew' : 'skilltree';
+    const isTree = workshopView === 'skilltree';
+    const isLog = workshopView === 'logistics';
+    const isCrew = workshopView === 'crew';
+    el.tabViewSkilltree?.classList.toggle('active', isTree);
+    el.tabViewLogistics?.classList.toggle('active', isLog);
+    el.tabViewCrew?.classList.toggle('active', isCrew);
+    el.tabViewSkilltree?.setAttribute('aria-selected', isTree ? 'true' : 'false');
+    el.tabViewLogistics?.setAttribute('aria-selected', isLog ? 'true' : 'false');
+    el.tabViewCrew?.setAttribute('aria-selected', isCrew ? 'true' : 'false');
+    el.skilltreeBoard?.classList.toggle('hidden', !isTree);
+    el.skilltreeInspector?.classList.toggle('hidden', !isTree);
+    el.skilltreeLegend?.classList.toggle('hidden', !isTree);
+    el.shopLogisticsPane?.classList.toggle('hidden', !isLog);
+    el.terminalCrewPane?.classList.toggle('hidden', !isCrew);
+    if (isLog) {
+      renderShopLogisticsPane();
+    } else if (isCrew) {
+      renderTerminalCrewPane();
+    } else if (!treeCam.initialized) {
+      focusTreeCenter({ smooth: false });
+    }
+  }
+
+  function renderTerminalCrewPane() {
+    if (!el.terminalCrewPane) return;
+    const { meta } = gameState;
+    const unlockedControl = hasCrewControl(meta.permUpgrades);
+    if (el.tabViewCrew) {
+      el.tabViewCrew.textContent = unlockedControl ? '📋 Crew-Kontrolle' : '🔒 Crew-Kontrolle';
+    }
+    el.terminalCrewLocked?.classList.toggle('hidden', unlockedControl);
+    el.terminalCrewUnlocked?.classList.toggle('hidden', !unlockedControl);
+    if (!unlockedControl || !el.terminalCrewGrid) return;
+
+    const activeCount = getTotalBotCount(meta.permUpgrades);
+    if (el.terminalCrewCountPill) {
+      el.terminalCrewCountPill.textContent = `${activeCount} / ${DEFAULT_BOT_NAMES.length} aktiv`;
+    }
+
+    const perPage = 6;
+    const totalPages = Math.max(1, Math.ceil(DEFAULT_BOT_NAMES.length / perPage));
+    crewRolesPage = Math.max(0, Math.min(totalPages - 1, crewRolesPage));
+    const startIdx = crewRolesPage * perPage;
+    const endIdx = Math.min(DEFAULT_BOT_NAMES.length, startIdx + perPage);
+
+    el.terminalCrewGrid.textContent = '';
+    for (let i = startIdx; i < endIdx; i++) {
+      const unlocked = i < activeCount;
+      const botName = i === 0 ? LOCKED_FIRST_BOT_NAME : (meta.botNames[i] ?? DEFAULT_BOT_NAMES[i]);
+      const currentRole = meta.botRoles?.[i] ?? DEFAULT_BOT_ROLES[i] ?? 'allrounder';
+
+      const card = document.createElement('div');
+      card.className = `crew-role-card${unlocked ? '' : ' locked'}`;
+
+      const head = document.createElement('div');
+      head.className = 'crew-role-head';
+      if (i === 0) {
+        const nameEl = document.createElement('span');
+        nameEl.className = 'crew-role-name';
+        nameEl.textContent = `🥤 #1 ${botName}`;
+        head.appendChild(nameEl);
+      } else {
+        const wrap = document.createElement('div');
+        wrap.className = 'crew-role-name';
+        const prefix = document.createElement('span');
+        prefix.textContent = `🤖 #${i + 1} `;
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.maxLength = 20;
+        input.className = 'crew-role-name-input';
+        input.value = botName;
+        input.setAttribute('aria-label', `Name für Bot ${i + 1}`);
+        input.addEventListener('change', () => {
+          onBotNameChange?.(i, input.value);
+          input.value = gameState.meta.botNames[i] ?? DEFAULT_BOT_NAMES[i];
+        });
+        wrap.append(prefix, input);
+        head.appendChild(wrap);
+      }
+
+      const tagEl = document.createElement('span');
+      tagEl.className = 'crew-role-tag';
+      tagEl.textContent = unlocked
+        ? i === 0
+          ? 'Aktiv (Spezi-Pausen)'
+          : 'Aktiv'
+        : 'Im Skilltree freischalten';
+      head.appendChild(tagEl);
+
+      const pills = document.createElement('div');
+      pills.className = 'crew-role-pills';
+      for (const roleId of BOT_ROLE_IDS) {
+        const def = BOT_ROLES[roleId];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `crew-role-pill${currentRole === roleId ? ' active' : ''}`;
+        btn.textContent = `${def.icon} ${def.shortLabel}`;
+        btn.title = def.desc;
+        btn.addEventListener('click', () => {
+          onBotRoleChange?.(i, roleId);
+          renderTerminalCrewPane();
+        });
+        pills.appendChild(btn);
+      }
+
+      card.append(head, pills);
+      el.terminalCrewGrid.appendChild(card);
+    }
+
+    if (el.terminalCrewPager) {
+      el.terminalCrewPager.classList.toggle('hidden', totalPages <= 1);
+      if (el.terminalCrewPageLabel) {
+        el.terminalCrewPageLabel.textContent = `${crewRolesPage + 1} / ${totalPages}`;
+      }
+      if (el.btnTermCrewPrev) el.btnTermCrewPrev.disabled = crewRolesPage <= 0;
+      if (el.btnTermCrewNext) el.btnTermCrewNext.disabled = crewRolesPage >= totalPages - 1;
+    }
+  }
+
+  function renderShopLogisticsPane() {
+    if (!el.shopLogisticsGrid) return;
+    const { meta, run } = gameState;
+    const buffs = gameState.getBuffs();
+    el.btnLogFloorEg?.classList.toggle('active', logisticsFloor === 1);
+    el.btnLogFloorOg?.classList.toggle('active', logisticsFloor === 2);
+
+    const floorShops = SHOPS.filter((s) => s.floor === logisticsFloor);
+    el.shopLogisticsGrid.textContent = '';
+
+    for (const shop of floorShops) {
+      const auto = meta.shopAutomation?.[shop.id] ?? { stage1Level: 0, bufferLevel: 0, stage2Level: 0, stage3Level: 0 };
+      const buf = run?.shopBuffers?.[shop.id] ?? 0;
+      const bufCap = getShopBufferCapacity(shop, auto.stage1Level, meta.permUpgrades, auto.bufferLevel ?? 0);
+
+      const card = document.createElement('div');
+      card.className = 'shop-log-card';
+
+      const head = document.createElement('div');
+      head.className = 'shop-log-head';
+      const title = document.createElement('span');
+      title.className = 'shop-log-title';
+      const dot = document.createElement('span');
+      dot.className = 'shop-log-dot';
+      dot.style.backgroundColor = shop.color;
+      title.append(dot, document.createTextNode(`T${shop.tier} ${shop.name}`));
+
+      const bufEl = document.createElement('span');
+      bufEl.className = 'shop-log-buffer';
+      if (auto.stage1Level >= 1) {
+        bufEl.textContent = `Puffer: ${formatAmountNumber(buf)} / ${formatAmountNumber(bufCap)}`;
+      } else {
+        bufEl.textContent = 'Noch kein Band';
+      }
+      head.append(title, bufEl);
+
+      const stagesRow = document.createElement('div');
+      stagesRow.className = 'shop-log-stages';
+
+      for (const stage of [1, 4, 2, 3]) {
+        const def = SHOP_AUTO_STAGE_DEFS[stage];
+        const lv = auto[def.key] ?? 0;
+        const isMax = lv >= SHOP_AUTO_MAX_LEVEL;
+        const unlock = isShopAutoStageUnlocked(shop.id, stage, meta.shopAutomation, meta.permUpgrades);
+        const cost = getShopAutoStageCost(shop.id, stage, lv);
+        const affordable = unlock.ok && !isMax && meta.cashback + 1e-6 >= cost;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `shop-stage-btn${lv > 0 ? ' owned' : ''}${affordable ? ' affordable' : ''}`;
+        btn.disabled = !affordable && unlock.reason !== 'missing_infra';
+        btn.title = def.desc;
+
+        const nameLine = document.createElement('span');
+        nameLine.className = 'shop-stage-name';
+        nameLine.textContent = `${def.icon} ${def.shortName}`;
+
+        const lvLine = document.createElement('span');
+        lvLine.className = 'shop-stage-lv';
+        lvLine.textContent = isMax ? `Lv. ${lv}/${SHOP_AUTO_MAX_LEVEL} MAX` : `Lv. ${lv} / ${SHOP_AUTO_MAX_LEVEL}`;
+
+        const statLine = document.createElement('span');
+        statLine.className = 'shop-stage-stat';
+        if (stage === 1) {
+          statLine.textContent =
+            lv > 0
+              ? `${formatAmountNumber(getShopBeltTransferRate(shop, lv, meta.permUpgrades, buffs, meta))}/s → Puffer`
+              : 'Nur liefern (kein Kauf)';
+        } else if (stage === 4) {
+          if (auto.stage1Level >= 1) {
+            const curCap = getShopBufferCapacity(shop, auto.stage1Level, meta.permUpgrades, lv);
+            const nxtCap = isMax
+              ? curCap
+              : getShopBufferCapacity(shop, auto.stage1Level, meta.permUpgrades, lv + 1);
+            statLine.textContent = isMax
+              ? `Kap.: ${formatAmountNumber(curCap)}`
+              : `${formatAmountNumber(curCap)} → ${formatAmountNumber(nxtCap)}`;
+          } else {
+            statLine.textContent = '+85 % Puffer / Lv.';
+          }
+        } else if (stage === 2) {
+          statLine.textContent =
+            lv > 0
+              ? `Kasse: ${formatAmountNumber(getShopBuyMachineRate(shop, lv, meta.permUpgrades, buffs, meta))}/s`
+              : 'Kauft Puffer aus';
+        } else {
+          statLine.textContent =
+            lv > 0
+              ? `Van: ${formatAmountNumber(getShopFullAutoRate(shop, lv, meta.permUpgrades, buffs, meta))}/s`
+              : 'Direkt ab Van';
+        }
+
+        const costLine = document.createElement('span');
+        costLine.className = 'shop-stage-cost';
+        if (isMax) {
+          costLine.textContent = '✓ Maximum';
+        } else if (!unlock.ok) {
+          if (unlock.reason === 'missing_infra') {
+            const pName = PERM_UPGRADES[unlock.requiredPerm]?.shortName ?? 'Skilltree';
+            costLine.textContent = `🔒 Erst ${pName} ↗`;
+            btn.disabled = false;
+          } else {
+            costLine.textContent = `🔒 Erst Stufe ${unlock.requiredStage}`;
+          }
+        } else {
+          setMoney(costLine, cost, { prefix: lv === 0 && stage !== 4 ? 'Bau: ' : '+1: ' });
+        }
+
+        btn.addEventListener('click', () => {
+          if (!unlock.ok && unlock.reason === 'missing_infra' && unlock.requiredPerm) {
+            setWorkshopView('skilltree');
+            const pDef = PERM_UPGRADES[unlock.requiredPerm];
+            if (pDef) {
+              renderSkillInspector(pDef.id);
+              focusTreePoint(pDef.x, pDef.y, Math.max(treeCam.scale, 0.9), { smooth: true });
+            }
+            return;
+          }
+          if (!affordable) return;
+          onBuyShopAutoStage?.(shop.id, stage);
+          renderPrestigeModal();
+        });
+
+        btn.append(nameLine, lvLine, statLine, costLine);
+        stagesRow.appendChild(btn);
+      }
+
+      card.append(head, stagesRow);
+      el.shopLogisticsGrid.appendChild(card);
+    }
+  }
+
   function renderSkillInspector(skillId) {
     const { meta } = gameState;
     const def = PERM_UPGRADES[skillId];
@@ -2131,14 +3003,15 @@ export function createUIController({
 
     const branch = SKILL_BRANCHES[def.branch];
     const isCashback = def.currency === 'cashback';
+    const kkLockedInRun = !isCashback && gameState.isRunActivePhase();
     const budget = isCashback ? meta.cashback : meta.kronkorken;
     const level = meta.permUpgrades[skillId] ?? 0;
     const isMax = level >= def.maxLevel;
     const unlocked = isPermUpgradeUnlocked(skillId, meta.permUpgrades);
     const cost = getPermUpgradeCost(skillId, level);
-    const affordable = unlocked && !isMax && budget + 1e-6 >= cost;
+    const affordable = unlocked && !isMax && !kkLockedInRun && budget + 1e-6 >= cost;
     const maxInfo =
-      unlocked && !isMax && def.maxLevel > 1
+      unlocked && !isMax && !kkLockedInRun && def.maxLevel > 1
         ? calculateMaxAffordableUpgrade(skillId, level, budget)
         : { count: 0, totalCost: 0 };
 
@@ -2208,6 +3081,9 @@ export function createUIController({
     if (isMax) {
       el.btnInspBuy.className = 'btn btn-ivory';
       el.btnInspBuy.textContent = def.maxLevel === 1 ? 'Aktiv ✓' : 'Maximum';
+    } else if (kkLockedInRun) {
+      el.btnInspBuy.className = 'btn btn-ivory';
+      el.btnInspBuy.textContent = '🔒 Nur außerhalb des Runs';
     } else if (!unlocked) {
       el.btnInspBuy.className = 'btn btn-ivory';
       el.btnInspBuy.textContent = 'Gesperrt';
@@ -2228,7 +3104,7 @@ export function createUIController({
     }
 
     if (el.btnInspBuyMax) {
-      const showMax = def.maxLevel > 1 && !isMax && unlocked;
+      const showMax = def.maxLevel > 1 && !isMax && unlocked && !kkLockedInRun;
       el.btnInspBuyMax.classList.toggle('hidden', !showMax);
       el.btnInspBuyMax.disabled = !showMax || maxInfo.count <= 0;
       el.btnInspBuyMax.__hudCacheKey = null;
@@ -2350,15 +3226,26 @@ export function createUIController({
     }
 
     const invested = calculateTotalInvested(meta.permUpgrades);
-    const hasInvested = invested.kronkorken > 0 || invested.cashback > 0;
-    el.btnRespecKk.disabled = !hasInvested;
-    if (!hasInvested) {
+    const respecLockedInRun = gameState.isRunActivePhase();
+    const hasInvested =
+      invested.kronkorken > 0 ||
+      invested.cashback > 0 ||
+      SHOPS.some((s) => (meta.shopAutomation?.[s.id]?.stage1Level ?? 0) > 0);
+    el.skilltreeKkLockChip?.classList.toggle('hidden', !respecLockedInRun);
+    el.btnRespecKk.disabled = !hasInvested || respecLockedInRun;
+    if (respecLockedInRun) {
+      el.btnRespecKk.textContent = '🔒 Respec erst nach Run';
+      el.btnRespecKk.title = 'Kronkorken-Upgrades & Respec sind nur außerhalb eines Runs möglich.';
+    } else if (!hasInvested) {
       el.btnRespecKk.textContent = '↺ Skilltree zurücksetzen';
+      el.btnRespecKk.title = '';
     } else {
       const parts = [];
       if (invested.cashback > 0) parts.push(`+${formatAmountNumber(invested.cashback)} Cashback`);
       if (invested.kronkorken > 0) parts.push(`+${formatInteger(invested.kronkorken)} KK`);
-      el.btnRespecKk.textContent = `↺ Zurücksetzen (${parts.join(' & ')})`;
+      el.btnRespecKk.textContent =
+        parts.length > 0 ? `↺ Zurücksetzen (${parts.join(' & ')})` : '↺ Logistik & Skilltree zurücksetzen';
+      el.btnRespecKk.title = '';
     }
 
     // SVG Bezier-Linien im exakten Stage-Koordinatensystem (1760×660, kollisionsfrei)
@@ -2445,17 +3332,18 @@ export function createUIController({
       const def = PERM_UPGRADES[id];
       const branch = SKILL_BRANCHES[def.branch];
       const isCashback = def.currency === 'cashback';
+      const kkLockedInRun = !isCashback && gameState.isRunActivePhase();
       const budget = isCashback ? meta.cashback : meta.kronkorken;
       const level = meta.permUpgrades[id] ?? 0;
       const isMax = level >= def.maxLevel;
       const unlocked = isPermUpgradeUnlocked(id, meta.permUpgrades);
       const cost = getPermUpgradeCost(id, level);
-      const affordable = unlocked && !isMax && budget + 1e-6 >= cost;
+      const affordable = unlocked && !isMax && !kkLockedInRun && budget + 1e-6 >= cost;
 
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.dataset.skillId = id;
-      btn.className = `skill-node currency-${def.currency}${level > 0 ? ' owned' : ''}${isMax ? ' maxed' : ''}${affordable ? ' affordable' : ''}${unlocked ? '' : ' locked'}${def.isKeystone ? ' keystone' : ''}${def.isSynergy ? ' synergy' : ''}${id === selectedSkillId ? ' selected' : ''}`;
+      btn.className = `skill-node currency-${def.currency}${level > 0 ? ' owned' : ''}${isMax ? ' maxed' : ''}${affordable ? ' affordable' : ''}${unlocked ? '' : ' locked'}${kkLockedInRun && !isMax ? ' run-locked' : ''}${def.isKeystone ? ' keystone' : ''}${def.isSynergy ? ' synergy' : ''}${id === selectedSkillId ? ' selected' : ''}`;
       btn.style.left = `${def.x}px`;
       btn.style.top = `${def.y}px`;
       btn.style.setProperty('--branch-color', branch.color);
@@ -2487,20 +3375,34 @@ export function createUIController({
       }
       metaRow.append(lvSpan, costSpan);
 
+      if (justBoughtSkillId === id) {
+        btn.classList.add('just-bought');
+      }
+
       btn.append(topRow, metaRow);
+      // Hover aktualisiert nur die Vorschau ohne 2-Klick-Kauf auszulösen
       btn.addEventListener('mouseenter', () => {
         if (!treeCam.dragging) renderSkillInspector(id);
       });
       btn.addEventListener('focus', () => renderSkillInspector(id));
-      // Einzelklick wählt sicher im Inspektor aus (Drag-Pan schützt vor Fehlklick), Doppelklick kauft direkt
+      // 1. Klick wählt sicher aus; 2. Klick auf denselben bereits angeklickten Knoten kauft direkt +1!
       btn.addEventListener('click', () => {
         if (performance.now() < treeCam.suppressClickUntil) return;
+        const alreadyClicked = clickedSkillId === id;
+        clickedSkillId = id;
         renderSkillInspector(id);
+        if (alreadyClicked && affordable) {
+          triggerSkillBuyFeedback(id);
+          onBuyPermUpgrade(id);
+          renderPrestigeModal();
+        }
       });
       btn.addEventListener('dblclick', () => {
         if (performance.now() < treeCam.suppressClickUntil) return;
+        clickedSkillId = id;
         renderSkillInspector(id);
         if (affordable) {
+          triggerSkillBuyFeedback(id);
           onBuyPermUpgrade(id);
           renderPrestigeModal();
         }
@@ -2509,7 +3411,16 @@ export function createUIController({
     }
 
     renderSkillInspector(selectedSkillId);
-    if (!treeCam.initialized) {
+    if (el.tabViewCrew) {
+      el.tabViewCrew.textContent = hasCrewControl(meta.permUpgrades)
+        ? '📋 Crew-Kontrolle'
+        : '🔒 Crew-Kontrolle';
+    }
+    if (workshopView === 'logistics') {
+      renderShopLogisticsPane();
+    } else if (workshopView === 'crew') {
+      renderTerminalCrewPane();
+    } else if (!treeCam.initialized) {
       focusTreeCenter({ smooth: false });
     } else {
       applyTreeTransform(false);
@@ -2546,10 +3457,105 @@ export function createUIController({
     }
   }
 
+  function renderTitleSlots() {
+    if (!el.titleSlotsBar || !gameState.getSlotSummaries) return;
+    const summaries = gameState.getSlotSummaries();
+    el.titleSlotsBar.textContent = '';
+
+    for (const slot of summaries) {
+      const card = document.createElement('div');
+      card.className = `save-slot-card${slot.active ? ' active' : ''}`;
+      card.setAttribute('role', 'button');
+      card.setAttribute('tabindex', '0');
+      card.setAttribute('aria-pressed', slot.active ? 'true' : 'false');
+
+      const top = document.createElement('div');
+      top.className = 'save-slot-top';
+      const name = document.createElement('span');
+      name.className = 'save-slot-name';
+      name.textContent = slot.label;
+      top.appendChild(name);
+
+      if (slot.active) {
+        const pill = document.createElement('span');
+        pill.className = 'save-slot-pill';
+        pill.textContent = 'Aktiv';
+        top.appendChild(pill);
+      }
+
+      const metaLine = document.createElement('div');
+      metaLine.className = `save-slot-meta${slot.isEmpty ? ' save-slot-empty' : ''}`;
+      if (slot.isEmpty) {
+        metaLine.textContent = 'Leerer Slot';
+      } else {
+        const parts = [`Run #${slot.runNumber}`];
+        if (slot.kronkorken > 0) parts.push(`${formatInteger(slot.kronkorken)} KK`);
+        if (slot.victories > 0) parts.push(`🏆 ${slot.victories}`);
+        else if (slot.foundRelicsCount > 0) parts.push(`📄 ${slot.foundRelicsCount}/${MALL_RELICS.length}`);
+        metaLine.textContent = parts.join(' • ');
+      }
+
+      card.append(top, metaLine);
+
+      const triggerSelect = () => {
+        if (slot.active) return;
+        disarmConfirmButtons();
+        onSelectSlot?.(slot.slotIndex);
+      };
+      card.addEventListener('click', triggerSelect);
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          triggerSelect();
+        }
+      });
+
+      if (!slot.isEmpty) {
+        const wipeBtn = document.createElement('button');
+        wipeBtn.type = 'button';
+        const isArmed = armedWipeSlot === slot.slotIndex;
+        wipeBtn.className = `save-slot-wipe-btn${isArmed ? ' armed' : ''}`;
+        wipeBtn.textContent = isArmed ? 'Löschen?' : '🗑';
+        wipeBtn.title = isArmed
+          ? `${slot.label} endgültig löschen (erneut klicken)`
+          : `${slot.label} löschen`;
+        wipeBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (armedWipeSlot !== slot.slotIndex) {
+            armedWipeSlot = slot.slotIndex;
+            if (armedWipeSlotTimerId) window.clearTimeout(armedWipeSlotTimerId);
+            armedWipeSlotTimerId = window.setTimeout(() => {
+              armedWipeSlot = -1;
+              armedWipeSlotTimerId = null;
+              renderTitleSlots();
+            }, 4000);
+            renderTitleSlots();
+            return;
+          }
+          armedWipeSlot = -1;
+          if (armedWipeSlotTimerId) {
+            window.clearTimeout(armedWipeSlotTimerId);
+            armedWipeSlotTimerId = null;
+          }
+          onWipeSlot?.(slot.slotIndex);
+        });
+        card.appendChild(wipeBtn);
+      }
+
+      el.titleSlotsBar.appendChild(card);
+    }
+  }
+
   function renderTitleSummary() {
+    renderTitleSlots();
     const { meta } = gameState;
     const hasProgress =
-      meta.runNumber > 1 || meta.kronkorken > 0 || meta.cashback > 0 || meta.bestRunSpent > 0;
+      meta.runNumber > 1 ||
+      meta.kronkorken > 0 ||
+      meta.cashback > 0 ||
+      meta.bestRunSpent > 0 ||
+      meta.foundRelics.length > 0 ||
+      meta.secretEndingUnlocked;
     el.titleSaveSummary.classList.toggle('hidden', !hasProgress);
     el.btnTitlePrestige.classList.toggle('hidden', !hasProgress);
 
@@ -2662,6 +3668,16 @@ export function createUIController({
     if (phase !== 'title' && phase !== 'paused' && phase !== 'playing' && !inSkilltree) {
       closeCollection();
     }
+    if (phase !== 'paused' && !inSkilltree) {
+      closeCrewRoles();
+    }
+    if (phase !== 'playing') {
+      closeEventModal();
+      if (!collectionOpen) {
+        closeRelicDoc();
+      }
+    }
+    updateTouchControlsVisibility();
     if (phase !== 'title' && phase !== 'paused') {
       closeHowto();
       closeSettings();
@@ -2883,9 +3899,12 @@ export function createUIController({
           : '🖥️ Terminal am Van',
     );
 
+    // Im Run: nur Cashback-Upgrades & Laden-Logistik als „Upgrade bereit“ werten (Kronkorken erst nach dem Run!)
+    const inRunNow = gameState.isRunActivePhase();
     let anyAffordable = false;
     for (const id of PERM_UPGRADE_IDS) {
       const def = PERM_UPGRADES[id];
+      if (inRunNow && def.currency === 'kronkorken') continue;
       const level = meta.permUpgrades[id] ?? 0;
       if (level >= def.maxLevel || !isPermUpgradeUnlocked(id, meta.permUpgrades)) continue;
       const cost = getPermUpgradeCost(id, level);
@@ -2895,17 +3914,46 @@ export function createUIController({
         break;
       }
     }
+    if (!anyAffordable) {
+      for (const shop of SHOPS) {
+        for (const stage of [1, 4, 2, 3]) {
+          const lv = meta.shopAutomation?.[shop.id]?.[SHOP_AUTO_STAGE_DEFS[stage].key] ?? 0;
+          if (lv >= SHOP_AUTO_MAX_LEVEL) continue;
+          if (!isShopAutoStageUnlocked(shop.id, stage, meta.shopAutomation, meta.permUpgrades).ok) continue;
+          if (meta.cashback + 1e-6 >= getShopAutoStageCost(shop.id, stage, lv)) {
+            anyAffordable = true;
+            break;
+          }
+        }
+        if (anyAffordable) break;
+      }
+    }
 
-    // Unten Links: Bargeld & Aufhebe-Rate
-    setTextCached(el.billBadge, getBillStyle(meta.permUpgrades).name);
+    // Unten Links: Bargeld & Aufhebe-Rate (Euro-Scheinfarbe direkt am HUD-Badge!)
+    const activeBillStyle = getBillStyle(meta.permUpgrades);
+    const billBadgeKey = `BILL:${activeBillStyle.label}:${activeBillStyle.color}`;
+    if (el.billBadge.__hudCacheKey !== billBadgeKey) {
+      el.billBadge.__hudCacheKey = billBadgeKey;
+      el.billBadge.className = 'tag hud-bill-euro';
+      el.billBadge.style.borderColor = activeBillStyle.color;
+      el.billBadge.style.backgroundColor = `color-mix(in srgb, ${activeBillStyle.color} 22%, var(--paper-alt))`;
+      el.billBadge.style.color = 'var(--ink)';
+      el.billBadge.textContent = '';
+      const dot = document.createElement('span');
+      dot.className = 'bill-swatch-dot';
+      dot.style.backgroundColor = activeBillStyle.color;
+      dot.style.borderColor = activeBillStyle.bandColor;
+      el.billBadge.append(dot, document.createTextNode(activeBillStyle.name));
+    }
     setMoney(el.carried, run.carriedCash);
     setMoney(el.capacity, maxCap);
     setWidthPctCached(el.carryFill, fillRatio * 100);
     const pickupRate = getPickupRate(meta.permUpgrades);
     setMoney(el.pickupRateLine, pickupRate, { prefix: 'Aufhebe-Tempo: ', suffix: '/s' });
 
-    // Unten Mitte: [Q] Turbo
+    // Unten Mitte: [Q] Turbo (inkl. Touch-Turbo-Button!)
     el.turboWidget.classList.toggle('hidden', !hasTurbo);
+    el.btnTouchTurbo?.classList.toggle('hidden', !hasTurbo);
     if (hasTurbo) {
       if (run.turboActiveTimer > 0) {
         setTextCached(el.turboStatus, `AKTIV ${run.turboActiveTimer.toFixed(1).replace('.', ',')}s`);
@@ -2998,18 +4046,46 @@ export function createUIController({
         return anyAffordable;
       }
       el.prompt.classList.remove('locked');
-      if (run.carriedCash <= 0.01) {
-        setTextCached(el.promptText, '📦 Band-Einwurf bereit');
+      if (!autoStats.highestBandShop) {
+        setTextCached(el.promptText, '📦 Einwurf-Trichter bereit – noch kein Laden angebunden');
         setTextCached(
           el.promptSub,
-          `Mit Bargeld hier stehen bleiben → liefert automatisch an ${autoStats.targetShop.name}`,
+          'Schalte im Terminal unter „Laden-Logistik“ Stufe 1 (Band) für einen Laden frei!',
+        );
+        el.promptBarWrap.classList.add('hidden');
+      } else if (run.carriedCash <= 0.01) {
+        const tgt = autoStats.highestBandShop;
+        const hasMachine = (meta.shopAutomation?.[tgt.id]?.stage2Level ?? 0) >= 1;
+        setTextCached(el.promptText, `📦 Band-Einwurf → ${tgt.name}`);
+        setTextCached(
+          el.promptSub,
+          hasMachine
+            ? 'Mit Bargeld hier einwerfen → Kaufmaschine am Laden kauft automatisch aus!'
+            : 'Mit Bargeld hier einwerfen → füllt den 3D-Laden-Puffer (am Laden kassieren!)',
         );
         el.promptBarWrap.classList.add('hidden');
       } else {
-        setTextCached(el.promptText, `⚡ Band-Einwurf lädt ab → ${autoStats.targetShop.name}`);
-        setMoney(el.promptSub, autoStats.beltUnloadRate, { prefix: 'Tempo: ', suffix: `/Sek. • +${cbPct} % Cashback` });
+        const tgt = autoStats.highestBandShop;
+        const bufAmt = run.shopBuffers?.[tgt.id] ?? 0;
+        const bufCap = getShopBufferCapacity(
+          tgt,
+          meta.shopAutomation?.[tgt.id]?.stage1Level ?? 0,
+          meta.permUpgrades,
+          meta.shopAutomation?.[tgt.id]?.bufferLevel ?? 0,
+        );
+        const full = bufCap > 0 && bufAmt >= bufCap - 0.01;
+        setTextCached(
+          el.promptText,
+          full
+            ? `⚠️ Puffer bei ${tgt.shortName} voll – dort kassieren oder Stufe 2 (Kaufmaschine) bauen!`
+            : `➡️ Transportiert in Puffer von ${tgt.name}…`,
+        );
+        setTextCached(
+          el.promptSub,
+          `Laden-Puffer: ${formatAmountNumber(bufAmt)} / ${formatAmountNumber(bufCap)} HT`,
+        );
         el.promptBarWrap.classList.remove('hidden');
-        setWidthPctCached(el.promptBar, fillRatio * 100);
+        setWidthPctCached(el.promptBar, bufCap > 0 ? (bufAmt / bufCap) * 100 : 0);
       }
     } else if (activeZone.type === 'elevator') {
       if (!autoStats.elevatorActive) {
@@ -3022,55 +4098,68 @@ export function createUIController({
             : 'Am Terminal beim Van „1.-OG-Geld-Aufzug“ im Skilltree freischalten',
         );
         el.promptBarWrap.classList.add('hidden');
+      } else if (!autoStats.highestBandShop) {
+        el.prompt.classList.remove('locked');
+        setTextCached(el.promptText, 'Geld-Aufzug bereit – noch kein Band-Laden aktiv');
+        setTextCached(el.promptSub, 'Schalte im Terminal unter „Laden-Logistik“ Stufe 1 für einen Laden frei!');
+        el.promptBarWrap.classList.add('hidden');
       } else if (run.carriedCash <= 0.01) {
         el.prompt.classList.remove('locked');
-        setTextCached(el.promptText, 'Geld-Aufzug bereit');
-        setTextCached(
-          el.promptSub,
-          `Mit Bargeld hier stehen bleiben → liefert automatisch an ${autoStats.targetShop.name}`,
-        );
+        setTextCached(el.promptText, `🛗 Geld-Aufzug bereit → ${autoStats.highestBandShop.name}`);
+        setTextCached(el.promptSub, 'Mit Bargeld hier einwerfen → füllt den Laden-Puffer!');
         el.promptBarWrap.classList.add('hidden');
       } else {
+        const tgt = autoStats.highestBandShop;
+        const bufAmt = run.shopBuffers?.[tgt.id] ?? 0;
+        const bufCap = getShopBufferCapacity(
+          tgt,
+          meta.shopAutomation?.[tgt.id]?.stage1Level ?? 0,
+          meta.permUpgrades,
+          meta.shopAutomation?.[tgt.id]?.bufferLevel ?? 0,
+        );
         el.prompt.classList.remove('locked');
-        setTextCached(el.promptText, `⚡ Automatisches Abladen → ${autoStats.targetShop.name}`);
-        setMoney(el.promptSub, autoStats.autoUnloadRate, { prefix: 'Tempo: ', suffix: `/Sek. • +${cbPct} % Cashback` });
+        setTextCached(el.promptText, `🛗 Befüllt Puffer von ${tgt.name}…`);
+        setTextCached(el.promptSub, `Laden-Puffer: ${formatAmountNumber(bufAmt)} / ${formatAmountNumber(bufCap)} HT`);
         el.promptBarWrap.classList.remove('hidden');
-        setWidthPctCached(el.promptBar, fillRatio * 100);
+        setWidthPctCached(el.promptBar, bufCap > 0 ? (bufAmt / bufCap) * 100 : 0);
       }
     } else if (activeZone.type === 'shop') {
       const { shop } = activeZone;
       const unlocked = isShopUnlocked(shop, run.runSpent);
+      const shopBuf = run.shopBuffers?.[shop.id] ?? 0;
+      const totalAtShop = run.carriedCash + shopBuf;
       if (!unlocked) {
         el.prompt.classList.add('locked');
         setTextCached(el.promptText, `Gesperrt: ${shop.name}`);
         const missing = Math.max(0, shop.unlockThreshold - run.runSpent);
         setMoney(el.promptSub, missing, { prefix: 'Noch ', suffix: ' Run-Ausgaben nötig' });
         el.promptBarWrap.classList.add('hidden');
-      } else if (run.carriedCash <= 0.01) {
+      } else if (totalAtShop <= 0.01) {
         el.prompt.classList.remove('locked');
         setTextCached(el.promptText, `${shop.name} – Kein Bargeld!`);
-        setTextCached(el.promptSub, 'Zurück zum Geldtransporter am Eingang');
+        setTextCached(el.promptSub, 'Zurück zum Geldtransporter oder Trichter');
         el.promptBarWrap.classList.add('hidden');
       } else {
         el.prompt.classList.remove('locked');
         const rate = getShopSpendRate(shop, meta.permUpgrades, buffs, meta);
         const inSale = run.flashSaleTimer > 0 && run.flashSaleShopId === shop.id;
+        const bufHint = shopBuf > 0.5 ? ` (📦 Puffer: ${formatAmountNumber(shopBuf)})` : '';
         setTextCached(
           el.promptText,
           inSale
-            ? `🔥 VIP-FLASH-SALE (4×) bei ${shop.name}!`
+            ? `🔥 VIP-FLASH-SALE (4×) bei ${shop.name}!${bufHint}`
             : hasAutoE
-              ? `🧲 Auto-Kauf bei ${shop.name}…`
+              ? `🧲 Auto-Kauf bei ${shop.name}…${bufHint}`
               : activeAction === 'spend'
-                ? `Gibst Huebenthaler aus bei ${shop.name}…`
-                : `[F] gedrückt halten – Ausgeben bei ${shop.name}`,
+                ? `Gibst Huebenthaler aus bei ${shop.name}…${bufHint}`
+                : `[F] gedrückt halten – Ausgeben bei ${shop.name}${bufHint}`,
         );
         const effectiveCbPct = Math.round(
           getCashbackRate(meta.permUpgrades, { inFlashSale: inSale }) * 100,
         );
         setMoney(el.promptSub, rate, { prefix: 'Tempo: ', suffix: `/Sek. • +${effectiveCbPct} % Cashback` });
         el.promptBarWrap.classList.remove('hidden');
-        setWidthPctCached(el.promptBar, fillRatio * 100);
+        setWidthPctCached(el.promptBar, Math.min(100, fillRatio * 100 || (shopBuf > 0 ? 100 : 0)));
       }
     }
     return anyAffordable;
@@ -3181,6 +4270,17 @@ export function createUIController({
     openCollection,
     closeCollection,
     isCollectionOpen: () => collectionOpen,
+    openCrewRoles,
+    closeCrewRoles,
+    isCrewRolesOpen: () => crewRolesOpen,
+    openEventModal,
+    closeEventModal,
+    isEventModalOpen: () => eventModalOpen,
+    openRelicDoc,
+    closeRelicDoc,
+    isRelicDocOpen: () => relicDocOpen,
+    syncDeviceProfile,
+    updateTouchControlsVisibility,
     renderPrestigeModal,
     renderSlotmachineModal,
     renderSettingsModal,

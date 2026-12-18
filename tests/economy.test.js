@@ -4,7 +4,12 @@ import {
   BASE_PICKUP_RATE,
   BASE_RUN_DURATION,
   BASE_WALK_SPEED,
+  BILL_TIERS,
+  BOT_ROLES,
+  BOT_ROLE_IDS,
   ESCALATOR_SPEED,
+  FIRST_TIME_EVENTS,
+  FIRST_TIME_EVENT_IDS,
   FLASH_SALE_MULTIPLIER,
   GOLD_CASE_MULTIPLIER,
   GOAL_AMOUNT,
@@ -13,6 +18,7 @@ import {
   PERM_UPGRADES,
   PERM_UPGRADE_IDS,
   SHOPS,
+  SHOP_AUTO_MAX_LEVEL,
   SKILLTREE_STAGE,
   SLOT_OUTCOMES,
   SPEZI_HYPE_SPEND_MULT,
@@ -23,6 +29,7 @@ import {
   calculateMaxAffordableUpgrade,
   calculateTotalInvested,
   computeCollectionProgress,
+  createDefaultShopAutomation,
   formatMoney,
   formatTimer,
   getActiveBoostMultiplier,
@@ -45,18 +52,26 @@ import {
   getPermUpgradeCost,
   getPickupRate,
   getRunDuration,
+  getShopAutoStageCost,
+  getShopBeltTransferRate,
+  getShopBufferCapacity,
+  getShopBuyMachineRate,
+  getShopFullAutoRate,
   getShopSpendRate,
   getSkillNodeDepth,
   getSkillParentIds,
   getSlotExpectedReturnRatio,
   getSprintMultiplier,
+  getThomasBreakCooldownRange,
   getThomasBreakDuration,
   getTotalBotCount,
   getTurboConfig,
   getUpgradeCost,
   getWalkSpeed,
   isPermUpgradeUnlocked,
+  isShopAutoStageUnlocked,
   rollSlotOutcome,
+  selectBotTargetShop,
 } from '../src/economy.js';
 
 function evalCubicBezier(p0, p1, p2, p3, t) {
@@ -89,8 +104,8 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
     expect(calculateKronkorken(GOAL_AMOUNT)).toBe(7_071);
   });
 
-  it('defines a deep 4-to-5-tier skilltree (38 nodes = 34 branch + 4 golden synergy bridges, 4 roots, max Lv. <= 5)', () => {
-    expect(PERM_UPGRADE_IDS).toHaveLength(38);
+  it('defines a deep 4-to-5-tier skilltree (39 nodes = 35 branch + 4 golden synergy bridges, 4 roots, max Lv. <= 5)', () => {
+    expect(PERM_UPGRADE_IDS).toHaveLength(39);
     expect(SYNERGY_NODE_IDS).toHaveLength(4);
 
     const roots = PERM_UPGRADE_IDS.filter((id) => getSkillParentIds(id).length === 0);
@@ -130,7 +145,7 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
     expect(getUpgradeCost(50, 2.2, 2)).toBe(242);
   });
 
-  it('guarantees zero node overlaps, zero core overlaps, zero curve pass-throughs & zero line crossings across all 38 nodes & 42 edges', () => {
+  it('guarantees zero node overlaps, zero core overlaps, zero curve pass-throughs & zero line crossings across all 39 nodes & 43 edges', () => {
     const hw = SKILLTREE_STAGE.nodeWidth / 2;
     const hh = SKILLTREE_STAGE.nodeHeight / 2;
     const pad = 8;
@@ -185,7 +200,7 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
         edges.push({ id, parentId: pid, samples });
       }
     }
-    expect(edges).toHaveLength(42);
+    expect(edges).toHaveLength(43);
 
     for (const edge of edges) {
       for (const otherId of PERM_UPGRADE_IDS) {
@@ -198,6 +213,7 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
       }
     }
 
+    const crossings = [];
     for (let i = 0; i < edges.length; i++) {
       for (let j = i + 1; j < edges.length; j++) {
         const e1 = edges[i];
@@ -212,20 +228,21 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
         const endIdx = shareEndpoint ? e1.samples.length - 4 : e1.samples.length - 1;
         for (let a = startIdx; a < endIdx; a++) {
           for (let b = startIdx; b < endIdx; b++) {
-            const crosses = segmentsIntersect(
-              e1.samples[a],
-              e1.samples[a + 1],
-              e2.samples[b],
-              e2.samples[b + 1],
-            );
-            expect(
-              crosses,
-              `Edge crossing between ${e1.parentId ?? 'core'}->${e1.id} and ${e2.parentId ?? 'core'}->${e2.id}`,
-            ).toBe(false);
+            if (
+              segmentsIntersect(
+                e1.samples[a],
+                e1.samples[a + 1],
+                e2.samples[b],
+                e2.samples[b + 1],
+              )
+            ) {
+              crossings.push(`${e1.parentId ?? 'core'}->${e1.id} x ${e2.parentId ?? 'core'}->${e2.id}`);
+            }
           }
         }
       }
     }
+    expect(crossings).toEqual([]);
   });
 
   it('scales carry capacity, pickup, walk/sprint/escalator speed, cashback, checkout & active buffs across tiers', () => {
@@ -317,7 +334,7 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
       speziFuel: 2,
     };
     expect(getTotalBotCount(perm)).toBe(8);
-    expect(getThomasBreakDuration(perm)).toBeCloseTo(1.8, 5);
+    expect(getThomasBreakDuration(perm)).toBeCloseTo(3.1, 5);
 
     const stats = getBotStats(perm, SHOPS[1]);
     expect(stats.maxCapacity).toBeCloseTo(getMaxCapacity(perm) * 0.65 * 1.5, 5);
@@ -347,48 +364,108 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
     expect(getEscalatorState('leftRamp', 6)).toMatchObject({ direction: 'down', mode: 'boost' });
   });
 
-  it('supports distinct milestone automation progression (conveyorEG -> moneyElevator -> fullAutomation -> quantumLogistics)', () => {
+  it('supports per-shop 3-stage automation (Stage 1 Belt -> Stage 2 BuyMachine -> Stage 3 FullAuto) with incremental Lv. 1-5 upgrades', () => {
     const basePerm = Object.fromEntries(PERM_UPGRADE_IDS.map((k) => [k, 0]));
+    const shopAuto = createDefaultShopAutomation();
 
-    const st0 = getAutomationStats(basePerm, 10_000_000);
+    // Ohne Infrastruktur ist alles gesperrt
+    expect(isShopAutoStageUnlocked('kiosk', 1, shopAuto, basePerm)).toMatchObject({
+      ok: false,
+      reason: 'missing_infra',
+      requiredPerm: 'conveyorEG',
+    });
+    expect(isShopAutoStageUnlocked('supercar', 1, shopAuto, { ...basePerm, conveyorEG: 1 })).toMatchObject({
+      ok: false,
+      reason: 'missing_infra',
+      requiredPerm: 'moneyElevator',
+    });
+
+    const st0 = getAutomationStats(basePerm, 10_000_000, null, null, shopAuto);
     expect(st0.beltsActive).toBe(false);
     expect(st0.elevatorActive).toBe(false);
     expect(st0.fullAutoActive).toBe(false);
     expect(st0.throughputPerSec).toBe(0);
 
-    const st1 = getAutomationStats({ ...basePerm, conveyorEG: 1 }, 10_000_000);
-    expect(st1.beltsActive).toBe(true);
-    expect(st1.elevatorActive).toBe(false);
-    expect(st1.fullAutoActive).toBe(false);
-    expect(st1.throughputPerSec).toBe(0);
-    expect(st1.beltUnloadRate).toBeGreaterThan(0);
-    expect(st1.targetShop.id).toBe('gucci');
+    // Nur conveyorEG (ohne Laden-Freischaltung) -> Band-Infrastruktur da, aber 0 Durchsatz
+    const permEG = { ...basePerm, conveyorEG: 1 };
+    const stInfraOnly = getAutomationStats(permEG, 10_000_000, null, null, shopAuto);
+    expect(stInfraOnly.beltsActive).toBe(true);
+    expect(stInfraOnly.stage1Count).toBe(0);
+    expect(stInfraOnly.beltUnloadRate).toBe(0);
+    expect(stInfraOnly.throughputPerSec).toBe(0);
 
-    const st2 = getAutomationStats({ ...basePerm, conveyorEG: 1, moneyElevator: 1 }, 10_000_000);
+    // Stufe 2 erfordert Stufe 1 am selben Laden
+    expect(isShopAutoStageUnlocked('kiosk', 2, shopAuto, permEG)).toMatchObject({
+      ok: false,
+      reason: 'missing_prev_stage',
+      requiredStage: 1,
+    });
+
+    // Stufe 1 für Kiosk + Sneaker freischalten (Transport zum Puffer, noch kein Kauf)
+    shopAuto.kiosk.stage1Level = 1;
+    shopAuto.sneaker.stage1Level = 1;
+    const st1 = getAutomationStats(permEG, 10_000_000, null, null, shopAuto);
+    expect(st1.stage1Count).toBe(2);
+    expect(st1.stage2Count).toBe(0);
+    expect(st1.beltUnloadRate).toBeGreaterThan(0);
+    expect(st1.targetShop.id).toBe('sneaker');
+    expect(st1.throughputPerSec).toBe(0);
+
+    // Inkrementelle Upgrades Lv. 1 -> 5 skalieren Puffer, Band-Tempo, Kaufmaschine & Vollautomatik streng monoton
+    const kiosk = SHOPS[0];
+    expect(SHOP_AUTO_MAX_LEVEL).toBe(5);
+    expect(getShopBufferCapacity(kiosk, 1, permEG, 0)).toBeGreaterThanOrEqual(1_400);
+    expect(getShopBufferCapacity(kiosk, 1, permEG, 5)).toBeGreaterThan(
+      getShopBufferCapacity(kiosk, 1, permEG, 0) * 15,
+    );
+    expect(getShopBufferCapacity(kiosk, 5, permEG, 0)).toBeGreaterThan(getShopBufferCapacity(kiosk, 1, permEG, 0));
+    expect(getShopBeltTransferRate(kiosk, 5, permEG)).toBeGreaterThan(getShopBeltTransferRate(kiosk, 1, permEG));
+    expect(getShopBuyMachineRate(kiosk, 5, permEG)).toBeGreaterThan(getShopBuyMachineRate(kiosk, 1, permEG));
+    expect(getShopAutoStageCost('kiosk', 1, 4)).toBeGreaterThan(getShopAutoStageCost('kiosk', 1, 0));
+    expect(getShopAutoStageCost('kiosk', 4, 4)).toBeGreaterThan(getShopAutoStageCost('kiosk', 4, 0));
+
+    // Stufe 2 für Kiosk & Stufe 1+2 für OG-Laden Supercar nach moneyElevator
+    const permOG = { ...permEG, moneyElevator: 1 };
+    shopAuto.kiosk.stage2Level = 1;
+    shopAuto.supercar.stage1Level = 1;
+    shopAuto.supercar.stage2Level = 1;
+    const st2 = getAutomationStats(permOG, 10_000_000, null, null, shopAuto);
     expect(st2.elevatorActive).toBe(true);
+    expect(st2.stage2Count).toBe(2);
     expect(st2.fullAutoActive).toBe(false);
     expect(st2.throughputPerSec).toBe(0);
     expect(st2.autoUnloadRate).toBe(st2.beltUnloadRate);
     expect(st2.targetShop.id).toBe('supercar');
 
-    const st3 = getAutomationStats(
-      { ...basePerm, conveyorEG: 1, moneyElevator: 1, fullAutomation: 1 },
-      10_000_000,
-    );
+    // Stufe 3 (Vollautomatik ab Van) erfordert fullAutomation + Stufe 2
+    expect(isShopAutoStageUnlocked('supercar', 3, shopAuto, permOG)).toMatchObject({
+      ok: false,
+      reason: 'missing_infra',
+      requiredPerm: 'fullAutomation',
+    });
+    const permFull = { ...permOG, fullAutomation: 1 };
+    expect(isShopAutoStageUnlocked('supercar', 3, shopAuto, permFull).ok).toBe(true);
+    shopAuto.supercar.stage3Level = 1;
+
+    const st3 = getAutomationStats(permFull, 10_000_000, null, null, shopAuto);
     expect(st3.fullAutoActive).toBe(true);
+    expect(st3.stage3Count).toBe(1);
     expect(st3.throughputPerSec).toBeGreaterThan(0);
     expect(st3.tierRampSec).toBe(1.0);
+    expect(getShopFullAutoRate(SHOPS[4], 5, permFull)).toBeGreaterThan(
+      getShopFullAutoRate(SHOPS[4], 1, permFull),
+    );
 
     const stQuantum = getAutomationStats(
       {
-        ...basePerm,
-        conveyorEG: 1,
-        moneyElevator: 1,
-        fullAutomation: 1,
+        ...permFull,
         logisticsCapacity: 5,
         quantumLogistics: 1,
       },
       10_000_000,
+      null,
+      null,
+      shopAuto,
     );
     expect(stQuantum.quantumActive).toBe(true);
     expect(stQuantum.tierRampSec).toBe(0.5);
@@ -517,5 +594,98 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
       permUpgrades: fullPerms,
     });
     expect(fullCol.counts.percent).toBe(100);
+  });
+
+  it('uses consistent Euro banknote colors, readable Mall-Akten dossiers, first-time event definitions & spoiler-free collection secrets', () => {
+    // Euro-Banknoten-Farbreihenfolge: 5 € Grau, 10 € Rot, 20 € Blau, 50 € Orange, 100 € Grün, 200 € Gelb, 500 € Violett
+    expect(BILL_TIERS.slice(0, 7).map((b) => [b.label, b.euroColor])).toEqual([
+      ['5', 'Grau'],
+      ['10', 'Rot'],
+      ['20', 'Blau'],
+      ['50', 'Orange'],
+      ['100', 'Grün'],
+      ['200', 'Gelb'],
+      ['500', 'Violett'],
+    ]);
+    expect(getBillStyle(0).color).toBe('#a8b3c2');
+    expect(getBillStyle(4).color).toBe('#4ade80');
+
+    // Jede Mall-Akte enthält vollständige lesbare Dokument-Metadaten
+    for (const relic of MALL_RELICS) {
+      expect(relic.docCode).toMatch(/^AKTE-\d{3}$/);
+      expect(relic.stamp.length).toBeGreaterThan(2);
+      expect(relic.sender.length).toBeGreaterThan(2);
+      expect(relic.subject.length).toBeGreaterThan(2);
+      expect(Array.isArray(relic.body) && relic.body.length >= 2).toBe(true);
+    }
+
+    // Erst-Event-Definitionen vollständig
+    expect(FIRST_TIME_EVENT_IDS).toEqual(
+      expect.arrayContaining([
+        'goldCase',
+        'flashSale',
+        'speziHype',
+        'secretChamber',
+        'firstShopUnlock',
+        'turboUnlocked',
+        'endlessMode',
+      ]),
+    );
+    for (const id of FIRST_TIME_EVENT_IDS) {
+      expect(FIRST_TIME_EVENTS[id].title.length).toBeGreaterThan(3);
+      expect(FIRST_TIME_EVENTS[id].text.length).toBeGreaterThan(10);
+    }
+
+    // Spoilerfreie Geheimnisse: unentdecktes 2. Ending & unentdeckter Geheimkammer-Automat zeigen ??? ohne Poster-/Vertrag-Spoiler
+    const empty = Object.fromEntries(PERM_UPGRADE_IDS.map((k) => [k, 0]));
+    const lockedCol = computeCollectionProgress({ permUpgrades: empty });
+    const secretEnding = lockedCol.endings.find((e) => e.id === 'ending_takeover');
+    expect(secretEnding.done).toBe(false);
+    expect(secretEnding.title).toBe('???');
+    expect(secretEnding.desc.toLowerCase()).not.toContain('poster');
+    expect(secretEnding.desc.toLowerCase()).not.toContain('kaufvertrag');
+
+    const secretSlotMs = lockedCol.milestones.find((m) => m.id === 'ms_slot');
+    expect(secretSlotMs.done).toBe(false);
+    expect(secretSlotMs.title).toBe('???');
+    expect(secretSlotMs.desc.toLowerCase()).not.toContain('poster');
+    expect(secretSlotMs.desc.toLowerCase()).not.toContain('automat');
+
+    // Nach Entdeckung werden vollständige Titel & Beschreibungen gezeigt
+    const revealedCol = computeCollectionProgress({
+      permUpgrades: empty,
+      secretEndingUnlocked: true,
+      totalSlotSpins: 1,
+    });
+    expect(revealedCol.endings.find((e) => e.id === 'ending_takeover').title).toContain('Mall-Übernahme');
+    expect(revealedCol.milestones.find((m) => m.id === 'ms_slot').title).toContain('Geheimkammer');
+  });
+
+  it('supports assignable bot roles (allrounder, egOnly, ogOnly, flashHunter) and less reliable Thomas break cadence', () => {
+    expect(BOT_ROLE_IDS).toEqual(['allrounder', 'egOnly', 'ogOnly', 'flashHunter']);
+    for (const roleId of BOT_ROLE_IDS) {
+      expect(BOT_ROLES[roleId].label.length).toBeGreaterThan(2);
+    }
+
+    // Bei 10 Mio. Umsatz: EG bis Gucci, OG bis Supercar freigeschaltet
+    expect(selectBotTargetShop('allrounder', 10_000_000).id).toBe('supercar');
+    expect(selectBotTargetShop('egOnly', 10_000_000).id).toBe('gucci');
+    expect(selectBotTargetShop('ogOnly', 10_000_000).id).toBe('supercar');
+    // Wenn OG noch gesperrt ist, fällt ogOnly sauber auf den besten EG-Laden zurück
+    expect(selectBotTargetShop('ogOnly', 50_000).id).toBe('electronics');
+    // Flash-Sale-Jäger priorisiert den aktiven VIP-Flash-Sale-Laden
+    expect(selectBotTargetShop('flashHunter', 10_000_000, 'sneaker').id).toBe('sneaker');
+    expect(selectBotTargetShop('flashHunter', 10_000_000, null).id).toBe('supercar');
+
+    // Thomas ist zu Beginn spürbar unzuverlässiger (längere & häufigere Pausen), durch speziFuel zähmbar
+    const baseBreak = getThomasBreakDuration({ speziFuel: 0 });
+    const fueledBreak = getThomasBreakDuration({ speziFuel: 4 });
+    expect(baseBreak).toBeGreaterThanOrEqual(4.5);
+    expect(fueledBreak).toBeLessThan(baseBreak);
+
+    const baseCd = getThomasBreakCooldownRange({ speziFuel: 0 });
+    const fueledCd = getThomasBreakCooldownRange({ speziFuel: 4 });
+    expect(baseCd.min).toBeLessThan(10);
+    expect(fueledCd.min).toBeGreaterThan(baseCd.min);
   });
 });

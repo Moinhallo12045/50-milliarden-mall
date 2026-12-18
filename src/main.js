@@ -8,10 +8,14 @@ import './style.css';
 import { createAudioEngine } from './audio.js';
 import { createAutomationSystem } from './automation.js';
 import { createBotManager } from './bots.js';
+import { readRuntimeDeviceProfile } from './deviceInput.js';
 import {
+  BOT_ROLES,
+  FIRST_TIME_EVENTS,
   GOAL_AMOUNT,
   PERM_UPGRADES,
   SHOPS,
+  SHOP_AUTO_STAGE_DEFS,
   formatAmountNumber,
   formatInteger,
   getAutomationStats,
@@ -130,10 +134,13 @@ let spendPopupShopId = null;
 let suppressPauseOnUnlock = false;
 let wasPointerLocked = false;
 let lastEscapeUnlockAt = 0;
+let lastPointerUnlockAt = 0;
 let lastPauseOpenedAt = 0;
 let ignoreUnlockPauseUntil = 0;
 let lastFallbackMouse = null;
+let lastMouseRelockAttemptAt = 0;
 let relockTimerId = null;
+let relockSecondTimerId = null;
 let deferredLockTimerId = null;
 let slotSoundTimerId = null;
 let lastCapturingState = null;
@@ -150,6 +157,7 @@ let terminalGuideTimer = 0;
 let staticSceneDirty = true;
 let lastStaticPhase = null;
 let shadowFrameCounter = 0;
+let deviceProfile = readRuntimeDeviceProfile(gameState.meta.inputMode);
 
 function markStaticSceneDirty() {
   staticSceneDirty = true;
@@ -233,8 +241,15 @@ function syncCaptureMode() {
     ui.isHowtoOpen() ||
     ui.isCreditsOpen() ||
     ui.isFeedbackOpen() ||
-    ui.isCollectionOpen();
-  const capturing = gameState.phase === 'playing' && !modalOpen;
+    ui.isCollectionOpen() ||
+    ui.isCrewRolesOpen() ||
+    ui.isEventModalOpen() ||
+    ui.isRelicDocOpen();
+  const capturing =
+    gameState.phase === 'playing' &&
+    !modalOpen &&
+    !deviceProfile.useTouchControls &&
+    !deviceProfile.needsLandscape;
   if (capturing !== lastCapturingState) {
     lastCapturingState = capturing;
     document.body.classList.toggle('playing-capture', capturing);
@@ -242,21 +257,53 @@ function syncCaptureMode() {
   if (!capturing) {
     lastFallbackMouse = null;
   }
+  ui.updateTouchControlsVisibility();
 }
 
-function requestPointerLockSafe({ allowDeferredRetry = true } = {}) {
-  syncCaptureMode();
-  if (gameState.phase !== 'playing') return;
-  if (document.pointerLockElement === canvas) {
-    return;
-  }
+function isAnyPlayBlockingModalOpen() {
+  return (
+    ui.isSettingsOpen() ||
+    ui.isHowtoOpen() ||
+    ui.isCreditsOpen() ||
+    ui.isFeedbackOpen() ||
+    ui.isCollectionOpen() ||
+    ui.isCrewRolesOpen() ||
+    ui.isEventModalOpen() ||
+    ui.isRelicDocOpen()
+  );
+}
+
+function clearRelockTimers() {
   if (relockTimerId) {
     window.clearTimeout(relockTimerId);
     relockTimerId = null;
   }
+  if (relockSecondTimerId) {
+    window.clearTimeout(relockSecondTimerId);
+    relockSecondTimerId = null;
+  }
+}
+
+function requestPointerLockSafe({ allowDeferredRetry = true } = {}) {
+  syncCaptureMode();
+  if (deviceProfile.useTouchControls || deviceProfile.needsLandscape) return;
+  if (gameState.phase !== 'playing' || isAnyPlayBlockingModalOpen()) return;
+  if (document.pointerLockElement === canvas) {
+    clearRelockTimers();
+    return;
+  }
+  clearRelockTimers();
 
   const attempt = () => {
-    if (gameState.phase !== 'playing' || document.pointerLockElement === canvas) return;
+    if (
+      gameState.phase !== 'playing' ||
+      isAnyPlayBlockingModalOpen() ||
+      deviceProfile.useTouchControls ||
+      deviceProfile.needsLandscape ||
+      document.pointerLockElement === canvas
+    ) {
+      return;
+    }
     // In der Desktop-App (Electron) uebernimmt der User-Gesture-IPC-Handler exklusiv (kein Doppel-Lock!)
     if (window.desktopApp?.lockPointer) {
       window.desktopApp.lockPointer();
@@ -276,29 +323,34 @@ function requestPointerLockSafe({ allowDeferredRetry = true } = {}) {
     }
   };
 
-  // Respektiere den Chromium-/Electron-PointerLock-Cooldown (~1,25 s) nur nach echtem Escape-Unlock
-  const elapsedSinceEscape = performance.now() - lastEscapeUnlockAt;
-  if (allowDeferredRetry && lastEscapeUnlockAt > 0 && elapsedSinceEscape < 1300) {
-    attempt();
+  attempt();
+
+  if (allowDeferredRetry) {
+    // 1. Kurz-Retry (falls Electron-IPC-Drossel oder Fokus-Timing den ersten Lock geschluckt hat)
     relockTimerId = window.setTimeout(() => {
       relockTimerId = null;
       attempt();
-    }, Math.max(80, 1320 - elapsedSinceEscape));
-  } else {
-    attempt();
+    }, 220);
+
+    // 2. Cooldown-Retry nach dem Chromium-/Electron-PointerLock-Cooldown (~1,25 s nach Escape/Unlock)
+    const lastUnlock = Math.max(lastEscapeUnlockAt, lastPointerUnlockAt);
+    const elapsedSinceUnlock = lastUnlock > 0 ? performance.now() - lastUnlock : 9999;
+    const secondDelay = elapsedSinceUnlock < 1380 ? Math.max(360, 1400 - elapsedSinceUnlock) : 1380;
+    relockSecondTimerId = window.setTimeout(() => {
+      relockSecondTimerId = null;
+      attempt();
+    }, secondDelay);
   }
 }
 
 function exitPointerLockSafe() {
-  if (relockTimerId) {
-    window.clearTimeout(relockTimerId);
-    relockTimerId = null;
-  }
+  clearRelockTimers();
   if (deferredLockTimerId) {
     window.clearTimeout(deferredLockTimerId);
     deferredLockTimerId = null;
   }
   lastFallbackMouse = null;
+  lastPointerUnlockAt = performance.now();
   try {
     if (document.pointerLockElement && document.exitPointerLock) {
       suppressPauseOnUnlock = true;
@@ -348,6 +400,26 @@ function flushSpendPopup(force = false) {
   spendPopupTimer = 0;
 }
 
+function syncWorldBillStyle() {
+  world.setBillStyle(getEffectiveBillTier(gameState.meta.permUpgrades));
+}
+
+function maybeTriggerFirstTimeEvent(eventId, opts = {}) {
+  const def = FIRST_TIME_EVENTS[eventId];
+  if (!def) return false;
+  if (gameState.phase !== 'playing') return false;
+  if (ui.getOpenSubModal()) return false;
+  if (gameState.hasSeenEvent(eventId)) return false;
+
+  gameState.markEventSeen(eventId);
+  player.clearKeys();
+  exitPointerLockSafe();
+  ui.openEventModal(def, opts);
+  syncCaptureMode();
+  markStaticSceneDirty();
+  return true;
+}
+
 function handleShopUnlocks(newlyUnlocked) {
   if (!newlyUnlocked || newlyUnlocked.length === 0) return;
   world.syncUnlockedShops(gameState.run.unlockedShopIds);
@@ -358,6 +430,12 @@ function handleShopUnlocks(newlyUnlocked) {
       `Neuer Laden geöffnet: ${shop.name} (${shop.floorLabel} • ${formatAmountNumber(shop.baseSpendRate)}/s)!`,
       shop.color,
     );
+  }
+  const firstShop = newlyUnlocked[0];
+  if (firstShop) {
+    maybeTriggerFirstTimeEvent('firstShopUnlock', {
+      customTitle: `${firstShop.name} (${firstShop.floorLabel}) geöffnet!`,
+    });
   }
 }
 
@@ -419,6 +497,7 @@ function prepareRunWorld() {
   world.clearGoldCase();
   world.setFlashSaleShop(null);
   world.syncCollectedRelics(gameState.meta.foundRelics);
+  syncWorldBillStyle();
   world.setTruckCrashProgress(1);
   world.updateTruckCashVisual(1);
   automation.reset();
@@ -604,7 +683,25 @@ function openCollectionModal() {
 }
 
 function handleCloseCollection() {
-  if (gameState.phase === 'playing') {
+  if (gameState.phase === 'playing' && !ui.isEventModalOpen() && !ui.isRelicDocOpen()) {
+    resumePlaying({ fromKeyboard: true });
+  } else {
+    syncCaptureMode();
+    markStaticSceneDirty();
+  }
+}
+
+function handleCloseEventModal() {
+  if (gameState.phase === 'playing' && !ui.getOpenSubModal()) {
+    resumePlaying({ fromKeyboard: true });
+  } else {
+    syncCaptureMode();
+    markStaticSceneDirty();
+  }
+}
+
+function handleCloseRelicDoc({ fromCollection = false } = {}) {
+  if (!fromCollection && gameState.phase === 'playing' && !ui.getOpenSubModal()) {
     resumePlaying({ fromKeyboard: true });
   } else {
     syncCaptureMode();
@@ -643,11 +740,13 @@ function showUpgradeBoughtToast(upgradeId, newLevel, boughtCount = 1) {
   const def = PERM_UPGRADES[upgradeId];
   if (!def) return;
   if (upgradeId === 'conveyorEG') {
-    ui.showToast('Freigeschaltet: EG-Fließbänder (Einwurf-Station)!', '#14422f');
+    ui.showToast('Freigeschaltet: EG-Einwurf-Trichter (Tab „Laden-Logistik“)!', '#14422f');
   } else if (upgradeId === 'moneyElevator') {
-    ui.showToast('Freigeschaltet: Geld-Aufzug in den 1. Stock!', '#14422f');
+    ui.showToast('Freigeschaltet: 1.-OG-Geld-Aufzug (OG in „Laden-Logistik“)!', '#14422f');
   } else if (upgradeId === 'fullAutomation') {
-    ui.showToast('Freigeschaltet: Vollautomatik ab Van & Geld-Drohnen!', '#b8892e');
+    ui.showToast('Freigeschaltet: Van-Ansaugbrücke (Stufe 3 pro Laden bereit)!', '#b8892e');
+  } else if (upgradeId === 'crewControl') {
+    ui.showToast('📋 Tab „Crew-Kontrolle“ direkt im Terminal freigeschaltet!', '#b8892e');
   } else if (def.isSynergy) {
     ui.showToast(`🔗 Synergie verknüpft: ${def.name}!`, '#b8892e');
   } else if (def.isKeystone) {
@@ -673,9 +772,13 @@ function buyPermUpgrade(upgradeId) {
     if (upgradeId === 'bots' || upgradeId === 'crewExpansion') {
       bots.syncCount(getTotalBotCount(gameState.meta.permUpgrades), gameState.meta.botNames);
     }
+    syncWorldBillStyle();
     showUpgradeBoughtToast(upgradeId, res.newLevel, 1);
   } else {
     audio.playError();
+    if (res.reason === 'kronkorken_only_outside_run') {
+      ui.showToast('🔒 Kronkorken-Upgrades sind nur außerhalb eines Runs möglich!', '#b8892e');
+    }
   }
 }
 
@@ -691,7 +794,31 @@ function buyMaxPermUpgrade(upgradeId) {
     if (upgradeId === 'bots' || upgradeId === 'crewExpansion') {
       bots.syncCount(getTotalBotCount(gameState.meta.permUpgrades), gameState.meta.botNames);
     }
+    syncWorldBillStyle();
     showUpgradeBoughtToast(upgradeId, res.newLevel, res.bought);
+  } else {
+    audio.playError();
+    if (res.reason === 'kronkorken_only_outside_run') {
+      ui.showToast('🔒 Kronkorken-Upgrades sind nur außerhalb eines Runs möglich!', '#b8892e');
+    }
+  }
+}
+
+function buyShopAutoStage(shopId, stage) {
+  const res = gameState.buyShopAutoStage(shopId, stage);
+  if (res.ok) {
+    const shop = getShopById(shopId);
+    const stDef = SHOP_AUTO_STAGE_DEFS[stage];
+    if (res.newLevel === 1 && stage === 3) {
+      audio.playSynergyUnlock();
+    } else {
+      audio.playUpgradeBuy();
+    }
+    const label = res.newLevel === 1 ? 'freigeschaltet' : `auf Lv. ${res.newLevel}`;
+    ui.showToast(
+      `${stDef?.icon ?? '⚙️'} ${shop?.shortName ?? shopId}: ${stDef?.name ?? `Stufe ${stage}`} ${label}!`,
+      '#14422f',
+    );
   } else {
     audio.playError();
   }
@@ -702,15 +829,19 @@ function handleRespecKronkorken() {
   if (res.ok) {
     audio.playRespec();
     bots.syncCount(0, gameState.meta.botNames);
+    syncWorldBillStyle();
     const parts = [];
     if (res.refundedCashback > 0) parts.push(`+${formatAmountNumber(res.refundedCashback)} Cashback`);
     if (res.refundedKronkorken > 0) parts.push(`+${formatInteger(res.refundedKronkorken)} Kronkorken`);
     ui.showToast(
-      `↺ Skilltree zurückgesetzt: ${parts.join(' & ')} erstattet!`,
+      `↺ Skilltree & Logistik zurückgesetzt: ${parts.join(' & ')} erstattet!`,
       '#14422f',
     );
   } else {
     audio.playError();
+    if (res.reason === 'respec_only_outside_run') {
+      ui.showToast('🔒 Respec ist nur außerhalb eines Runs (Hauptmenü / Run-Ende) möglich!', '#b8892e');
+    }
   }
 }
 
@@ -718,6 +849,90 @@ function handleBotNameChange(index, nextName) {
   if (gameState.setBotName(index, nextName)) {
     bots.syncNames(gameState.meta.botNames);
   }
+}
+
+function handleBotRoleChange(index, nextRole) {
+  if (gameState.setBotRole(index, nextRole)) {
+    const roleDef = BOT_ROLES[nextRole];
+    const botName = gameState.meta.botNames[index] || `Bot #${index + 1}`;
+    if (roleDef) {
+      ui.showToast(`${botName}: Aufgabe → ${roleDef.icon} ${roleDef.label}`, '#14422f');
+    }
+  }
+}
+
+function handleAllBotRolesChange(nextRole) {
+  if (gameState.setAllBotRoles(nextRole)) {
+    const roleDef = BOT_ROLES[nextRole];
+    if (roleDef) {
+      ui.showToast(`Gesamte Crew (inkl. Thomas): ${roleDef.icon} ${roleDef.label}`, '#14422f');
+    }
+  }
+}
+
+function refreshDeviceProfile() {
+  deviceProfile = readRuntimeDeviceProfile(gameState.meta.inputMode);
+  if (deviceProfile.needsLandscape) {
+    player.clearKeys();
+    exitPointerLockSafe();
+  }
+  ui.syncDeviceProfile(deviceProfile);
+  syncCaptureMode();
+  markStaticSceneDirty();
+}
+
+function handleInputModeChange(nextMode) {
+  const saved = gameState.setInputMode(nextMode);
+  refreshDeviceProfile();
+  const labels = {
+    auto: 'Automatisch (Geräte-Weiche)',
+    desktop: 'Desktop (WASD & Maus)',
+    touch: 'Touch-Steuerung',
+  };
+  ui.showToast(`Eingabe-Modus: ${labels[saved] || saved}`, '#14422f');
+}
+
+function triggerTurboAction() {
+  const res = gameState.activateTurboSkill();
+  if (res.ok) {
+    const multFmt = Number.isInteger(res.multiplier)
+      ? String(res.multiplier)
+      : res.multiplier.toFixed(1).replace('.', ',');
+    audio.playTurboBoost();
+    ui.showToast(`⚡ TURBO AKTIV! ${res.duration} Sek. lang ${multFmt}× Kassier-Tempo!`, '#0369a1');
+  } else if (res.reason === 'cooldown') {
+    audio.playError();
+    ui.showToast(`Turbo lädt noch (${res.remaining.toFixed(1).replace('.', ',')} s)`, '#787163');
+  } else if (res.reason === 'locked') {
+    audio.playError();
+    ui.showToast('⚡ Turbo [Q] erst im Skilltree (Ast „Kraft & Turbo“) freischalten!', '#b8892e');
+  }
+}
+
+function handleTouchInteract(pressed) {
+  if (gameState.phase !== 'playing') {
+    player.setVirtualInteract(false);
+    return;
+  }
+  audio.unlock();
+  if (pressed) {
+    if (activeZone?.type === 'terminal') {
+      player.setVirtualInteract(false);
+      openUpgradesModal();
+      return;
+    }
+    if (activeZone?.type === 'slotmachine') {
+      player.setVirtualInteract(false);
+      openSlotmachineModal();
+      return;
+    }
+    if (activeZone?.type === 'secretDeal') {
+      player.setVirtualInteract(false);
+      openSecretDealModal();
+      return;
+    }
+  }
+  player.setVirtualInteract(pressed);
 }
 
 function toggleMute() {
@@ -773,8 +988,10 @@ function continueEndless() {
   gameState.continueEndlessAfterVictory();
   player.setHandVisible(true);
   ui.syncPhase();
-  requestPointerLockSafe();
   ui.showToast('Endlos-Modus aktiv – kein Polizei-Limit, brich deinen Rekord!', '#b8892e');
+  if (!maybeTriggerFirstTimeEvent('endlessMode')) {
+    requestPointerLockSafe();
+  }
 }
 
 function goToVictoryPrestige() {
@@ -788,18 +1005,13 @@ function openTitlePrestige() {
   ui.syncPhase();
 }
 
-function resetSave() {
-  gameState.resetSave();
-  audio.setMuted(false);
-  audio.setVolume(gameState.meta.volume);
-  player.setMouseSensitivity(gameState.meta.mouseSensitivity);
-  ui.applyTheme(gameState.meta.theme);
-  applyGraphicsQuality();
+function syncWorldAfterSlotChange() {
   bots.syncCount(0, gameState.meta.botNames);
   world.resetShopVisuals();
   world.clearGoldCase();
   world.setFlashSaleShop(null);
   world.syncCollectedRelics(gameState.meta.foundRelics);
+  syncWorldBillStyle();
   world.setTruckCrashProgress(1);
   world.updateTruckCashVisual(1);
   automation.reset();
@@ -810,8 +1022,31 @@ function resetSave() {
   player.resetToSpawn();
   spendHistory.length = 0;
   recentShopEvent = null;
+  terminalGuideTimer = 0;
   ui.syncPhase();
-  ui.showToast('Spielstand vollständig zurückgesetzt', '#b91c1c');
+  markStaticSceneDirty();
+}
+
+function handleSelectSlot(slotIndex) {
+  gameState.selectSlot(slotIndex);
+  syncWorldAfterSlotChange();
+  ui.showToast(`Speicher-Slot ${gameState.activeSlot + 1} ausgewählt`, '#14422f');
+}
+
+function handleWipeSlot(slotIndex) {
+  const idx = Number.isInteger(slotIndex) ? slotIndex : gameState.activeSlot;
+  const wipedActive = idx === gameState.activeSlot;
+  gameState.wipeSlot(idx);
+  if (wipedActive) {
+    syncWorldAfterSlotChange();
+  } else {
+    ui.syncPhase();
+  }
+  ui.showToast(`Slot ${idx + 1} vollständig zurückgesetzt (Settings bleiben erhalten)`, '#b91c1c');
+}
+
+function resetSave() {
+  handleWipeSlot(gameState.activeSlot);
 }
 
 function quitDesktopApp() {
@@ -830,45 +1065,64 @@ const ui = createUIController({
   onCloseUpgrades: closeUpgradesModal,
   onBuyPermUpgrade: (id) => buyPermUpgrade(id),
   onBuyMaxPermUpgrade: buyMaxPermUpgrade,
+  onBuyShopAutoStage: buyShopAutoStage,
   onRespecKronkorken: handleRespecKronkorken,
   onBotNameChange: handleBotNameChange,
+  onBotRoleChange: handleBotRoleChange,
+  onAllBotRolesChange: handleAllBotRolesChange,
   onToggleMute: toggleMute,
   onVolumeChange: handleVolumeChange,
   onSensitivityChange: handleSensitivityChange,
   onThemeChange: handleThemeChange,
   onFpsLimitChange: handleFpsLimitChange,
+  onInputModeChange: handleInputModeChange,
   onToggleGraphics: toggleGraphics,
+  onTouchMove: (mx, mz) => player.setVirtualMove(mx, mz),
+  onTouchLook: (dx, dy) => {
+    if (gameState.phase === 'playing' && !ui.getOpenSubModal() && !deviceProfile.needsLandscape) {
+      player.onMouseMove(dx, dy);
+    }
+  },
+  onTouchInteract: handleTouchInteract,
+  onTouchTurbo: triggerTurboAction,
+  onTouchSkilltree: openUpgradesModal,
+  onTouchPause: openPauseMenu,
   onEarlyPrestige: triggerEarlyPrestige,
   onContinueEndless: continueEndless,
   onVictoryPrestige: goToVictoryPrestige,
   onOpenTitlePrestige: openTitlePrestige,
   onResetSave: resetSave,
+  onSelectSlot: handleSelectSlot,
+  onWipeSlot: handleWipeSlot,
   onSpinSlotmachine: handleSpinSlotmachine,
   onCloseSlotmachine: closeSlotmachineModal,
   onSignSecretDeal: handleSignSecretDeal,
   onCloseSecretDeal: closeSecretDealModal,
   onCloseCollection: handleCloseCollection,
+  onCloseEventModal: handleCloseEventModal,
+  onCloseRelicDoc: handleCloseRelicDoc,
   onQuitApp: quitDesktopApp,
 });
 
 applyGraphicsQuality();
 world.syncCollectedRelics(gameState.meta.foundRelics);
+syncWorldBillStyle();
 ui.syncPhase();
+refreshDeviceProfile();
 
 // =========================================================================
-// LOADING SCREEN SEQUENZ (mit Geheimwand-Hinweis!)
+// LOADING SCREEN SEQUENZ
 // =========================================================================
 {
   const tips = [
-    'Gerücht aus der Mall: Hinter dem großen Huebenthaler-Poster im Erdgeschoss soll noch eine alte Maschine – und ein geheimes Vertragspult – stehen…',
-    'Tipp: In der Mall liegen 5 leuchtende Akten versteckt. Schau ins Trophäen-Buch ([C]) für Such-Hinweise!',
-    'Tipp: Wenn ein Laden beim VIP-Flash-Sale aufleuchtet, sprinte dorthin für 4× Ausgabetempo und Extra-Cashback!',
-    'Tipp: Bot #1 ist Thomas – verbinde seine Crew im Skilltree per Synergie-Brücke für globale Spezi-Hype-Buffs!',
-    'Tipp: Über EG-Fließbänder und den 1.-OG-Aufzug lädst du blitzschnell ab – danach übernimmt die Vollautomatik direkt ab Van!',
     'Tipp: Nutze rechts die Hoch-Rolltreppe für einen Tempo-Boost ins Luxus-Obergeschoss!',
+    'Tipp: Wenn ein Laden beim VIP-Flash-Sale aufleuchtet, sprinte dorthin für 4× Ausgabetempo und Extra-Cashback!',
+    'Tipp: Bot #1 ist Thomas – verbinde seine Crew im Skilltree per Synergie-Brücke für starke Spezi-Hype-Buffs!',
+    'Tipp: Über EG-Fließbänder und den 1.-OG-Aufzug lädst du blitzschnell ab – danach übernimmt die Vollautomatik direkt ab Van!',
+    'Gerücht aus der Mall: Manche Ecken und Wände im Kaufhaus verbergen mehr, als man auf den ersten Blick sieht…',
+    'Tipp: Im Trophäen-Buch ([C]) findest du deinen Fortschritt, alle gesammelten Akten und Meilensteine.',
   ];
-  // Zeige den geheimen Poster-Hinweis bevorzugt beim Start & rotiere alle Tipps auch auf dem Start-Screen!
-  const initialIdx = Math.random() < 0.72 ? 0 : Math.floor(Math.random() * tips.length);
+  const initialIdx = Math.floor(Math.random() * tips.length);
   ui.setTitleTips(tips, initialIdx);
   ui.setLoadingProgress(28, '50 Milliarden Huebenthaler werden verladen…', tips[initialIdx]);
   window.setTimeout(() => {
@@ -893,7 +1147,8 @@ ui.syncPhase();
 // =========================================================================
 // INPUT, AUTOMATISCHES MAUS-CAPTURING & AUTO-PAUSE BEI TAB-/FENSTERWECHSEL
 // =========================================================================
-window.addEventListener('pointerdown', () => {
+window.addEventListener('pointerdown', (e) => {
+  if (deviceProfile.useTouchControls || e.pointerType === 'touch') return;
   if (gameState.phase === 'playing' && document.pointerLockElement !== canvas) {
     audio.unlock();
     requestPointerLockSafe({ allowDeferredRetry: false });
@@ -905,10 +1160,12 @@ document.addEventListener('pointerlockchange', () => {
   if (isLocked) {
     wasPointerLocked = true;
     lastFallbackMouse = null;
+    clearRelockTimers();
     syncCaptureMode();
     return;
   }
   const nowMs = performance.now();
+  lastPointerUnlockAt = nowMs;
   const wasProgrammatic = suppressPauseOnUnlock;
   if (!wasProgrammatic && gameState.phase === 'playing') {
     lastEscapeUnlockAt = nowMs;
@@ -934,6 +1191,9 @@ document.addEventListener('pointerlockchange', () => {
 
 document.addEventListener('pointerlockerror', () => {
   syncCaptureMode();
+  if (gameState.phase === 'playing' && !isAnyPlayBlockingModalOpen()) {
+    requestPointerLockSafe({ allowDeferredRetry: true });
+  }
 });
 
 document.addEventListener('mouseleave', () => {
@@ -949,13 +1209,8 @@ window.addEventListener('focus', () => {
 
 document.addEventListener('mousemove', (e) => {
   if (gameState.phase !== 'playing') return;
-  if (
-    ui.isSettingsOpen() ||
-    ui.isHowtoOpen() ||
-    ui.isCreditsOpen() ||
-    ui.isFeedbackOpen() ||
-    ui.isCollectionOpen()
-  ) {
+  if (deviceProfile.useTouchControls || deviceProfile.needsLandscape) return;
+  if (isAnyPlayBlockingModalOpen()) {
     return;
   }
 
@@ -965,12 +1220,25 @@ document.addEventListener('mousemove', (e) => {
     return;
   }
 
-  // Nahtloser Free-Look-Fallback ohne Klick-Zwang, falls Browser-PointerLock noch kurz auf eine Taste wartet
+  // In der Desktop-App sofort bei Mausbewegung erneut echtes PointerLock einrasten (kein Anstoßen am Fensterrand!)
+  const nowMs = performance.now();
+  if (window.desktopApp?.lockPointer && nowMs - lastMouseRelockAttemptAt > 320) {
+    lastMouseRelockAttemptAt = nowMs;
+    requestPointerLockSafe({ allowDeferredRetry: false });
+  }
+
+  // Nahtloser Free-Look-Fallback während des kurzen Cooldowns (nutzt am Fensterrand zusätzlich movementX)
   if (lastFallbackMouse !== null) {
-    const rawDx = e.clientX - lastFallbackMouse.x;
-    const rawDy = e.clientY - lastFallbackMouse.y;
-    const dx = Math.max(-90, Math.min(90, rawDx));
-    const dy = Math.max(-90, Math.min(90, rawDy));
+    let rawDx = e.clientX - lastFallbackMouse.x;
+    let rawDy = e.clientY - lastFallbackMouse.y;
+    if (rawDx === 0 && typeof e.movementX === 'number' && e.movementX !== 0) {
+      rawDx = e.movementX;
+    }
+    if (rawDy === 0 && typeof e.movementY === 'number' && e.movementY !== 0) {
+      rawDy = e.movementY;
+    }
+    const dx = Math.max(-120, Math.min(120, rawDx));
+    const dy = Math.max(-120, Math.min(120, rawDy));
     if (dx !== 0 || dy !== 0) {
       player.onMouseMove(dx, dy);
     }
@@ -1064,23 +1332,9 @@ window.addEventListener('keydown', (e) => {
     case 'returnToMainMenu':
       returnToMainMenu();
       return;
-    case 'activateTurbo': {
-      const res = gameState.activateTurboSkill();
-      if (res.ok) {
-        const multFmt = Number.isInteger(res.multiplier)
-          ? String(res.multiplier)
-          : res.multiplier.toFixed(1).replace('.', ',');
-        audio.playTurboBoost();
-        ui.showToast(`⚡ TURBO AKTIV! ${res.duration} Sek. lang ${multFmt}× Kassier-Tempo!`, '#0369a1');
-      } else if (res.reason === 'cooldown') {
-        audio.playError();
-        ui.showToast(`Turbo lädt noch (${res.remaining.toFixed(1).replace('.', ',')} s)`, '#787163');
-      } else if (res.reason === 'locked') {
-        audio.playError();
-        ui.showToast('⚡ Turbo [Q] erst im Skilltree (Ast „Kraft & Turbo“) freischalten!', '#b8892e');
-      }
+    case 'activateTurbo':
+      triggerTurboAction();
       return;
-    }
     case 'toggleMute':
       toggleMute();
       return;
@@ -1111,7 +1365,11 @@ window.addEventListener('resize', () => {
       Math.max(1, Math.floor(window.innerHeight * 0.5)),
     );
   }
-  markStaticSceneDirty();
+  refreshDeviceProfile();
+});
+
+window.addEventListener('orientationchange', () => {
+  refreshDeviceProfile();
 });
 
 function renderFrame({ forceShadow = false } = {}) {
@@ -1219,6 +1477,7 @@ function handleThomasBreakCallback() {
   if (res.ok) {
     audio.playSpeziFizz();
     ui.showToast('🥤 SPEZI-HYPE! Thomas teilt Spezi – 8 s lang +50 % Kasse & +35 % Tempo!', '#b8892e');
+    maybeTriggerFirstTimeEvent('speziHype');
   }
 }
 
@@ -1257,7 +1516,7 @@ function updateIntroCutscene(dt) {
     world.cashParticles.spawn(
       new THREE.Vector3(-5.4, 2.0, 9.2),
       new THREE.Vector3(-1.4, 2.4, 1.4),
-      0,
+      getEffectiveBillTier(gameState.meta.permUpgrades),
       32,
     );
     ui.setCutsceneCaption('KRACH!! Die Glasfront zerspringt – 50 Milliarden Huebenthaler liegen frei!');
@@ -1347,8 +1606,12 @@ function tick(now = performance.now()) {
     ui.isHowtoOpen() ||
     ui.isCreditsOpen() ||
     ui.isFeedbackOpen() ||
-    ui.isCollectionOpen();
+    ui.isCollectionOpen() ||
+    ui.isCrewRolesOpen() ||
+    ui.isEventModalOpen() ||
+    ui.isRelicDocOpen();
   const isStaticMenuPhase =
+    deviceProfile.needsLandscape ||
     phase === 'paused' ||
     phase === 'upgrades' ||
     phase === 'slotmachine' ||
@@ -1356,7 +1619,11 @@ function tick(now = performance.now()) {
     phase === 'secretEnding' ||
     phase === 'prestige' ||
     phase === 'victory' ||
-    (phase === 'playing' && ui.isCollectionOpen()) ||
+    (phase === 'playing' &&
+      (ui.isCollectionOpen() ||
+        ui.isCrewRolesOpen() ||
+        ui.isEventModalOpen() ||
+        ui.isRelicDocOpen())) ||
     (phase === 'title' && anyModalOpen);
 
   if (lastStaticPhase !== phase) {
@@ -1460,21 +1727,34 @@ function tick(now = performance.now()) {
       activeAction,
     });
 
-    // 2a. Versteckte Mall-Akten einsammeln (5 Stück für geheimes 2. Ending + je +5 % Kasse & +3 KK)
+    // 2a. Versteckte Mall-Akten einsammeln (öffnen sich direkt als lesbares Pause-Dokument!)
     const hitRelic = world.checkRelicPickup(player.pos, gameState.meta.foundRelics);
     if (hitRelic) {
       const relicRes = gameState.collectRelic(hitRelic.id);
       if (relicRes.ok) {
         world.syncCollectedRelics(gameState.meta.foundRelics);
         audio.playRelicFound();
-        const suffix = relicRes.allFound
-          ? ' Alle 5 komplett – ab zum Vertragspult hinter dem Poster!'
-          : ' (+5 % Kasse & +3 Kronkorken)';
         ui.showToast(
-          `📄 Akte #${relicRes.relic.number}: ${relicRes.relic.title} (${relicRes.foundCount}/${relicRes.totalCount})${suffix}`,
+          `📄 Akte #${relicRes.relic.number}: ${relicRes.relic.title} (${relicRes.totalFound}/${relicRes.totalRelics})`,
           '#b8892e',
         );
+        player.clearKeys();
+        exitPointerLockSafe();
+        ui.openRelicDoc(relicRes.relic, { fromCollection: false, isFirstFind: true });
+        syncCaptureMode();
+        markStaticSceneDirty();
       }
+    }
+
+    // 2a-bis. Erstmalige Entdeckung der Geheimkammer & Turbo-[Q]-Hinweis
+    if (
+      player.floor === 1 &&
+      player.pos.x < WORLD_CONFIG.secretPassage.wallX - 0.55
+    ) {
+      maybeTriggerFirstTimeEvent('secretChamber');
+    }
+    if ((gameState.meta.permUpgrades.turboSkill ?? 0) >= 1) {
+      maybeTriggerFirstTimeEvent('turboUnlocked');
     }
 
     // 2b. Goldkoffer-Bonus spawnen & einsammeln
@@ -1487,6 +1767,7 @@ function tick(now = performance.now()) {
           audio.playGoldCaseSpawn();
           ui.showToast('💼 GOLDKOFFER am Geldtransporter gespawnt! (5× Tempo)', '#b8892e');
           nextGoldCaseSpawnIn = scheduleNextGoldCaseSpawn(false);
+          maybeTriggerFirstTimeEvent('goldCase');
         }
       } else if (world.checkGoldCasePickup(player.pos, gcCfg.pickupRadius)) {
         const dropRes = gameState.triggerGoldCaseDrop();
@@ -1519,6 +1800,9 @@ function tick(now = performance.now()) {
               `⚡ VIP-FLASH-SALE bei ${saleShop.name} (${saleShop.floorLabel})! ${saleRes.duration} s lang ${saleRes.multiplier}× Tempo & +${bonusPct} % Cashback!`,
               '#b8892e',
             );
+            maybeTriggerFirstTimeEvent('flashSale', {
+              customTitle: `VIP-Flash-Sale bei ${saleShop.name}!`,
+            });
           }
         }
         nextFlashSaleIn = scheduleNextFlashSale(false);
@@ -1534,18 +1818,10 @@ function tick(now = performance.now()) {
         activeZone.type === 'belt'
           ? gameState.autoUnloadAtBelt(dt)
           : gameState.autoUnloadAtElevator(dt);
-      if (unloadRes.spent > 0) {
+      if (unloadRes.transferred > 0) {
         activeAction = 'spend';
         automation.notifyManualFeed();
-        recordSpend(unloadRes.spent);
-        if (unloadRes.targetShop) {
-          npcs.triggerShopCheer(unloadRes.targetShop.id);
-          audio.playCashSpend(unloadRes.targetShop.tier);
-          spendPopupShopId = unloadRes.targetShop.id;
-          spendPopupAccum += unloadRes.spent;
-          spendPopupTimer += dt;
-          flushSpendPopup(false);
-        }
+        audio.playCashPickup(0.55);
         particleSpawnAccum += dt;
         if (particleSpawnAccum >= 0.07) {
           particleSpawnAccum = 0;
@@ -1559,12 +1835,8 @@ function tick(now = performance.now()) {
             2,
           );
         }
-        handleShopUnlocks(unloadRes.newlyUnlocked);
-        if (unloadRes.triggeredVictory) {
-          handleVictoryTriggered();
-        }
       }
-    } else if (activeZone && (hasAutoE || player.keys.interact)) {
+    } else if (activeZone && (hasAutoE || player.isInteracting)) {
       if (activeZone.type === 'pickup') {
         const gained = gameState.pickupCash(dt);
         if (gained > 0) {
@@ -1585,7 +1857,9 @@ function tick(now = performance.now()) {
         }
       } else if (activeZone.type === 'shop') {
         const { shop, layout } = activeZone;
-        if (isShopUnlocked(shop, gameState.run.runSpent) && gameState.run.carriedCash > 0) {
+        const hasCashOrBuffer =
+          gameState.run.carriedCash > 0 || (gameState.run.shopBuffers?.[shop.id] ?? 0) > 0;
+        if (isShopUnlocked(shop, gameState.run.runSpent) && hasCashOrBuffer) {
           const res = gameState.spendCashAtShop(shop.id, dt);
           if (res.spent > 0) {
             activeAction = 'spend';
@@ -1635,7 +1909,7 @@ function tick(now = performance.now()) {
 
     const buffs = gameState.getBuffs();
 
-    // 4. Mitläufer-Bots (Bot #1 immer Thomas!)
+    // 4. Mitläufer-Bots (Bot #1 immer Thomas – alle Bots inkl. Thomas mit zuweisbaren Rollen!)
     if (gameState.phase === 'playing') {
       bots.update(dt, {
         permUpgrades: gameState.meta.permUpgrades,
@@ -1643,6 +1917,7 @@ function tick(now = performance.now()) {
         buffs,
         meta: gameState.meta,
         botNames: gameState.meta.botNames,
+        botRoles: gameState.meta.botRoles,
         onBotSpend: handleBotSpendCallback,
         onBotBubble: handleBotBubbleCallback,
         onThomasBreak: handleThomasBreakCallback,
@@ -1666,11 +1941,15 @@ function tick(now = performance.now()) {
         billSizeLevel: effectiveBillTier,
         activeZoneId: activeZone?.id ?? null,
         spentThisTick: autoRes.spent,
+        shopAutomation: gameState.meta.shopAutomation,
+        shopBuffers: gameState.run.shopBuffers,
+        permUpgrades: gameState.meta.permUpgrades,
         onDeliverFX: handleAutoDeliverFX,
       });
       const autoPopup = automation.consumeDeliveryPopup();
-      if (autoPopup > 0 && autoStats.targetShop && SHOP_LAYOUTS[autoStats.targetShop.id]) {
-        const ct = SHOP_LAYOUTS[autoStats.targetShop.id].counterTarget;
+      const popupShop = autoRes.targetShop ?? autoStats.targetShop;
+      if (autoPopup > 0 && popupShop && SHOP_LAYOUTS[popupShop.id]) {
+        const ct = SHOP_LAYOUTS[popupShop.id].counterTarget;
         scratchPopupPos.set(ct.x, ct.y + 1.0, ct.z);
         ui.spawnFloatingText(scratchPopupPos, `+${formatAmountNumber(autoPopup)}`, 'var(--branch-comfort)', false, true);
       }

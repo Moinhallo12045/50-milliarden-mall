@@ -25,7 +25,7 @@
           <div id="loading-bar-fill" class="loading-bar-fill"></div>
         </div>
         <div id="loading-tip" class="loading-tip">
-          Gerücht aus der Mall: Hinter dem großen Huebenthaler-Poster im Erdgeschoss soll noch eine alte Maschine stehen…
+          Tipp: Mit Cashback und Kronkorken schaltest du im Skilltree neue Fähigkeiten und Helfer frei.
         </div>
       </div>
     </div>
@@ -199,6 +199,14 @@
           ⏱️ Ziel: 50 Mrd. Huebenthaler in einem Run • Endgame-Krone: <strong>00:30.0</strong>!
         </div>
 
+        <div class="save-slots-section" aria-label="Speicher-Slots">
+          <div class="save-slots-header">
+            <span class="save-slots-title">Speicher-Slots (3 Profile)</span>
+            <span class="save-slots-note">Audio, Grafik &amp; Theme gelten global</span>
+          </div>
+          <div id="title-slots-bar" class="save-slots-grid"></div>
+        </div>
+
         <div id="title-save-summary" class="save-plaque hidden"></div>
 
         <div id="title-update-banner" class="update-plaque hidden" role="status" aria-live="polite">
@@ -229,29 +237,31 @@
           <button id="btn-title-prestige" class="btn btn-brass btn-menu hidden" type="button">
             Skilltree öffnen
           </button>
-          <button id="btn-title-collection" class="btn btn-ivory btn-menu feedback-nav-btn" type="button">
-            <span>📖 Trophäen &amp; Geheimnisse</span>
-            <span id="btn-title-collection-badge" class="feedback-nav-badge">0 %</span>
-          </button>
-          <button id="btn-title-settings" class="btn btn-ivory btn-menu" type="button">
-            Einstellungen &amp; Bot-Namen
-          </button>
-          <button id="btn-title-howto" class="btn btn-ivory btn-menu" type="button">
-            How to Play (Anleitung)
-          </button>
-          <button id="btn-title-intro" class="btn btn-ivory btn-menu" type="button">
-            Crash-Intro ansehen
-          </button>
-          <button id="btn-title-credits" class="btn btn-ivory btn-menu" type="button">
-            Credits &amp; Token-Statistik
-          </button>
-          <button id="btn-title-feedback" class="btn btn-ivory btn-menu feedback-nav-btn" type="button">
-            <span>Feedback &amp; Bug melden</span>
-            <span id="btn-title-feedback-badge" class="feedback-nav-badge hidden"></span>
-          </button>
+          <div class="mainmenu-grid-2">
+            <button id="btn-title-collection" class="btn btn-ivory btn-menu feedback-nav-btn" type="button">
+              <span>📖 Trophäen</span>
+              <span id="btn-title-collection-badge" class="feedback-nav-badge">0 %</span>
+            </button>
+            <button id="btn-title-settings" class="btn btn-ivory btn-menu" type="button">
+              ⚙️ Einstellungen
+            </button>
+            <button id="btn-title-howto" class="btn btn-ivory btn-menu" type="button">
+              ❓ Anleitung
+            </button>
+            <button id="btn-title-intro" class="btn btn-ivory btn-menu" type="button">
+              🎬 Crash-Intro
+            </button>
+            <button id="btn-title-credits" class="btn btn-ivory btn-menu" type="button">
+              🏅 Credits
+            </button>
+            <button id="btn-title-feedback" class="btn btn-ivory btn-menu feedback-nav-btn" type="button">
+              <span>💬 Feedback</span>
+              <span id="btn-title-feedback-badge" class="feedback-nav-badge hidden"></span>
+            </button>
+          </div>
           <div class="menu-footer-row">
             <button id="btn-title-reset" class="btn btn-crimson-ghost btn-sm" type="button">
-              Spielstand löschen
+              Aktiven Slot löschen
             </button>
             <button id="btn-title-quit" class="btn btn-ivory btn-sm hidden" type="button">
               Spiel beenden
@@ -262,7 +272,7 @@
         <div id="title-tip-box" class="title-tip-plaque" role="button" tabindex="0" title="Klicken für nächsten Tipp">
           <span class="title-tip-badge">💡 MALL-TIPP</span>
           <span id="title-tip-text" class="title-tip-text">
-            Gerücht aus der Mall: Hinter dem großen Huebenthaler-Poster im Erdgeschoss soll noch eine alte Maschine stehen…
+            Tipp: Nutze rechts die Hoch-Rolltreppe für einen Tempo-Boost ins Luxus-Obergeschoss!
           </span>
         </div>
 
@@ -350,9 +360,18 @@
           </button>
         </div>
 
-        <div class="settings-grid">
+        <div class="modal-tabs" role="tablist" aria-label="Einstellungs-Bereiche">
+          <button id="tab-settings-general" class="btn btn-ivory btn-sm modal-tab-btn active" type="button" role="tab" aria-selected="true">
+            🎛️ Audio, Grafik &amp; Eingabe
+          </button>
+          <button id="tab-settings-crew" class="btn btn-ivory btn-sm modal-tab-btn" type="button" role="tab" aria-selected="false">
+            🤖 Mitläufer-Namen (12)
+          </button>
+        </div>
+
+        <div id="settings-pane-general" class="settings-grid">
           <div class="settings-panel">
-            <h3>Audio, Steuerung &amp; Grafik</h3>
+            <h3>Audio &amp; Steuerung</h3>
 
             <div class="setting-row">
               <div class="setting-label-row">
@@ -364,11 +383,33 @@
 
             <div class="setting-row">
               <div class="setting-label-row">
-                <label for="setting-sens">Maus-Empfindlichkeit</label>
+                <label for="setting-sens">Kamera-Empfindlichkeit</label>
                 <strong id="setting-sens-val">100 %</strong>
               </div>
               <input id="setting-sens" type="range" min="40" max="250" step="5" value="100" />
             </div>
+
+            <div class="setting-row">
+              <div class="setting-label-row">
+                <span>Eingabe-Modus</span>
+                <strong id="setting-input-val">Automatisch</strong>
+              </div>
+              <div class="theme-segmented" role="group" aria-label="Eingabe-Modus wählen">
+                <button class="btn btn-ivory btn-sm input-opt-btn" data-input-opt="auto" type="button">
+                  ✨ Auto
+                </button>
+                <button class="btn btn-ivory btn-sm input-opt-btn" data-input-opt="desktop" type="button">
+                  ⌨️ Desktop
+                </button>
+                <button class="btn btn-ivory btn-sm input-opt-btn" data-input-opt="touch" type="button">
+                  📱 Touch
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-panel">
+            <h3>Darstellung &amp; Leistung</h3>
 
             <div class="setting-row">
               <div class="setting-label-row">
@@ -406,22 +447,21 @@
               </div>
             </div>
 
-            <div class="setting-buttons-stack">
-              <button id="btn-settings-mute" class="btn btn-ivory" type="button">Sound: An</button>
-              <button id="btn-settings-graphics" class="btn btn-ivory" type="button">
-                Grafik: Hoch (Bloom &amp; Schatten)
+            <div class="setting-buttons-row">
+              <button id="btn-settings-mute" class="btn btn-ivory btn-sm" type="button">Sound: An</button>
+              <button id="btn-settings-graphics" class="btn btn-ivory btn-sm" type="button">
+                Grafik: Hoch
               </button>
             </div>
           </div>
+        </div>
 
-          <div class="settings-panel">
-            <h3>Mitläufer-Crew (Nametags)</h3>
-            <p class="muted-text small-note">
-              <strong>Thomas</strong> führt deine Crew als Bot #1 an (inkl. gelegentlicher
-              Spezi-Pausen). Ab Bot #2 kannst du alle Namen frei anpassen.
-            </p>
-            <div id="settings-bot-names-list" class="bot-names-list"></div>
-          </div>
+        <div id="settings-pane-crew" class="settings-panel hidden">
+          <h3>Mitläufer-Crew (Nametags)</h3>
+          <p class="muted-text small-note">
+            <strong>Thomas</strong> führt deine Crew als Bot #1 an (inkl. Spezi-Pausen). Ab Bot #2 kannst du alle Namen frei anpassen; Aufgaben für alle Bots inkl. Thomas stellst du im Crew-Aufgaben-Panel ein.
+          </p>
+          <div id="settings-bot-names-list" class="bot-names-list"></div>
         </div>
       </div>
     </div>
@@ -498,28 +538,39 @@
           <button id="btn-resume" class="btn btn-emerald btn-lg" type="button">
             Weiterspielen <kbd>Esc</kbd>
           </button>
-          <button id="btn-pause-collection" class="btn btn-ivory feedback-nav-btn" type="button">
-            <span>📖 Trophäen &amp; Geheimnisse</span>
-            <span id="btn-pause-collection-badge" class="feedback-nav-badge">0 %</span>
-          </button>
-          <button id="btn-pause-settings" class="btn btn-ivory" type="button">
-            Einstellungen &amp; Bot-Namen
-          </button>
-          <button id="btn-pause-howto" class="btn btn-ivory" type="button">How to Play</button>
-          <button id="btn-pause-credits" class="btn btn-ivory" type="button">Credits &amp; Tokens</button>
-          <button id="btn-pause-feedback" class="btn btn-ivory feedback-nav-btn" type="button">
-            <span>Feedback &amp; Bug melden</span>
-            <span id="btn-pause-feedback-badge" class="feedback-nav-badge hidden"></span>
-          </button>
-          <button id="btn-early-prestige" class="btn btn-brass" type="button">
+          <div class="pause-grid-2">
+            <button id="btn-pause-crew" class="btn btn-brass btn-sm" type="button">
+              👥 Crew-Aufgaben
+            </button>
+            <button id="btn-pause-collection" class="btn btn-ivory btn-sm feedback-nav-btn" type="button">
+              <span>📖 Trophäen</span>
+              <span id="btn-pause-collection-badge" class="feedback-nav-badge">0 %</span>
+            </button>
+            <button id="btn-pause-settings" class="btn btn-ivory btn-sm" type="button">
+              ⚙️ Einstellungen
+            </button>
+            <button id="btn-pause-howto" class="btn btn-ivory btn-sm" type="button">
+              ❓ Anleitung
+            </button>
+            <button id="btn-pause-credits" class="btn btn-ivory btn-sm" type="button">
+              🏅 Credits
+            </button>
+            <button id="btn-pause-feedback" class="btn btn-ivory btn-sm feedback-nav-btn" type="button">
+              <span>💬 Feedback</span>
+              <span id="btn-pause-feedback-badge" class="feedback-nav-badge hidden"></span>
+            </button>
+          </div>
+          <button id="btn-early-prestige" class="btn btn-brass btn-sm" type="button">
             Run jetzt beenden &amp; Kronkorken einlösen
           </button>
-          <button id="btn-pause-mainmenu" class="btn btn-ivory" type="button">
-            Zurück ins Hauptmenü
-          </button>
-          <button id="btn-reset-save" class="btn btn-crimson-ghost" type="button">
-            Spielstand zurücksetzen
-          </button>
+          <div class="pause-grid-2">
+            <button id="btn-pause-mainmenu" class="btn btn-ivory btn-sm" type="button">
+              Zurück ins Hauptmenü
+            </button>
+            <button id="btn-reset-save" class="btn btn-crimson-ghost btn-sm" type="button">
+              Slot zurücksetzen
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -570,12 +621,22 @@
 
         <div class="section-heading">
           <div class="skilltree-legend-wrap">
-            <h3>Skilltree</h3>
-            <div class="skilltree-legend">
+            <div class="skilltree-view-tabs" role="tablist" aria-label="Werkstatt-Ansicht">
+              <button id="tab-view-skilltree" class="btn btn-ivory btn-sm modal-tab-btn active" type="button" role="tab" aria-selected="true">
+                🌳 Skilltree
+              </button>
+              <button id="tab-view-logistics" class="btn btn-ivory btn-sm modal-tab-btn" type="button" role="tab" aria-selected="false">
+                🏭 Laden-Logistik (7)
+              </button>
+              <button id="tab-view-crew" class="btn btn-ivory btn-sm modal-tab-btn" type="button" role="tab" aria-selected="false">
+                🔒 Crew-Kontrolle
+              </button>
+            </div>
+            <div id="skilltree-legend" class="skilltree-legend">
               <span class="legend-chip legend-cashback">Gold = Cashback</span>
               <span class="legend-chip legend-kk">Smaragd = Kronkorken</span>
-              <span class="legend-chip legend-synergy">🔗 = Ast-Synergie</span>
-              <span class="legend-chip legend-keystone">✦ = Meilenstein</span>
+              <span id="skilltree-kk-lock-chip" class="legend-chip legend-run-lock hidden">🔒 KK &amp; Respec erst nach dem Run</span>
+              <span class="legend-chip legend-synergy">🔗 = Synergie</span>
             </div>
           </div>
           <div class="section-heading-actions">
@@ -585,6 +646,64 @@
             <button id="btn-respec-kk" class="btn btn-ivory btn-sm" type="button">
               ↺ Skilltree zurücksetzen
             </button>
+          </div>
+        </div>
+
+        <div id="shop-logistics-pane" class="shop-logistics-pane hidden">
+          <div class="logistics-toolbar">
+            <div class="logistics-floor-tabs" role="tablist" aria-label="Logistik-Etage">
+              <button id="btn-log-floor-eg" class="btn btn-ivory btn-sm modal-tab-btn active" type="button">
+                🏬 Erdgeschoss (4 Läden)
+              </button>
+              <button id="btn-log-floor-og" class="btn btn-ivory btn-sm modal-tab-btn" type="button">
+                🚀 1. Obergeschoss (3 Läden)
+              </button>
+            </div>
+            <span class="muted-text small-note">
+              Jeder Laden schaltet <strong>1. Band (nur liefern)</strong> → <strong>2. Kaufmaschine</strong> → <strong>3. Vollautomatik ab Van</strong> einzeln mit Cashback frei (je Lv. 1–5).
+            </span>
+          </div>
+          <div id="shop-logistics-grid" class="shop-logistics-grid"></div>
+        </div>
+
+        <div id="terminal-crew-pane" class="terminal-crew-pane hidden">
+          <div id="terminal-crew-locked" class="crew-locked-banner">
+            <div class="crew-locked-icon">📋🔒</div>
+            <h3>Crew-Kontrolle noch nicht freigeschaltet</h3>
+            <p class="muted-text">
+              Ohne <strong>Crew-Kontrolle</strong> arbeiten alle Bots automatisch als <strong>Allrounder</strong>.
+              Schalte den Skilltree-Knoten <strong>📋 Crew-Kontrolle</strong> (hinter <em>Thomas &amp; Starter-Crew</em>) frei,
+              um hier direkt im Terminal – ganz ohne zu pausieren – jedem Bot inkl. Thomas eigene Aufgaben zuzuweisen und Bots ab #2 umzubenennen!
+            </p>
+            <button id="btn-jump-crew-control" class="btn btn-brass" type="button">
+              → Im Skilltree zu „Crew-Kontrolle“ springen
+            </button>
+          </div>
+
+          <div id="terminal-crew-unlocked" class="hidden">
+            <div class="logistics-toolbar">
+              <div class="crew-quick-btns">
+                <span id="terminal-crew-count-pill" class="tag tag-emerald">0 / 12 aktiv</span>
+                <button class="btn btn-ivory btn-sm terminal-crew-all-btn" data-all-role="allrounder" type="button">
+                  Alle: 🧭 Allrounder
+                </button>
+                <button class="btn btn-ivory btn-sm terminal-crew-all-btn" data-all-role="egOnly" type="button">
+                  Alle: 🏬 EG
+                </button>
+                <button class="btn btn-ivory btn-sm terminal-crew-all-btn" data-all-role="ogOnly" type="button">
+                  Alle: 🚀 OG
+                </button>
+                <button class="btn btn-ivory btn-sm terminal-crew-all-btn" data-all-role="flashHunter" type="button">
+                  Alle: 🔥 Flash-Sale
+                </button>
+              </div>
+              <div id="terminal-crew-pager" class="pager-bar compact-pager">
+                <button id="btn-term-crew-prev" class="btn btn-ivory btn-sm" type="button">‹ 1–6</button>
+                <span id="terminal-crew-page-label" class="pager-label">1 / 2</span>
+                <button id="btn-term-crew-next" class="btn btn-ivory btn-sm" type="button">7–12 ›</button>
+              </div>
+            </div>
+            <div id="terminal-crew-grid" class="crew-roles-grid"></div>
           </div>
         </div>
 
@@ -629,7 +748,7 @@
               <span id="insp-level" class="upg-level">Lv. 0 / 1</span>
             </div>
             <div id="insp-desc" class="upg-effect">
-              Klick wählt einen Knoten aus · Doppelklick oder Buttons rechts zum Kaufen (+1 / MAX).
+              1. Klick wählt aus · 2. Klick auf denselben Knoten oder Buttons rechts kaufen (+1 / MAX).
             </div>
             <div id="insp-preview" class="upg-values">–</div>
           </div>
@@ -688,27 +807,42 @@
           <div id="collection-progress-fill" class="collection-progress-fill"></div>
         </div>
 
-        <div class="collection-grid">
-          <div class="collection-section">
-            <h3>Endings (<span id="col-endings-count">0/2</span>)</h3>
-            <div id="col-endings-list" class="collection-list"></div>
+        <div class="modal-tabs" role="tablist" aria-label="Trophäen-Kategorien">
+          <button class="btn btn-ivory btn-sm col-tab-btn active" data-col-tab="overview" type="button" role="tab" aria-selected="true">
+            🏆 Endings &amp; Läden
+          </button>
+          <button class="btn btn-ivory btn-sm col-tab-btn" data-col-tab="relics" type="button" role="tab" aria-selected="false">
+            📄 Mall-Akten (<span id="col-relics-count">0/5</span>)
+          </button>
+          <button class="btn btn-ivory btn-sm col-tab-btn" data-col-tab="milestones" type="button" role="tab" aria-selected="false">
+            ⭐ Meilensteine (<span id="col-milestones-count">0/8</span>)
+          </button>
+        </div>
 
-            <h3 class="collection-subhead">Versteckte Mall-Akten (<span id="col-relics-count">0/5</span>)</h3>
-            <p class="muted-text small-note">
-              Jede gefundene Akte gibt dauerhaft <strong>+5 % Ausgabetempo</strong> &amp; <strong>+3 Kronkorken</strong>.
-              Alle 5 Akten schalten den geheimen Deal hinter dem Poster frei!
-            </p>
-            <div id="col-relics-list" class="collection-list"></div>
+        <div id="col-pane-overview" class="collection-pane">
+          <div class="collection-grid">
+            <div class="collection-section">
+              <h3>Endings (<span id="col-endings-count">0/2</span>)</h3>
+              <div id="col-endings-list" class="collection-list"></div>
+            </div>
+            <div class="collection-section">
+              <h3>Läden (<span id="col-shops-count">1/7</span>) &amp; Schein-Stufen (<span id="col-bills-count">1/10</span>)</h3>
+              <div id="col-shops-chips" class="collection-chips"></div>
+              <div id="col-bills-chips" class="collection-chips"></div>
+            </div>
           </div>
+        </div>
 
-          <div class="collection-section">
-            <h3>Läden (<span id="col-shops-count">1/7</span>) &amp; Schein-Stufen (<span id="col-bills-count">1/10</span>)</h3>
-            <div id="col-shops-chips" class="collection-chips"></div>
-            <div id="col-bills-chips" class="collection-chips"></div>
+        <div id="col-pane-relics" class="collection-pane hidden">
+          <p class="muted-text small-note">
+            In der Mall liegen geheime Dokumente verborgen. Jede gefundene Akte bringt
+            <strong>+5 % Ausgabetempo</strong> &amp; <strong>+3 Kronkorken</strong> und lässt sich hier jederzeit lesen.
+          </p>
+          <div id="col-relics-list" class="collection-list collection-list-2col"></div>
+        </div>
 
-            <h3 class="collection-subhead">Meilensteine &amp; Speedruns (<span id="col-milestones-count">0/8</span>)</h3>
-            <div id="col-milestones-list" class="collection-list"></div>
-          </div>
+        <div id="col-pane-milestones" class="collection-pane hidden">
+          <div id="col-milestones-list" class="collection-list collection-list-2col"></div>
         </div>
       </div>
     </div>
@@ -971,6 +1105,11 @@
           </div>
           <div id="feedback-inbox-status" class="feedback-status hidden" aria-live="polite"></div>
           <div id="feedback-inbox-list" class="feedback-inbox-list"></div>
+          <div id="feedback-inbox-pager" class="pager-bar hidden">
+            <button id="btn-inbox-prev" class="btn btn-ivory btn-sm" type="button">‹ Zurück</button>
+            <span id="feedback-inbox-page-label" class="pager-label">Seite 1 / 1</span>
+            <button id="btn-inbox-next" class="btn btn-ivory btn-sm" type="button">Weiter ›</button>
+          </div>
         </div>
       </div>
     </div>
@@ -1018,6 +1157,138 @@
             Kronkorken einlösen &amp; Skilltree
           </button>
         </div>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         ERST-EVENT-PAUSE-MODAL (Erklärt neue Mechaniken beim ersten Auftreten)
+    ====================================================================== -->
+    <div id="overlay-event-modal" class="overlay overlay-top hidden">
+      <div class="modal modal-compact event-modal banknote-frame">
+        <div class="event-modal-head">
+          <div id="event-modal-icon" class="event-modal-icon">💼</div>
+          <div>
+            <span id="event-modal-kicker" class="tag tag-brass">NEUES EVENT</span>
+            <h2 id="event-modal-title">Neues Event entdeckt!</h2>
+          </div>
+        </div>
+        <p id="event-modal-text" class="event-modal-text"></p>
+        <div class="event-modal-foot">
+          <span class="muted-text small-note">Der Timer ist pausiert, bis du fortfährst.</span>
+          <button id="btn-close-event-modal" class="btn btn-emerald btn-lg" type="button">
+            Verstanden &amp; Weiter <kbd>Leertaste</kbd>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         LESBARE MALL-AKTE DOKUMENT-MODAL (Beim Einsammeln & aus [C] lesbar!)
+    ====================================================================== -->
+    <div id="overlay-relic-doc" class="overlay overlay-doc hidden">
+      <div class="modal modal-doc banknote-frame">
+        <div class="relic-doc-top">
+          <div class="relic-doc-meta">
+            <span id="relic-doc-code" class="tag tag-ivory">AKTE-001</span>
+            <span id="relic-doc-floor" class="tag tag-emerald">EG</span>
+            <span id="relic-doc-progress" class="tag tag-brass">1 / 5</span>
+          </div>
+          <span id="relic-doc-stamp" class="relic-doc-stamp">VERTRAULICH</span>
+        </div>
+
+        <h2 id="relic-doc-title" class="relic-doc-title">Lieferschein #001</h2>
+
+        <div class="relic-doc-headers">
+          <div><span>Absender:</span> <strong id="relic-doc-sender"></strong></div>
+          <div><span>Betreff:</span> <strong id="relic-doc-subject"></strong></div>
+        </div>
+
+        <div id="relic-doc-body" class="relic-doc-body"></div>
+
+        <div id="relic-doc-bonus" class="relic-doc-bonus"></div>
+
+        <div class="modal-actions space-between">
+          <span id="relic-doc-foot-note" class="muted-text small-note">
+            Jederzeit nachlesbar im Trophäen-Buch (<kbd>C</kbd>).
+          </span>
+          <button id="btn-close-relic-doc" class="btn btn-emerald btn-lg" type="button">
+            Akte schließen <kbd>Leertaste</kbd> / <kbd>Esc</kbd>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         CREW-AUFGABEN PANEL (Rollenzuweisung für ALLE Bots inkl. Thomas!)
+    ====================================================================== -->
+    <div id="overlay-crew-roles" class="overlay overlay-top hidden">
+      <div class="modal modal-wide banknote-frame">
+        <div class="modal-top-bar">
+          <div>
+            <div class="kicker-row">
+              <span class="tag tag-brass">MITLÄUFER-CREW</span>
+              <span id="crew-roles-count-pill" class="tag tag-emerald">0 / 12 aktiv</span>
+            </div>
+            <h2>Crew-Aufgaben zuweisen</h2>
+          </div>
+          <button id="btn-close-crew-roles" class="btn btn-emerald" type="button">
+            Fertig <kbd>Esc</kbd>
+          </button>
+        </div>
+
+        <div class="crew-roles-toolbar">
+          <span class="muted-text small-note">
+            Weise jedem Bot (inkl. <strong>Thomas</strong>) eine eigene Rolle zu.
+          </span>
+          <div class="crew-quick-btns">
+            <button class="btn btn-ivory btn-sm crew-all-role-btn" data-all-role="allrounder" type="button">
+              Alle: 🧭 Allrounder
+            </button>
+            <button class="btn btn-ivory btn-sm crew-all-role-btn" data-all-role="flashHunter" type="button">
+              Alle: 🔥 Flash-Sale
+            </button>
+          </div>
+        </div>
+
+        <div id="crew-roles-grid" class="crew-roles-grid"></div>
+
+        <div id="crew-roles-pager" class="pager-bar hidden">
+          <button id="btn-crew-prev" class="btn btn-ivory btn-sm" type="button">‹ Bots 1–6</button>
+          <span id="crew-roles-page-label" class="pager-label">Seite 1 / 2</span>
+          <button id="btn-crew-next" class="btn btn-ivory btn-sm" type="button">Bots 7–12 ›</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         VIRTUELLE TOUCH-CONTROLS (Phone & Tablet) + QUERFORMAT-OVERLAY (Phone)
+    ====================================================================== -->
+    <div id="touch-controls" class="touch-controls hidden" aria-label="Touch-Steuerung">
+      <div id="touch-look-pad" class="touch-look-pad" aria-hidden="true"></div>
+
+      <div id="touch-joystick-base" class="touch-joystick-base" aria-label="Bewegungs-Joystick">
+        <div class="touch-joystick-ring"></div>
+        <div id="touch-joystick-knob" class="touch-joystick-knob"></div>
+      </div>
+
+      <div class="touch-action-cluster">
+        <button id="btn-touch-pause" class="touch-btn touch-btn-sm" type="button" aria-label="Pause">⏸</button>
+        <button id="btn-touch-collection" class="touch-btn touch-btn-sm" type="button" aria-label="Trophäen-Buch">📖</button>
+        <button id="btn-touch-skilltree" class="touch-btn touch-btn-sm" type="button" aria-label="Skilltree">🌳</button>
+        <button id="btn-touch-turbo" class="touch-btn touch-btn-turbo hidden" type="button" aria-label="Turbo-Boost">⚡</button>
+        <button id="btn-touch-interact" class="touch-btn touch-btn-interact" type="button" aria-label="Interagieren">F</button>
+      </div>
+    </div>
+
+    <div id="overlay-rotate-phone" class="overlay overlay-rotate hidden" role="dialog" aria-modal="true">
+      <div class="modal modal-compact banknote-frame rotate-card">
+        <div class="rotate-phone-glyph" aria-hidden="true">📱↻</div>
+        <span class="tag tag-brass">QUERFORMAT ERFORDERLICH</span>
+        <h2>Bitte Gerät drehen</h2>
+        <p class="muted-text">
+          Die 50-Milliarden-Mall spielt sich auf Smartphones im <strong>Querformat (Landscape)</strong>.
+          Dein Run ist solange sicher pausiert.
+        </p>
       </div>
     </div>
 

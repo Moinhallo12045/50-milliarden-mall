@@ -8,13 +8,16 @@ import {
 } from './characterRig.js';
 import {
   DEFAULT_BOT_NAMES,
+  DEFAULT_BOT_ROLES,
   LOCKED_FIRST_BOT_NAME,
   getBillStyle,
   getBotStats,
   getEscalatorSpeed,
-  getHighestUnlockedShop,
+  getThomasBreakCooldownRange,
   getThomasBreakDuration,
   getTotalBotCount,
+  hasCrewControl,
+  selectBotTargetShop,
 } from './economy.js';
 import { SHOP_LAYOUTS, WORLD_CONFIG, getRampY } from './world.js';
 
@@ -37,8 +40,15 @@ const THOMAS_BREAK_LINES = [
   'Kurz Spezi-Pause… 🥤',
   'Moment, bin kurz AFK 😴',
   'Thomas braucht ’ne Pause!',
-  'Kurz entspannt machen…',
+  'Erstmal ’nen Schluck Göttertrunk… 🥤',
   'Wo war nochmal der Laden? 🤔',
+  'Uff, kurz durchatmen… 😅',
+];
+
+const THOMAS_DETOUR_LINES = [
+  'Äh… falscher Gang! 😅',
+  'Kurz bei der Spezi-Kiste gucken… 🥤',
+  'Warte, ich lauf kurz ’nen Bogen… 🤔',
 ];
 
 function makeNametagTexture(name, accentColor) {
@@ -222,9 +232,10 @@ export function createBotManager(scene) {
         walkPhase: idx * 1.3,
         particleAccum: 0,
         popupSpent: 0,
-        // Thomas-Gag state
+        // Thomas-Unzuverlässigkeits-Zustand (häufigere/längere Spezi-Pausen & kurze Trödel-Phasen)
         thomasBreakTimer: 0,
-        thomasBreakCooldown: 11 + Math.random() * 5,
+        thomasBreakCooldown: 6.5 + Math.random() * 4.5,
+        thomasPickupDelay: idx === 0 ? 0.8 : 0,
       });
     }
 
@@ -279,7 +290,8 @@ export function createBotManager(scene) {
       bot.particleAccum = 0;
       bot.popupSpent = 0;
       bot.thomasBreakTimer = 0;
-      bot.thomasBreakCooldown = 11 + Math.random() * 5;
+      bot.thomasBreakCooldown = 6.5 + Math.random() * 4.5;
+      bot.thomasPickupDelay = i === 0 ? 0.8 : 0;
       bot.mesh.userData.cashStack.visible = false;
     }
   }
@@ -324,41 +336,62 @@ export function createBotManager(scene) {
     return bot.wpIndex >= bot.waypoints.length;
   }
 
-  function update(dt, { permUpgrades, meta = null, runSpent, buffs, botNames, onBotSpend, onBotBubble, onThomasBreak }) {
+  function update(
+    dt,
+    {
+      permUpgrades,
+      meta = null,
+      runSpent,
+      buffs,
+      botNames,
+      botRoles = DEFAULT_BOT_ROLES,
+      onBotSpend,
+      onBotBubble,
+      onThomasBreak,
+    },
+  ) {
     const targetCount = getTotalBotCount(permUpgrades);
     if (bots.length !== targetCount) {
       syncCount(targetCount, botNames);
     }
     if (bots.length === 0) return;
 
-    const bestShop = getHighestUnlockedShop(runSpent);
+    const activeFlashSaleShopId =
+      buffs && buffs.flashSaleTimer > 0 && buffs.flashSaleShopId ? buffs.flashSaleShopId : null;
     const billStyle = getBillStyle(permUpgrades);
     const escalatorSpeed = getEscalatorSpeed(permUpgrades);
     const thomasBreakDur = getThomasBreakDuration(permUpgrades);
+    const thomasCdRange = getThomasBreakCooldownRange(permUpgrades);
     const billColorChanged = lastBillColor !== billStyle.color;
     if (billColorChanged) {
       lastBillColor = billStyle.color;
     }
 
+    const crewControlActive = hasCrewControl(permUpgrades);
     for (const bot of bots) {
-      const activeShop = bot.targetShop ?? bestShop;
+      const roleId = crewControlActive ? (botRoles[bot.id] ?? 'allrounder') : 'allrounder';
+      const preferredShop = selectBotTargetShop(roleId, runSpent, activeFlashSaleShopId);
+      const activeShop = bot.targetShop ?? preferredShop;
       const stats = getBotStats(permUpgrades, activeShop, buffs, meta);
       if (billColorChanged) {
         bot.mesh.userData.cashMat.color.set(billStyle.color);
+        bot.mesh.userData.cashMat.emissive.set(billStyle.color);
       }
 
-      // „Thomas“-Gag: Bot „Thomas“ macht regelmäßig kurze Pausen mit lustiger Sprechblase!
-      const isThomas = bot.name.trim().toLowerCase() === 'thomas';
-      if (isThomas && (bot.state === 'toShop' || bot.state === 'toTruck')) {
+      // Thomas (Bot #1) arbeitet deutlich unzuverlässiger: häufigere & längere Spezi-Pausen,
+      // leichtes Vertrödeln am Van und gelegentliche kleine Umwege!
+      const isThomas = bot.id === 0 || bot.name.trim().toLowerCase() === 'thomas';
+      if (isThomas && (bot.state === 'toShop' || bot.state === 'toTruck' || bot.state === 'spending')) {
         if (bot.thomasBreakTimer > 0) {
           bot.thomasBreakTimer = Math.max(0, bot.thomasBreakTimer - dt);
-          relaxCharacterLimbs(bot.mesh, bot.state === 'toShop');
+          relaxCharacterLimbs(bot.mesh, bot.state === 'toShop' || bot.state === 'spending');
           continue;
         }
         bot.thomasBreakCooldown -= dt;
         if (bot.thomasBreakCooldown <= 0) {
-          bot.thomasBreakTimer = thomasBreakDur;
-          bot.thomasBreakCooldown = 17 + Math.random() * 8;
+          bot.thomasBreakTimer = thomasBreakDur * (0.85 + Math.random() * 0.35);
+          bot.thomasBreakCooldown =
+            thomasCdRange.min + Math.random() * (thomasCdRange.max - thomasCdRange.min);
           if (onThomasBreak) {
             onThomasBreak(bot.mesh.position);
           }
@@ -372,22 +405,66 @@ export function createBotManager(scene) {
         }
       }
 
+      // Flash-Sale-Jäger lenken auf dem EG-Hinweg sofort um, sobald ein EG-Flash-Sale startet!
+      if (
+        roleId === 'flashHunter' &&
+        activeFlashSaleShopId &&
+        bot.state === 'toShop' &&
+        bot.targetShop?.id !== activeFlashSaleShopId &&
+        bot.mesh.position.y < 0.5 &&
+        preferredShop.floor === 1
+      ) {
+        bot.targetShop = preferredShop;
+        bot.waypoints = buildRouteToShop(preferredShop, bot.laneJitter);
+        bot.wpIndex = 0;
+      }
+
       if (bot.state === 'pickingUp') {
         relaxCharacterLimbs(bot.mesh, bot.carriedCash > 0.1);
-        bot.carriedCash = Math.min(stats.maxCapacity, bot.carriedCash + stats.pickupRate * dt);
+        if (isThomas && bot.thomasPickupDelay > 0) {
+          bot.thomasPickupDelay = Math.max(0, bot.thomasPickupDelay - dt);
+          continue;
+        }
+        const pickupSpeedFactor = isThomas ? 0.78 : 1.0;
+        bot.carriedCash = Math.min(
+          stats.maxCapacity,
+          bot.carriedCash + stats.pickupRate * pickupSpeedFactor * dt,
+        );
         const ratio = stats.maxCapacity > 0 ? bot.carriedCash / stats.maxCapacity : 0;
         bot.mesh.userData.cashStack.visible = bot.carriedCash > 0.1;
         bot.mesh.userData.cashStack.scale.y = Math.max(0.18, ratio * 1.35);
 
         if (bot.carriedCash >= stats.maxCapacity - 0.01) {
-          bot.targetShop = bestShop;
-          bot.waypoints = buildRouteToShop(bot.targetShop, bot.laneJitter);
+          bot.targetShop = preferredShop;
+          const route = buildRouteToShop(bot.targetShop, bot.laneJitter);
+          // Thomas trödelt auf EG-Touren mit 25 % Chance kurz zur Spezi-Kiste / Richtung Brunnen
+          if (isThomas && bot.targetShop.floor === 1 && Math.random() < 0.25) {
+            const detourPt =
+              Math.random() < 0.5
+                ? { x: 8.6, z: -3.2, mode: 'ground' }
+                : { x: 0.4, z: -26.2, mode: 'ground' };
+            route.unshift(detourPt);
+            if (onBotBubble) {
+              const detourLine =
+                THOMAS_DETOUR_LINES[Math.floor(Math.random() * THOMAS_DETOUR_LINES.length)];
+              scratchBubble.set(bot.mesh.position.x, bot.mesh.position.y + 2.55, bot.mesh.position.z);
+              onBotBubble(scratchBubble, `Thomas: ${detourLine}`, null);
+            }
+          }
+          bot.waypoints = route;
           bot.wpIndex = 0;
           bot.state = 'toShop';
         }
       } else if (bot.state === 'toShop') {
         bot.mesh.userData.cashStack.visible = true;
-        const arrived = moveAlongWaypoints(bot, stats.moveSpeed, dt, true, escalatorSpeed);
+        const walkSpeedFactor = isThomas ? 0.88 : 1.0;
+        const arrived = moveAlongWaypoints(
+          bot,
+          stats.moveSpeed * walkSpeedFactor,
+          dt,
+          true,
+          escalatorSpeed,
+        );
         if (arrived) {
           bot.state = 'spending';
         }
@@ -421,14 +498,24 @@ export function createBotManager(scene) {
         if (bot.carriedCash <= 0.01) {
           bot.carriedCash = 0;
           bot.mesh.userData.cashStack.visible = false;
-          bot.waypoints = buildRouteToTruck(bot.targetShop ?? bestShop, bot.laneJitter);
+          bot.waypoints = buildRouteToTruck(bot.targetShop ?? preferredShop, bot.laneJitter);
           bot.wpIndex = 0;
           bot.state = 'toTruck';
         }
       } else if (bot.state === 'toTruck') {
         bot.mesh.userData.cashStack.visible = false;
-        const arrived = moveAlongWaypoints(bot, stats.moveSpeed, dt, false, escalatorSpeed);
+        const walkSpeedFactor = isThomas ? 0.9 : 1.0;
+        const arrived = moveAlongWaypoints(
+          bot,
+          stats.moveSpeed * walkSpeedFactor,
+          dt,
+          false,
+          escalatorSpeed,
+        );
         if (arrived) {
+          if (isThomas) {
+            bot.thomasPickupDelay = 0.55 + Math.random() * 0.85;
+          }
           bot.state = 'pickingUp';
         }
       }

@@ -52,7 +52,7 @@ export function resolveMenuKeyAction({
   skilltreeContext = 'police',
   activeZoneType = null,
   isPointerLocked = false,
-  openSubModal = null, // 'feedback' | 'credits' | 'settings' | 'howto' | null
+  openSubModal = null, // 'relicDoc' | 'event' | 'crewRoles' | 'collection' | 'feedback' | 'credits' | 'settings' | 'howto' | null
   isTextInputFocused = false,
   nowMs = 0,
   lastPauseOpenedAt = 0,
@@ -112,6 +112,15 @@ export function resolveMenuKeyAction({
     if (!openSubModal && (phase === 'playing' || phase === 'title' || phase === 'paused' || phase === 'upgrades' || phase === 'prestige')) {
       return { type: 'openCollection', preventDefault: true };
     }
+  }
+
+  // Bei offenem Erst-Event- oder Akten-Modal schließen auch Space & Enter das Modal direkt
+  if (
+    (openSubModal === 'event' || openSubModal === 'relicDoc') &&
+    !repeat &&
+    (code === 'Space' || code === 'Enter')
+  ) {
+    return { type: 'closeSubModal', modal: openSubModal, preventDefault: true };
   }
 
   // Bei offenem Untermenü keine Spiel-Hotkeys (U / Tab / F / Q / M / WASD) durchreichen!

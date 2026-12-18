@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getBillStyle } from './economy.js';
+import { SHOPS, getBillStyle, getShopBufferCapacity } from './economy.js';
 import { drawTintedUELogo, onUELogoReady } from './ueLogo.js';
 import { SHOP_LAYOUTS, WORLD_CONFIG } from './world.js';
 
@@ -25,12 +25,12 @@ function makeConveyorBeltTexture(accentHex = '#38bdf8') {
   ctx.lineWidth = 8;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  // Chevrons point toward Canvas bottom (V=0 => local +Z, matching crate travel direction!)
+  // Chevrons point toward Canvas top (V=1 => forward along ribbon distance, matching crate travel direction!)
   for (let y = 44; y < 256; y += 86) {
     ctx.beginPath();
-    ctx.moveTo(28, y - 14);
-    ctx.lineTo(64, y + 20);
-    ctx.lineTo(100, y - 14);
+    ctx.moveTo(28, y + 14);
+    ctx.lineTo(64, y - 20);
+    ctx.lineTo(100, y + 14);
     ctx.stroke();
   }
 
@@ -41,7 +41,7 @@ function makeConveyorBeltTexture(accentHex = '#38bdf8') {
   return tex;
 }
 
-function makeCashCrateTopTexture() {
+function makeCashCrateTopTexture(style = getBillStyle(0)) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 128;
@@ -50,12 +50,16 @@ function makeCashCrateTopTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
 
   function render() {
-    ctx.fillStyle = '#e8f5e9';
+    ctx.fillStyle = style.color;
     ctx.fillRect(0, 0, 256, 128);
-    ctx.strokeStyle = '#14532d';
+    ctx.strokeStyle = style.bandColor;
     ctx.lineWidth = 8;
     ctx.strokeRect(8, 8, 240, 112);
-    drawTintedUELogo(ctx, 128, 64, 150, 84, '#14532d', 0.94);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(128, 64, 72, 42, 0, 0, Math.PI * 2);
+    ctx.fill();
+    drawTintedUELogo(ctx, 128, 64, 150, 84, style.bandColor, 0.94);
     tex.needsUpdate = true;
   }
 
@@ -64,48 +68,204 @@ function makeCashCrateTopTexture() {
   return tex;
 }
 
-function buildTrackGeometry(points, y, beltMat, railMat) {
+/**
+ * Rundet alle eckigen Wegpunkte einer Förderband-Route mit glatten Kurven-Bögen (quadratische Bézier-Fillets) ab.
+ */
+export function subdivideRoundedPath(points, cornerRadius = 0.78, arcSegments = 6) {
+  if (!Array.isArray(points) || points.length < 3) {
+    return { pts: points || [], corners: [] };
+  }
+  const out = [points[0]];
+  const corners = [];
+
+  for (let i = 1; i < points.length - 1; i++) {
+    const [px, pz] = points[i - 1];
+    const [cx, cz] = points[i];
+    const [nx, nz] = points[i + 1];
+
+    const v1x = cx - px;
+    const v1z = cz - pz;
+    const len1 = Math.hypot(v1x, v1z);
+    const v2x = nx - cx;
+    const v2z = nz - cz;
+    const len2 = Math.hypot(v2x, v2z);
+
+    if (len1 < 0.08 || len2 < 0.08) {
+      out.push([cx, cz]);
+      continue;
+    }
+
+    const u1x = v1x / len1;
+    const u1z = v1z / len1;
+    const u2x = v2x / len2;
+    const u2z = v2z / len2;
+
+    // Fast kollinear -> keine Kurve nötig
+    const dot = u1x * u2x + u1z * u2z;
+    if (dot > 0.98) {
+      out.push([cx, cz]);
+      continue;
+    }
+
+    const r = Math.min(cornerRadius, len1 * 0.44, len2 * 0.44);
+    const ax = cx - u1x * r;
+    const az = cz - u1z * r;
+    const bx = cx + u2x * r;
+    const bz = cz + u2z * r;
+
+    // Kurven-Mittelpunkt für dekorative Umlenkrolle merken
+    const midX = 0.25 * ax + 0.5 * cx + 0.25 * bx;
+    const midZ = 0.25 * az + 0.5 * cz + 0.25 * bz;
+    corners.push([midX, midZ]);
+
+    for (let s = 0; s <= arcSegments; s++) {
+      const t = s / arcSegments;
+      const mt = 1 - t;
+      const x = mt * mt * ax + 2 * mt * t * cx + t * t * bx;
+      const z = mt * mt * az + 2 * mt * t * cz + t * t * bz;
+      out.push([x, z]);
+    }
+  }
+
+  out.push(points[points.length - 1]);
+  return { pts: out, corners };
+}
+
+export function buildRibbonStripGeometry(pts, yTop, halfWidth, height = 0.055, uvScale = 1.35) {
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const indices = [];
+
+  const n = pts.length;
+  const dists = [0];
+  for (let i = 1; i < n; i++) {
+    dists.push(dists[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  }
+
+  const leftPts = [];
+  const rightPts = [];
+  for (let i = 0; i < n; i++) {
+    const prev = pts[Math.max(0, i - 1)];
+    const next = pts[Math.min(n - 1, i + 1)];
+    const tx = next[0] - prev[0];
+    const tz = next[1] - prev[1];
+    const tLen = Math.hypot(tx, tz) || 1;
+    // Rechts-Normale in XZ-Ebene
+    const rx = -tz / tLen;
+    const rz = tx / tLen;
+    leftPts.push([pts[i][0] - rx * halfWidth, pts[i][1] - rz * halfWidth]);
+    rightPts.push([pts[i][0] + rx * halfWidth, pts[i][1] + rz * halfWidth]);
+  }
+
+  // Oberseite (kontinuierliches UV-V entlang der echten Bogenlänge -> Pfeile & Latten folgen der Kurve!)
+  for (let i = 0; i < n; i++) {
+    const v = dists[i] / uvScale;
+    positions.push(leftPts[i][0], yTop, leftPts[i][1]);
+    normals.push(0, 1, 0);
+    uvs.push(0, v);
+
+    positions.push(rightPts[i][0], yTop, rightPts[i][1]);
+    normals.push(0, 1, 0);
+    uvs.push(1, v);
+  }
+  for (let i = 0; i < n - 1; i++) {
+    const base = i * 2;
+    // CCW von oben (+Y) betrachtet -> Normale zeigt exakt nach +Y (kein Back-Face-Culling!)
+    indices.push(base, base + 1, base + 2);
+    indices.push(base + 1, base + 3, base + 2);
+  }
+
+  // Seitliche Blenden (links & rechts heruntergezogen bis yTop - height)
+  const addSideWall = (edgePts, flip) => {
+    const startIdx = positions.length / 3;
+    for (let i = 0; i < n; i++) {
+      const v = dists[i] / uvScale;
+      positions.push(edgePts[i][0], yTop, edgePts[i][1]);
+      normals.push(0, 0.5, 0.5);
+      uvs.push(0, v);
+
+      positions.push(edgePts[i][0], yTop - height, edgePts[i][1]);
+      normals.push(0, 0.5, 0.5);
+      uvs.push(0.1, v);
+    }
+    for (let i = 0; i < n - 1; i++) {
+      const b = startIdx + i * 2;
+      if (flip) {
+        indices.push(b, b + 1, b + 2);
+        indices.push(b + 1, b + 3, b + 2);
+      } else {
+        indices.push(b, b + 2, b + 1);
+        indices.push(b + 1, b + 2, b + 3);
+      }
+    }
+  };
+  addSideWall(leftPts, false);
+  addSideWall(rightPts, true);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function buildOffsetPoints(pts, offset) {
+  const out = [];
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const prev = pts[Math.max(0, i - 1)];
+    const next = pts[Math.min(n - 1, i + 1)];
+    const tx = next[0] - prev[0];
+    const tz = next[1] - prev[1];
+    const tLen = Math.hypot(tx, tz) || 1;
+    const rx = -tz / tLen;
+    const rz = tx / tLen;
+    out.push([pts[i][0] + rx * offset, pts[i][1] + rz * offset]);
+  }
+  return out;
+}
+
+function buildTrackGeometry(points, y, beltMat, railMat, rollerMat) {
   const group = new THREE.Group();
+  const { pts, corners } = subdivideRoundedPath(points, 0.78, 6);
   const segments = [];
   let totalLength = 0;
 
-  for (let i = 0; i < points.length - 1; i++) {
-    const [x1, z1] = points[i];
-    const [x2, z2] = points[i + 1];
+  // Kontinuierliche, abgerundete Förderband-Oberfläche (kein 90°-Kastenstoß!)
+  const beltGeo = buildRibbonStripGeometry(pts, y + 0.07, 0.34, 0.06, 1.35);
+  const beltMesh = new THREE.Mesh(beltGeo, beltMat);
+  beltMesh.receiveShadow = true;
+  group.add(beltMesh);
+
+  // Kontinuierliche, abgerundete Chrom-Seitenführungen links & rechts
+  for (const side of [-0.365, 0.365]) {
+    const railPts = buildOffsetPoints(pts, side);
+    const railGeo = buildRibbonStripGeometry(railPts, y + 0.1, 0.032, 0.095, 1.35);
+    const railMesh = new THREE.Mesh(railGeo, railMat);
+    group.add(railMesh);
+  }
+
+  // Kurven-Umlenkrollen unterhalb der Lauffläche an jeder abgerundeten Biegung
+  if (rollerMat && corners.length > 0) {
+    const capGeo = new THREE.CylinderGeometry(0.065, 0.065, 0.06, 10);
+    for (const [cx, cz] of corners) {
+      const cap = new THREE.Mesh(capGeo, rollerMat);
+      cap.position.set(cx, y + 0.032, cz);
+      group.add(cap);
+    }
+  }
+
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x1, z1] = pts[i];
+    const [x2, z2] = pts[i + 1];
     const dx = x2 - x1;
     const dz = z2 - z1;
     const len = Math.hypot(dx, dz);
-    if (len < 0.05) continue;
-
-    // UV-V pro Segment skalieren statt 28 geklonte Materialien & Texturen zu erzeugen!
-    const beltGeo = new THREE.BoxGeometry(0.68, 0.06, len);
-    const uvAttr = beltGeo.attributes.uv;
-    const vRepeat = Math.max(1, len / 1.4);
-    for (let vi = 0; vi < uvAttr.count; vi++) {
-      uvAttr.setY(vi, uvAttr.getY(vi) * vRepeat);
-    }
-    uvAttr.needsUpdate = true;
-
+    if (len < 0.01) continue;
     const angle = Math.atan2(dx, dz);
-    const belt = new THREE.Mesh(beltGeo, beltMat);
-    belt.position.set((x1 + x2) / 2, y + 0.04, (z1 + z2) / 2);
-    belt.rotation.y = angle;
-    belt.receiveShadow = true;
-    group.add(belt);
-
-    // Metallic chrome edge rails
-    const railGeo = new THREE.BoxGeometry(0.06, 0.09, len);
-    for (const side of [-0.36, 0.36]) {
-      const rail = new THREE.Mesh(railGeo, railMat);
-      rail.position.set(
-        (x1 + x2) / 2 + Math.cos(angle) * side,
-        y + 0.055,
-        (z1 + z2) / 2 - Math.sin(angle) * side,
-      );
-      rail.rotation.y = angle;
-      group.add(rail);
-    }
-
     segments.push({ x1, z1, x2, z2, len, yaw: angle, startDist: totalLength });
     totalLength += len;
   }
@@ -118,12 +278,17 @@ function buildTrackGeometry(points, y, beltMat, railMat) {
         const t = seg.len > 0 ? (d - seg.startDist) / seg.len : 0;
         out.x = seg.x1 + (seg.x2 - seg.x1) * t;
         out.z = seg.z1 + (seg.z2 - seg.z1) * t;
-        out.yaw = seg.yaw;
+        // Sanfte Kurven-Rotation zwischen benachbarten Segmenten
+        const nextSeg = segments[Math.min(segments.length - 1, i + 1)];
+        let dYaw = nextSeg.yaw - seg.yaw;
+        while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+        while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+        out.yaw = seg.yaw + dYaw * t;
         return out;
       }
     }
-    out.x = points[0][0];
-    out.z = points[0][1];
+    out.x = pts[0][0];
+    out.z = pts[0][1];
     out.yaw = 0;
     return out;
   }
@@ -247,6 +412,7 @@ export function createAutomationSystem(scene) {
     color: '#e2e8f0',
     metalness: 0.9,
     roughness: 0.16,
+    side: THREE.DoubleSide,
   });
   const goldMat = new THREE.MeshStandardMaterial({
     color: '#facc15',
@@ -354,13 +520,14 @@ export function createAutomationSystem(scene) {
   carLight.position.y = 2.1;
   car.add(carLight);
 
-  const crateTopTex = makeCashCrateTopTexture();
+  const initialBillStyle = getBillStyle(0);
+  const crateTopTex = makeCashCrateTopTexture(initialBillStyle);
   // Einzelmaterial statt 6er-Array -> 6× weniger Draw Calls für alle Paletten, Kisten & Drohnen!
   const crateMat = new THREE.MeshStandardMaterial({
-    color: '#4ade80',
+    color: '#ffffff',
     map: crateTopTex,
-    emissive: '#16a34a',
-    emissiveIntensity: 0.25,
+    emissive: initialBillStyle.color,
+    emissiveIntensity: 0.2,
     roughness: 0.32,
   });
   const palletGeo = new THREE.BoxGeometry(0.62, 0.34, 0.92);
@@ -473,7 +640,7 @@ export function createAutomationSystem(scene) {
   beltInner.rotation.x = -Math.PI / 2;
   beltInner.position.y = 0.05;
 
-  // Kompakter Einwurf-Trichter-Rahmen (clean ohne zusätzliches Schild!)
+  // Kompakter Einwurf-Trichter-Rahmen + Funktions-Torbogen (Stufe 1 Visual!)
   const hopperFrameMat = new THREE.MeshStandardMaterial({
     color: '#143326',
     metalness: 0.45,
@@ -483,9 +650,61 @@ export function createAutomationSystem(scene) {
   hopperBase.position.set(0, 0.14, 0);
   const hopperRim = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.08, 1.12), goldMat);
   hopperRim.position.set(0, 0.3, 0);
+  const hopperArchLedMat = new THREE.MeshStandardMaterial({
+    color: '#38bdf8',
+    emissive: '#38bdf8',
+    emissiveIntensity: 1.1,
+    roughness: 0.2,
+  });
+  const hopperArchL = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 1.35, 10), chromeMat);
+  hopperArchL.position.set(-0.72, 0.68, 0);
+  const hopperArchR = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 1.35, 10), chromeMat);
+  hopperArchR.position.set(0.72, 0.68, 0);
+  const hopperArchBar = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.1, 0.14), hopperFrameMat);
+  hopperArchBar.position.set(0, 1.36, 0);
+  const hopperArchLed = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.05, 0.16), hopperArchLedMat);
+  hopperArchLed.position.set(0, 1.29, 0);
 
-  beltHubGroup.add(beltOuter, beltFill, beltInner, hopperBase, hopperRim);
+  beltHubGroup.add(
+    beltOuter,
+    beltFill,
+    beltInner,
+    hopperBase,
+    hopperRim,
+    hopperArchL,
+    hopperArchR,
+    hopperArchBar,
+    hopperArchLed,
+  );
   root.add(beltHubGroup);
+
+  // Stufe 2 Funktions-Visual: Leuchtende 3D-Verteiler-Weichen an den EG-Abzweigungen (Elektronik & Gucci)
+  const splitterGroup = new THREE.Group();
+  splitterGroup.visible = false;
+  const splitterBeaconMat = new THREE.MeshStandardMaterial({
+    color: '#facc15',
+    emissive: '#eab308',
+    emissiveIntensity: 1.35,
+    roughness: 0.2,
+  });
+  const splitterSpinners = [];
+  for (const [sx, sz] of [
+    [7.4, -8.0],
+    [-7.4, -18.0],
+  ]) {
+    const sg = new THREE.Group();
+    sg.position.set(sx, 0, sz);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 1.2, 12), hopperFrameMat);
+    post.position.set(sx > 0 ? -0.62 : 0.62, 0.6, 0);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.08, 12), goldMat);
+    collar.position.set(sx > 0 ? -0.62 : 0.62, 1.22, 0);
+    const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), splitterBeaconMat);
+    beacon.position.set(sx > 0 ? -0.62 : 0.62, 1.44, 0);
+    sg.add(post, collar, beacon);
+    splitterGroup.add(sg);
+    splitterSpinners.push(beacon);
+  }
+  root.add(splitterGroup);
 
   // =========================================================================
   // 2. DYNAMIC 3D CONVEYOR BELT NETWORKS (EG & OG) WITH MOVING CASH CRATES
@@ -496,15 +715,17 @@ export function createAutomationSystem(scene) {
     map: egBeltTex,
     emissive: '#0284c7',
     emissiveMap: egBeltTex,
-    emissiveIntensity: 0.4,
+    emissiveIntensity: 0.55,
     roughness: 0.35,
+    side: THREE.DoubleSide,
   });
   const ogBeltMat = new THREE.MeshStandardMaterial({
     map: ogBeltTex,
     emissive: '#ca8a04',
     emissiveMap: ogBeltTex,
-    emissiveIntensity: 0.45,
+    emissiveIntensity: 0.55,
     roughness: 0.35,
+    side: THREE.DoubleSide,
   });
 
   const crateGeo = new THREE.BoxGeometry(0.44, 0.24, 0.32);
@@ -513,7 +734,7 @@ export function createAutomationSystem(scene) {
   function instantiateBelts(routeDefs, baseMat, isUpper) {
     const list = [];
     for (const def of routeDefs) {
-      const built = buildTrackGeometry(def.points, def.y, baseMat, chromeMat);
+      const built = buildTrackGeometry(def.points, def.y, baseMat, chromeMat, goldMat);
       built.group.visible = false;
       root.add(built.group);
 
@@ -540,6 +761,96 @@ export function createAutomationSystem(scene) {
     ...instantiateBelts(EG_BELT_ROUTES, egBeltMat, false),
     ...instantiateBelts(OG_BELT_ROUTES, ogBeltMat, true),
   ];
+
+  // =========================================================================
+  // 2B. PRO-LADEN 3D-FUNKTIONS-VISUALS: PUFFER (ST. 1), KAUFMASCHINE (ST. 2), DROHNEN-KOPF (ST. 3)
+  // =========================================================================
+  const shopRigs = {};
+  const machineBodyMat = new THREE.MeshStandardMaterial({
+    color: '#143326',
+    metalness: 0.55,
+    roughness: 0.3,
+  });
+  const machineGlassMat = new THREE.MeshStandardMaterial({
+    color: '#38bdf8',
+    emissive: '#0284c7',
+    emissiveIntensity: 0.75,
+    roughness: 0.12,
+    metalness: 0.3,
+  });
+  const scannerLaserMat = new THREE.MeshStandardMaterial({
+    color: '#4ade80',
+    emissive: '#22c55e',
+    emissiveIntensity: 2.0,
+  });
+  const stage3HaloMat = new THREE.MeshStandardMaterial({
+    color: '#facc15',
+    emissive: '#eab308',
+    emissiveIntensity: 1.6,
+    metalness: 0.8,
+    roughness: 0.18,
+  });
+  const bufferTrayGeo = new THREE.BoxGeometry(0.95, 0.08, 0.95);
+  const bufferStackGeo = new THREE.BoxGeometry(0.76, 0.72, 0.76);
+  const machineChassisGeo = new THREE.BoxGeometry(0.92, 1.32, 0.72);
+  const machineVisorGeo = new THREE.BoxGeometry(0.74, 0.34, 0.08);
+  const scannerBarGeo = new THREE.BoxGeometry(0.68, 0.04, 0.09);
+  const haloGeo = new THREE.TorusGeometry(0.36, 0.04, 8, 22);
+
+  for (const belt of allBelts) {
+    if (!belt.shopId) continue;
+    const endPt = belt.points[belt.points.length - 1];
+    const prevPt = belt.points[belt.points.length - 2] ?? endPt;
+    const dirYaw = Math.atan2(endPt[0] - prevPt[0], endPt[1] - prevPt[1]);
+
+    const rigGroup = new THREE.Group();
+    rigGroup.position.set(endPt[0], belt.y, endPt[1]);
+    rigGroup.rotation.y = dirYaw;
+    rigGroup.visible = false;
+
+    // Stufe 1: Puffer-Ablage + wachsender 3D-Geldstapel (in aktueller Euro-Scheinfarbe über crateMat!)
+    const tray = new THREE.Mesh(bufferTrayGeo, chromeMat);
+    tray.position.set(0, 0.04, -0.58);
+    const bufferStack = new THREE.Mesh(bufferStackGeo, crateMat);
+    bufferStack.position.set(0, 0.44, -0.58);
+    bufferStack.visible = false;
+    rigGroup.add(tray, bufferStack);
+
+    // Stufe 2: 3D-Kaufmaschine am Band-Ende mit animiertem Scanner-Balken!
+    const machineGroup = new THREE.Group();
+    machineGroup.position.set(0, 0, 0.18);
+    machineGroup.visible = false;
+    const chassis = new THREE.Mesh(machineChassisGeo, machineBodyMat);
+    chassis.position.set(0, 0.66, 0);
+    const topCap = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.1, 0.78), goldMat);
+    topCap.position.set(0, 1.35, 0);
+    const visor = new THREE.Mesh(machineVisorGeo, machineGlassMat);
+    visor.position.set(0, 0.92, -0.35);
+    const scanner = new THREE.Mesh(scannerBarGeo, scannerLaserMat);
+    scanner.position.set(0, 0.92, -0.37);
+    machineGroup.add(chassis, topCap, visor, scanner);
+    rigGroup.add(machineGroup);
+
+    // Stufe 3: Leuchtender Vollautomatik-Drohnen-Empfänger oben auf der Kaufmaschine!
+    const stage3Group = new THREE.Group();
+    stage3Group.position.set(0, 1.72, 0.18);
+    stage3Group.visible = false;
+    const halo = new THREE.Mesh(haloGeo, stage3HaloMat);
+    const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), scannerLaserMat);
+    stage3Group.add(halo, orb);
+    rigGroup.add(stage3Group);
+
+    root.add(rigGroup);
+    shopRigs[belt.shopId] = {
+      rigGroup,
+      bufferStack,
+      machineGroup,
+      scanner,
+      stage3Group,
+      halo,
+      orb,
+    };
+  }
 
   // Alle ~30 Förderband-Kisten als EIN einziges InstancedMesh (spart ~180 Draw Calls + ~30 Shadow-Draws!)
   const cratesInstanced = new THREE.InstancedMesh(crateGeo, crateMat, Math.max(1, totalCrateSlots));
@@ -581,6 +892,52 @@ export function createAutomationSystem(scene) {
     const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.22, 10, false), tubeMat);
     fullAutoGroup.add(tube);
   }
+
+  // Stufe 3 Funktions-Visual: 3D-Van-Ansaugbrücke / Förderportal direkt am Geldtransporter!
+  const vanIntakePortal = new THREE.Group();
+  vanIntakePortal.position.set(-2.5, 0, 2.2);
+  vanIntakePortal.rotation.y = -0.58;
+  const intakePostGeo = new THREE.BoxGeometry(0.14, 1.65, 0.18);
+  const intakeL = new THREE.Mesh(intakePostGeo, hopperFrameMat);
+  intakeL.position.set(-0.78, 0.82, 0);
+  const intakeR = new THREE.Mesh(intakePostGeo, hopperFrameMat);
+  intakeR.position.set(0.78, 0.82, 0);
+  const intakeBeam = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.18, 0.24), goldMat);
+  intakeBeam.position.set(0, 1.68, 0);
+  const intakeGlow = new THREE.Mesh(
+    new THREE.TorusGeometry(0.54, 0.04, 8, 24),
+    new THREE.MeshStandardMaterial({
+      color: '#4ade80',
+      emissive: '#22c55e',
+      emissiveIntensity: 1.6,
+    }),
+  );
+  intakeGlow.position.set(0, 0.88, 0);
+  vanIntakePortal.add(intakeL, intakeR, intakeBeam, intakeGlow);
+  fullAutoGroup.add(vanIntakePortal);
+
+  // Stufe 4 Funktions-Visual: Rotierende Quanten-Transfer-Ringe über Hub, Aufzug & Van-Brücke!
+  const quantumGroup = new THREE.Group();
+  quantumGroup.visible = false;
+  const quantumRingMat = new THREE.MeshStandardMaterial({
+    color: '#c084fc',
+    emissive: '#a855f7',
+    emissiveIntensity: 1.8,
+    metalness: 0.7,
+    roughness: 0.15,
+  });
+  const quantumRings = [];
+  for (const [qx, qy, qz, radius] of [
+    [0, 2.25, -4.2, 0.92],
+    [0, WORLD_CONFIG.floor2Y + 2.4, -19.65, 1.15],
+    [-2.5, 2.35, 2.2, 0.95],
+  ]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.045, 10, 28), quantumRingMat);
+    ring.position.set(qx, qy, qz);
+    quantumGroup.add(ring);
+    quantumRings.push(ring);
+  }
+  root.add(quantumGroup);
 
   // 6 autonome 3D-Geld-Drohnen mit 4 rotierenden Rotoren & hängender Huebenthaler-Kiste!
   const droneBodyMat = new THREE.MeshStandardMaterial({ color: '#14422f', metalness: 0.65, roughness: 0.25 });
@@ -652,7 +1009,9 @@ export function createAutomationSystem(scene) {
     feedActivityTimer = 0;
     car.position.y = elevY;
     palletGroup.visible = false;
+    splitterGroup.visible = false;
     fullAutoGroup.visible = false;
+    quantumGroup.visible = false;
     beltHubGroup.visible = false;
     cratesInstanced.count = 0;
     deliveryPopupAccum = 0;
@@ -660,9 +1019,28 @@ export function createAutomationSystem(scene) {
     for (const b of allBelts) {
       b.built.group.visible = false;
     }
+    for (const rig of Object.values(shopRigs)) {
+      rig.rigGroup.visible = false;
+      rig.bufferStack.visible = false;
+      rig.machineGroup.visible = false;
+      rig.stage3Group.visible = false;
+    }
   }
 
-  function update(dt, { stats, unlockedShopIds, billSizeLevel, activeZoneId, onDeliverFX, spentThisTick = 0 }) {
+  function update(
+    dt,
+    {
+      stats,
+      unlockedShopIds,
+      billSizeLevel,
+      activeZoneId,
+      onDeliverFX,
+      spentThisTick = 0,
+      shopAutomation = null,
+      shopBuffers = null,
+      permUpgrades = null,
+    },
+  ) {
     animTime += dt;
     if (feedActivityTimer > 0) {
       feedActivityTimer = Math.max(0, feedActivityTimer - dt);
@@ -670,32 +1048,63 @@ export function createAutomationSystem(scene) {
     if (billSizeLevel !== lastBillSizeLevel) {
       lastBillSizeLevel = billSizeLevel;
       const billStyle = getBillStyle(billSizeLevel);
-      crateMat.color.set(billStyle.color);
+      if (crateMat.map) crateMat.map.dispose();
+      crateMat.map = makeCashCrateTopTexture(billStyle);
+      crateMat.emissive.set(billStyle.color);
+      crateMat.needsUpdate = true;
     }
 
     const beltsActive = Boolean(stats?.beltsActive);
     const elevatorActive = Boolean(stats?.elevatorActive);
     const fullAutoActive = Boolean(stats?.fullAutoActive);
+    const quantumActive = Boolean(stats?.quantumActive);
     const speedMult = stats?.speedMult ?? 1;
-    // Geldkisten & Aufzug transportieren NUR Geld, wenn entweder Vollautomatik (Lv. 3+) aktiv ist
-    // ODER der Spieler in der Teilautomatik (Lv. 1–2) gerade Bargeld eingeworfen hat!
+    // Geldkisten & Aufzug transportieren NUR Geld, wenn entweder Vollautomatik (Stufe 3+) aktiv ist
+    // ODER der Spieler in der Teilautomatik (Stufe 1–2) gerade Bargeld eingeworfen hat!
     const hasCashFlow = fullAutoActive || feedActivityTimer > 0;
 
-    // Band-Einwurfstation (sichtbar ab Lv. 1 Teilautomatik!)
+    // Stufe 1: Band-Einwurfstation & Sortier-Torbogen
     beltHubGroup.visible = beltsActive;
     if (beltsActive) {
       const inBeltZone = activeZoneId === 'belt';
       beltInner.rotation.z += dt * (inBeltZone ? 4.4 : hasCashFlow ? 2.2 : 0.7);
-      const hubColor = fullAutoActive ? '#facc15' : inBeltZone || hasCashFlow ? '#4ade80' : '#38bdf8';
+      const hubColor = quantumActive
+        ? '#c084fc'
+        : fullAutoActive
+          ? '#facc15'
+          : inBeltZone || hasCashFlow
+            ? '#4ade80'
+            : '#38bdf8';
       beltOuter.material.color.set(hubColor);
       beltFill.material.color.set(hubColor);
       beltFill.material.opacity = inBeltZone ? 0.36 : 0.14 + Math.sin(animTime * 4) * 0.04;
+      hopperArchLedMat.color.set(hubColor);
+      hopperArchLedMat.emissive.set(hubColor);
     }
 
-    // Stufe 4 Vollautomatik-Rohrpost & fliegende Geld-Drohnen animieren!
+    // Stufe 2: EG-Verteiler-Weichen animieren
+    splitterGroup.visible = elevatorActive;
+    if (elevatorActive) {
+      for (let si = 0; si < splitterSpinners.length; si++) {
+        splitterSpinners[si].rotation.y += dt * (hasCashFlow ? 3.8 : 1.1);
+        splitterSpinners[si].position.y = 1.44 + Math.sin(animTime * 4 + si) * 0.06;
+      }
+    }
+
+    // Stufe 4: Quanten-Transfer-Ringe animieren
+    quantumGroup.visible = quantumActive;
+    if (quantumActive) {
+      for (let qi = 0; qi < quantumRings.length; qi++) {
+        quantumRings[qi].rotation.x = Math.PI * 0.35 + Math.sin(animTime * 2.2 + qi) * 0.35;
+        quantumRings[qi].rotation.y += dt * (2.4 + qi * 0.45);
+      }
+    }
+
+    // Stufe 3 Vollautomatik: Van-Ansaugportal, Rohrpost & fliegende Geld-Drohnen animieren!
     fullAutoGroup.visible = fullAutoActive;
     if (fullAutoActive) {
-      const droneSpeed = 0.24 * speedMult;
+      intakeGlow.rotation.z += dt * (quantumActive ? 4.8 : 2.6);
+      const droneSpeed = (quantumActive ? 0.32 : 0.24) * speedMult;
       for (const d of drones) {
         d.t += dt * droneSpeed * d.dir;
         if (d.t >= 1) {
@@ -794,27 +1203,84 @@ export function createAutomationSystem(scene) {
       car.position.y = elevY;
     }
 
-    // Update Conveyor Belts & Instanced Gliding Cash Crates
+    // Update Conveyor Belts & Instanced Gliding Cash Crates + Pro-Laden 3D-Visuals (Stufe 1/2/3!)
     const beltMoveSpeed = (hasCashFlow ? 3.6 : 0.75) * speedMult;
     const beltDelta = dt * beltMoveSpeed * 0.42;
-    if (beltsActive) egBeltTex.offset.y += beltDelta;
-    if (elevatorActive) ogBeltTex.offset.y += beltDelta;
+    if (beltsActive) egBeltTex.offset.y -= beltDelta;
+    if (elevatorActive) ogBeltTex.offset.y -= beltDelta;
+
+    const anyEgStage1 = SHOPS.some(
+      (s) => s.floor === 1 && (shopAutomation?.[s.id]?.stage1Level ?? 0) >= 1,
+    );
+    const anyOgStage1 = SHOPS.some(
+      (s) => s.floor === 2 && (shopAutomation?.[s.id]?.stage1Level ?? 0) >= 1,
+    );
+    splitterGroup.visible = beltsActive && anyEgStage1 && (
+      (shopAutomation?.electronics?.stage1Level ?? 0) >= 1 ||
+      (shopAutomation?.gucci?.stage1Level ?? 0) >= 1
+    );
 
     let activeCrateCount = 0;
     for (let bi = 0; bi < allBelts.length; bi++) {
       const belt = allBelts[bi];
-      const shopOk = belt.shopId === null || unlockedShopIds.includes(belt.shopId);
+      const shopUnlocked = belt.shopId === null || unlockedShopIds.includes(belt.shopId);
+      const shopAuto = belt.shopId ? shopAutomation?.[belt.shopId] : null;
+      const s1 = shopAuto?.stage1Level ?? 0;
+      const s2 = shopAuto?.stage2Level ?? 0;
+      const s3 = shopAuto?.stage3Level ?? 0;
+
       let visible = false;
       if (belt.fullAutoOnly) {
         visible = fullAutoActive;
-      } else if (belt.requiresElevator || belt.isUpper) {
-        visible = elevatorActive && shopOk;
+      } else if (belt.id === 'hubToElevator') {
+        visible = elevatorActive && anyOgStage1;
+      } else if (belt.isUpper) {
+        visible = elevatorActive && shopUnlocked && s1 >= 1;
       } else {
-        visible = beltsActive && shopOk;
+        visible = beltsActive && shopUnlocked && s1 >= 1;
       }
       belt.built.group.visible = visible;
 
-      if (!visible || !hasCashFlow) continue;
+      // Pro-Laden 3D-Puffer (St. 1), 3D-Kaufmaschine (St. 2) & Drohnen-Empfänger (St. 3) synchronisieren
+      if (belt.shopId && shopRigs[belt.shopId]) {
+        const rig = shopRigs[belt.shopId];
+        rig.rigGroup.visible = visible;
+        if (visible) {
+          const shopObj = SHOPS.find((s) => s.id === belt.shopId);
+          const bufAmt = shopBuffers?.[belt.shopId] ?? 0;
+          const bufLv = shopAuto?.bufferLevel ?? 0;
+          const bufCap = shopObj ? getShopBufferCapacity(shopObj, s1, permUpgrades, bufLv) : 1;
+          const bufRatio = bufCap > 0 ? THREE.MathUtils.clamp(bufAmt / bufCap, 0, 1) : 0;
+          rig.bufferStack.visible = bufAmt > 0.05;
+          if (rig.bufferStack.visible) {
+            const sy = Math.max(0.14, bufRatio * 1.25);
+            rig.bufferStack.scale.set(1, sy, 1);
+            rig.bufferStack.position.y = 0.08 + 0.36 * sy;
+          }
+
+          const hasMachine = s2 >= 1;
+          rig.machineGroup.visible = hasMachine;
+          if (hasMachine) {
+            const activeMachine = bufAmt > 0.05 || (fullAutoActive && s3 >= 1);
+            rig.scanner.position.y =
+              0.92 + Math.sin(animTime * (activeMachine ? 9.5 : 2.2)) * 0.12;
+          }
+
+          const hasStage3 = Boolean(stats?.fullAutoInfra && s2 >= 1 && s3 >= 1);
+          rig.stage3Group.visible = hasStage3;
+          if (hasStage3) {
+            rig.halo.rotation.y += dt * 3.2;
+            rig.halo.rotation.x = Math.PI * 0.35 + Math.sin(animTime * 2.5) * 0.25;
+            rig.orb.rotation.y -= dt * 4.0;
+          }
+        }
+      }
+
+      const beltHasFlow =
+        belt.shopId && stats?.fullAutoInfra && s3 >= 1
+          ? true
+          : hasCashFlow;
+      if (!visible || !beltHasFlow) continue;
       for (let ci = 0; ci < belt.crates.length; ci++) {
         const crate = belt.crates[ci];
         crate.dist += beltMoveSpeed * dt;
@@ -834,8 +1300,8 @@ export function createAutomationSystem(scene) {
       cratesInstanced.instanceMatrix.needsUpdate = true;
     }
 
-    // Periodic delivery popup accumulation NUR für echte Vollautomatik (tatsächlich abgerechneter Betrag!)
-    if (fullAutoActive && spentThisTick > 0) {
+    // Periodic delivery popup accumulation für Kaufmaschinen (St. 2) & Vollautomatik (St. 3)
+    if (spentThisTick > 0) {
       deliveryPopupTimer += dt;
       deliveryPopupAccum += spentThisTick;
     }

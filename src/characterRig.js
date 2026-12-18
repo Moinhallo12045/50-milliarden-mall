@@ -541,9 +541,9 @@ export function buildStylizedCharacter({
   let cashMat = null;
   if (carryCash) {
     cashMat = new THREE.MeshStandardMaterial({
-      color: '#4ade80',
-      emissive: '#16a34a',
-      emissiveIntensity: 0.3,
+      color: '#a8b3c2',
+      emissive: '#a8b3c2',
+      emissiveIntensity: 0.18,
       roughness: 0.35,
     });
     cashStack = new THREE.Mesh(geos.cashStack, cashMat);

@@ -191,11 +191,11 @@ app.whenReady().then(() => {
     const senderWin = isTrustedIpcSender(event);
     if (!senderWin || !senderWin.isFocused()) return;
     const now = Date.now();
-    if (now - lastPointerLockAt < 200) return;
+    if (now - lastPointerLockAt < 80) return;
     lastPointerLockAt = now;
     event.sender
       .executeJavaScript(
-        '(() => { const c = document.getElementById("game-canvas"); if (c && document.pointerLockElement !== c && c.requestPointerLock) { const p = c.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } })()',
+        '(() => { const c = document.getElementById("game-canvas"); if (!c || document.pointerLockElement === c || !c.requestPointerLock) return; try { const p = c.requestPointerLock(); if (p && typeof p.catch === "function") p.catch(() => {}); } catch {} })()',
         true,
       )
       .catch(() => {});

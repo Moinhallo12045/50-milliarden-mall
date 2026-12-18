@@ -987,14 +987,14 @@ kbd {
 }
 
 .mainmenu-panel {
-  width: min(460px, 100%);
-  max-height: calc(100vh - 48px);
-  overflow-y: auto;
+  width: min(470px, 100%);
+  max-height: calc(100vh - 28px);
+  overflow: hidden;
   border-radius: 14px;
-  padding: 26px 26px 20px;
+  padding: 20px 22px 16px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 
 .menu-kicker-row {
@@ -1182,13 +1182,13 @@ kbd {
   font-weight: 700;
 }
 
-/* Modals */
+/* Modals (strikt ohne Scrollbalken auf allen Bildschirmgrößen!) */
 .modal {
   width: 100%;
-  max-height: calc(100vh - 28px);
-  overflow-y: auto;
+  max-height: calc(100vh - 20px);
+  overflow: hidden;
   border-radius: 14px;
-  padding: 20px 24px;
+  padding: 18px 22px;
 }
 
 .modal-hero {
@@ -1360,10 +1360,9 @@ kbd {
 
 .bot-names-list {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 7px;
-  max-height: 250px;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 .bot-name-row {
@@ -2554,10 +2553,8 @@ kbd {
 .feedback-inbox-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  max-height: 410px;
-  overflow-y: auto;
-  padding-right: 4px;
+  gap: 10px;
+  overflow: hidden;
 }
 
 .feedback-empty-box {
@@ -2861,5 +2858,895 @@ kbd {
   }
   .shops-strip {
     margin-bottom: 7px;
+  }
+}
+
+/* =========================================================================
+   MULTISAVE (3 SLOTS), EURO-SCHEIN-BADGES, ERST-EVENT & AKTEN-DOKUMENT
+   ========================================================================= */
+.save-slots-section {
+  margin-bottom: 10px;
+}
+
+.save-slots-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.save-slots-title {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.save-slots-note {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+}
+
+.save-slots-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.save-slot-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 9px;
+  border-radius: 9px;
+  background: var(--paper-alt);
+  border: 1.5px solid var(--border-paper);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, transform 0.1s ease, background 0.14s ease;
+}
+
+.save-slot-card:hover {
+  border-color: var(--brass);
+  transform: translateY(-1px);
+}
+
+.save-slot-card.active {
+  border-color: var(--emerald);
+  background: color-mix(in srgb, var(--emerald) 14%, var(--paper-alt));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--emerald) 45%, transparent);
+}
+
+.save-slot-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.save-slot-name {
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.save-slot-pill {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--emerald-fill);
+  color: #f7f3e8;
+}
+
+.save-slot-meta {
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.save-slot-empty {
+  color: var(--ink-muted);
+  font-style: italic;
+}
+
+.save-slot-wipe-btn {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-muted);
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1;
+  padding: 2px 5px;
+  cursor: pointer;
+}
+
+.save-slot-wipe-btn:hover,
+.save-slot-wipe-btn.armed {
+  background: rgba(185, 28, 28, 0.16);
+  border-color: rgba(185, 28, 28, 0.55);
+  color: var(--crimson);
+}
+
+/* Euro-Scheinfarben-Swatch für HUD-Badge & Sammel-Buch */
+.bill-swatch-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-right: 5px;
+  border: 1.5px solid currentColor;
+  vertical-align: -1px;
+}
+
+.hud-bill-euro {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-width: 1.5px;
+  border-style: solid;
+}
+
+/* Akten-Eintrag im Sammel-Buch (klickbar wenn gefunden) */
+.collection-item.clickable {
+  cursor: pointer;
+  transition: border-color 0.14s ease, transform 0.1s ease;
+}
+
+.collection-item.clickable:hover {
+  border-color: var(--brass-bright);
+  transform: translateY(-1px);
+}
+
+.collection-item.secret-locked {
+  opacity: 0.72;
+  border-style: dashed;
+}
+
+.relic-read-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--brass-bright);
+}
+
+/* Erst-Event-Pause-Modal */
+.event-modal {
+  max-width: 500px;
+}
+
+.event-modal-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.event-modal-icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 13px;
+  background: var(--paper-alt);
+  border: 2px solid var(--brass);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  flex-shrink: 0;
+}
+
+.event-modal-text {
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--ink);
+  background: var(--paper-alt);
+  border: 1px solid var(--border-paper);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin: 0 0 14px;
+}
+
+.event-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* Lesbare Mall-Akte Dokument-Modal (über [C] anzeigbar) */
+.overlay-doc {
+  z-index: 65;
+}
+
+.modal-doc {
+  max-width: 600px;
+}
+
+.relic-doc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.relic-doc-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.relic-doc-stamp {
+  font-family: var(--font-serif);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: var(--crimson);
+  border: 2px solid var(--crimson);
+  padding: 2px 8px;
+  border-radius: 4px;
+  transform: rotate(-3deg);
+  text-transform: uppercase;
+}
+
+.relic-doc-title {
+  margin: 0 0 10px;
+  font-family: var(--font-serif);
+  font-size: 22px;
+  color: var(--ink);
+}
+
+.relic-doc-headers {
+  display: grid;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--paper-alt);
+  border: 1px solid var(--border-paper);
+  margin-bottom: 10px;
+}
+
+.relic-doc-headers span {
+  color: var(--ink-muted);
+  margin-right: 4px;
+}
+
+.relic-doc-body {
+  display: grid;
+  gap: 9px;
+  padding: 13px 15px;
+  border-radius: 10px;
+  background: var(--paper-deep);
+  border: 1.5px solid var(--border-paper);
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink);
+  margin-bottom: 10px;
+}
+
+.relic-doc-body p {
+  margin: 0;
+}
+
+.relic-doc-bonus {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--emerald);
+  background: color-mix(in srgb, var(--emerald) 12%, var(--paper-alt));
+  border: 1px solid color-mix(in srgb, var(--emerald) 38%, transparent);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+}
+
+/* =========================================================================
+   SCROLLFREIE TAB-/GRID-LAYOUTS, CREW-AUFGABEN, SKILLTREE-PULS & TOUCH-HUD
+   ========================================================================= */
+.mainmenu-grid-2,
+.pause-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.setting-buttons-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.modal-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+
+.modal-tab-btn.active,
+.col-tab-btn.active {
+  background: var(--emerald-fill);
+  color: #f7f3e8;
+  border-color: var(--brass);
+}
+
+.collection-list-2col {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.pager-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-paper);
+}
+
+.pager-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+
+/* Crew-Aufgaben-Panel */
+.crew-roles-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.crew-quick-btns {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.crew-roles-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.crew-role-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--paper-alt);
+  border: 1.5px solid var(--border-paper);
+}
+
+.crew-role-card.locked {
+  opacity: 0.56;
+  border-style: dashed;
+}
+
+.crew-role-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.crew-role-name {
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.crew-role-tag {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--ink-muted);
+}
+
+.crew-role-pills {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.crew-role-pill {
+  border: 1px solid var(--border-paper);
+  background: var(--paper-deep);
+  color: var(--ink-soft);
+  border-radius: 6px;
+  padding: 5px 4px;
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.crew-role-pill:hover:not(:disabled) {
+  border-color: var(--brass);
+  color: var(--ink);
+}
+
+.crew-role-pill.active {
+  background: var(--emerald-fill);
+  border-color: var(--brass);
+  color: #f7f3e8;
+}
+
+/* Skilltree Kauf-Feedback-Puls */
+@keyframes skillNodeBuyPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(234, 179, 8, 0.85), 0 0 18px rgba(52, 211, 153, 0.9);
+    transform: translate(-50%, -50%) scale(1.12);
+  }
+  60% {
+    box-shadow: 0 0 0 14px rgba(52, 211, 153, 0), 0 0 10px rgba(234, 179, 8, 0.45);
+    transform: translate(-50%, -50%) scale(1.03);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0);
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+.skill-node.just-bought {
+  animation: skillNodeBuyPulse 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 8;
+}
+
+/* Touch-HUD (Phone & Tablet) */
+.touch-controls {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  user-select: none;
+  touch-action: none;
+}
+
+.touch-look-pad {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 55%;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touch-joystick-base {
+  position: absolute;
+  left: max(18px, env(safe-area-inset-left, 18px));
+  bottom: max(22px, env(safe-area-inset-bottom, 22px));
+  width: 122px;
+  height: 122px;
+  border-radius: 50%;
+  background: rgba(16, 36, 26, 0.48);
+  border: 2px solid rgba(212, 168, 67, 0.72);
+  backdrop-filter: blur(4px);
+  pointer-events: auto;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.touch-joystick-ring {
+  width: 72%;
+  height: 72%;
+  border-radius: 50%;
+  border: 1px dashed rgba(247, 243, 232, 0.35);
+  pointer-events: none;
+}
+
+.touch-joystick-knob {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #e5be5c 0%, #b8892e 100%);
+  border: 2px solid #f7f3e8;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  transform: translate(0px, 0px);
+}
+
+.touch-action-cluster {
+  position: absolute;
+  right: max(16px, env(safe-area-inset-right, 16px));
+  bottom: max(18px, env(safe-area-inset-bottom, 18px));
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  align-items: end;
+  justify-items: end;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.touch-btn {
+  pointer-events: auto;
+  touch-action: none;
+  border: 2px solid rgba(212, 168, 67, 0.85);
+  border-radius: 50%;
+  background: rgba(20, 66, 47, 0.82);
+  color: #f7f3e8;
+  font-family: var(--font-sans);
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.42);
+  cursor: pointer;
+}
+
+.touch-btn:active,
+.touch-btn.pressed {
+  transform: scale(0.92);
+  background: var(--brass);
+  color: #161512;
+}
+
+.touch-btn-sm {
+  width: 44px;
+  height: 44px;
+  font-size: 18px;
+}
+
+.touch-btn-turbo {
+  width: 54px;
+  height: 54px;
+  font-size: 22px;
+  background: rgba(3, 105, 161, 0.88);
+  border-color: #7dd3fc;
+}
+
+.touch-btn-interact {
+  grid-column: 3;
+  width: 68px;
+  height: 68px;
+  font-size: 24px;
+  background: linear-gradient(180deg, #1d6b4a 0%, #14422f 100%);
+  border-color: #facc15;
+}
+
+/* =========================================================================
+   LADEN-LOGISTIK-TAB (PRO LADEN STUFE 1/2/3) & KRONKORKEN-RUN-SPERRE
+   ========================================================================= */
+.skilltree-view-tabs {
+  display: inline-flex;
+  gap: 5px;
+}
+
+.legend-run-lock {
+  background: rgba(185, 28, 28, 0.16);
+  border-color: rgba(185, 28, 28, 0.45);
+  color: var(--crimson);
+}
+
+.skill-node.run-locked {
+  opacity: 0.52;
+  filter: saturate(0.45);
+  border-style: dashed;
+}
+
+.shop-logistics-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.logistics-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.logistics-floor-tabs {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.shop-logistics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.shop-log-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--paper-alt);
+  border: 1.5px solid var(--border-paper);
+}
+
+.shop-log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.shop-log-title {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shop-log-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.shop-log-buffer {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+
+.shop-log-stages {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
+.shop-stage-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  border: 1.5px solid var(--border-paper);
+  background: var(--paper-deep);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s ease, transform 0.08s ease, background 0.12s ease;
+}
+
+.shop-stage-btn:hover:not(:disabled) {
+  border-color: var(--brass-bright);
+  transform: translateY(-1px);
+}
+
+.shop-stage-btn:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+}
+
+.shop-stage-btn.owned {
+  border-color: var(--emerald);
+  background: color-mix(in srgb, var(--emerald) 12%, var(--paper-deep));
+}
+
+.shop-stage-btn.affordable {
+  border-color: var(--brass-bright);
+  background: color-mix(in srgb, var(--brass) 16%, var(--paper-deep));
+}
+
+.shop-stage-name {
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.shop-stage-lv {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--emerald);
+}
+
+.shop-stage-cost {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--brass-bright);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.shop-stage-stat {
+  font-size: 9.5px;
+  color: var(--ink-muted);
+}
+
+/* Terminal-Tab: Crew-Kontrolle (scrollfrei, direkt im Terminal) */
+.terminal-crew-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: clamp(280px, calc(100vh - 305px), 470px);
+  margin-bottom: 6px;
+}
+
+.crew-locked-banner {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  padding: 20px 24px;
+  border-radius: 14px;
+  border: 1px dashed var(--brass);
+  background: color-mix(in srgb, var(--paper-deep) 86%, var(--brass) 14%);
+}
+
+.crew-locked-banner p {
+  max-width: 560px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.crew-locked-icon {
+  font-size: 36px;
+}
+
+.compact-pager {
+  margin-top: 0;
+  gap: 6px;
+}
+
+.crew-role-name-input {
+  width: 112px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.crew-role-name-input:focus {
+  outline: none;
+  border-color: var(--brass-bright);
+}
+
+/* Touch-Modus schiebt die unteren HUD-Karten leicht nach oben / kompakter, damit nichts überlappt */
+body.touch-active .hud-bottom-left {
+  bottom: 154px;
+}
+
+body.touch-active .hud-bottom-right {
+  bottom: 154px;
+}
+
+body.touch-active .hud-top-right .hotkey-strip span:not(.banking-pill) {
+  display: none;
+}
+
+/* Phone-Hochformat-Pause-Overlay */
+.overlay-rotate {
+  z-index: 95;
+  background: rgba(8, 18, 14, 0.94);
+}
+
+.rotate-card {
+  text-align: center;
+  max-width: 360px;
+}
+
+.rotate-phone-glyph {
+  font-size: 46px;
+  margin-bottom: 8px;
+}
+
+/* Ultrakompakte Anpassungen für niedrige Viewports (z. B. Phone Landscape <= 500px Höhe) – GARANTIERT KEIN SCROLLEN! */
+@media (max-height: 640px) {
+  .overlay,
+  .overlay-mainmenu {
+    padding: 6px 10px;
+  }
+  .mainmenu-panel {
+    width: min(560px, calc(100vw - 20px));
+    padding: 10px 14px;
+    gap: 6px;
+  }
+  .menu-title {
+    font-size: 22px;
+  }
+  .menu-lead,
+  .menu-controls-hint,
+  .title-tip-plaque {
+    display: none;
+  }
+  .save-slots-section {
+    margin-bottom: 4px;
+  }
+  .save-slot-card {
+    padding: 5px 7px;
+  }
+  .btn {
+    padding: 6px 11px;
+    font-size: 12px;
+  }
+  .btn-lg {
+    padding: 8px 14px;
+    font-size: 13px;
+  }
+  .modal {
+    padding: 10px 14px;
+    max-height: calc(100vh - 12px);
+  }
+  .modal-top-bar {
+    margin-bottom: 6px;
+  }
+  .modal-top-bar h2 {
+    font-size: 17px;
+  }
+  .skilltree-board,
+  .modal-skilltree-tall .skilltree-board {
+    height: clamp(160px, calc(100vh - 235px), 280px);
+    margin-bottom: 5px;
+  }
+  .skilltree-inspector {
+    padding: 6px 10px;
+    margin-bottom: 5px;
+  }
+  .stats-grid {
+    gap: 4px;
+    margin-bottom: 5px;
+  }
+  .stat-tile {
+    padding: 4px 8px;
+  }
+  .stat-tile strong {
+    font-size: 13.5px;
+  }
+  .collection-list-2col,
+  .crew-roles-grid {
+    gap: 5px;
+  }
+  .crew-role-card {
+    padding: 5px 8px;
+    gap: 4px;
+  }
+  .bot-names-list {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+  }
+  .touch-joystick-base {
+    width: 102px;
+    height: 102px;
+  }
+  .touch-btn-interact {
+    width: 58px;
+    height: 58px;
   }
 }
