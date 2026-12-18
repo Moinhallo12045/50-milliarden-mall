@@ -79,15 +79,15 @@ jobs:
         include:
           - label: macOS (Apple Silicon & Intel)
             os: macos-latest
-            cmd: npx electron-builder --mac --arm64 --x64 --publish always -c.updateManifest=false
+            cmd: npx electron-builder --mac --arm64 --x64 --publish always
             slug: macos
           - label: Windows (x64)
             os: windows-latest
-            cmd: npx electron-builder --win --x64 --publish always -c.updateManifest=false
+            cmd: npx electron-builder --win --x64 --publish always
             slug: windows
           - label: Linux (x64)
             os: ubuntu-latest
-            cmd: npx electron-builder --linux --x64 --publish always -c.updateManifest=false
+            cmd: npx electron-builder --linux --x64 --publish always
             slug: linux
     steps:
       - name: Checkout repository

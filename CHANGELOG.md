@@ -2,6 +2,11 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.11.2 – 2026-12-18
+
+### Plattformübergreifende Release-Pipeline
+- **Unsigned Update-Metadaten aus der Paket-Konfiguration:** Alle Desktop-Builds verwenden die zentrale Electron-Builder-Konfiguration ohne plattformspezifische CLI-Überschreibung.
+
 ## 3.11.1 – 2026-12-18
 
 ### Release-Pipeline für Desktop-Installer
