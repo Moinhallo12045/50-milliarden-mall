@@ -228,32 +228,40 @@ function buildOffsetPoints(pts, offset) {
   return out;
 }
 
-function buildTrackGeometry(points, y, beltMat, railMat, rollerMat) {
+function buildTrackGeometry(points, y, beltMat, railMat, rollerMat, glassCoverMat = null) {
   const group = new THREE.Group();
   const { pts, corners } = subdivideRoundedPath(points, 0.78, 6);
   const segments = [];
   let totalLength = 0;
 
-  // Kontinuierliche, abgerundete Förderband-Oberfläche (kein 90°-Kastenstoß!)
-  const beltGeo = buildRibbonStripGeometry(pts, y + 0.07, 0.34, 0.06, 1.35);
+  // Flach im Boden eingelassenes, abgerundetes Förderband (bündig, keine Stolperkante!)
+  const beltGeo = buildRibbonStripGeometry(pts, y + 0.008, 0.34, 0.006, 1.35);
   const beltMesh = new THREE.Mesh(beltGeo, beltMat);
   beltMesh.receiveShadow = true;
   group.add(beltMesh);
 
-  // Kontinuierliche, abgerundete Chrom-Seitenführungen links & rechts
+  // Bündige Chrom-Boden-Einlassleisten links & rechts (keine erhöhten Schienen!)
   for (const side of [-0.365, 0.365]) {
     const railPts = buildOffsetPoints(pts, side);
-    const railGeo = buildRibbonStripGeometry(railPts, y + 0.1, 0.032, 0.095, 1.35);
+    const railGeo = buildRibbonStripGeometry(railPts, y + 0.014, 0.028, 0.012, 1.35);
     const railMesh = new THREE.Mesh(railGeo, railMat);
     group.add(railMesh);
   }
 
-  // Kurven-Umlenkrollen unterhalb der Lauffläche an jeder abgerundeten Biegung
+  // Begehbare, bündige Sicherheitsglas-Abdeckung über dem eingelassenen Förderkanal
+  if (glassCoverMat) {
+    const glassGeo = buildRibbonStripGeometry(pts, y + 0.026, 0.355, 0.005, 1.35);
+    const glassMesh = new THREE.Mesh(glassGeo, glassCoverMat);
+    glassMesh.renderOrder = 2;
+    group.add(glassMesh);
+  }
+
+  // Flache, bündige Messing-Umlenkpunkte in jeder abgerundeten Kurve unter der Glasscheibe
   if (rollerMat && corners.length > 0) {
-    const capGeo = new THREE.CylinderGeometry(0.065, 0.065, 0.06, 10);
+    const capGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.006, 10);
     for (const [cx, cz] of corners) {
       const cap = new THREE.Mesh(capGeo, rollerMat);
-      cap.position.set(cx, y + 0.032, cz);
+      cap.position.set(cx, y + 0.01, cz);
       group.add(cap);
     }
   }
@@ -715,26 +723,42 @@ export function createAutomationSystem(scene) {
     map: egBeltTex,
     emissive: '#0284c7',
     emissiveMap: egBeltTex,
-    emissiveIntensity: 0.55,
-    roughness: 0.35,
+    emissiveIntensity: 0.62,
+    roughness: 0.32,
     side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
   const ogBeltMat = new THREE.MeshStandardMaterial({
     map: ogBeltTex,
     emissive: '#ca8a04',
     emissiveMap: ogBeltTex,
-    emissiveIntensity: 0.55,
-    roughness: 0.35,
+    emissiveIntensity: 0.62,
+    roughness: 0.32,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const channelGlassMat = new THREE.MeshStandardMaterial({
+    color: '#dbeafe',
+    transparent: true,
+    opacity: 0.24,
+    roughness: 0.06,
+    metalness: 0.35,
+    depthWrite: false,
     side: THREE.DoubleSide,
   });
 
-  const crateGeo = new THREE.BoxGeometry(0.44, 0.24, 0.32);
+  // Flache Geldbündel-Pakete, die sauber UNTER der bündigen Boden-Glasscheibe durchgleiten!
+  const crateGeo = new THREE.BoxGeometry(0.46, 0.015, 0.3);
   let totalCrateSlots = 0;
 
   function instantiateBelts(routeDefs, baseMat, isUpper) {
     const list = [];
     for (const def of routeDefs) {
-      const built = buildTrackGeometry(def.points, def.y, baseMat, chromeMat, goldMat);
+      const built = buildTrackGeometry(def.points, def.y, baseMat, chromeMat, goldMat, channelGlassMat);
       built.group.visible = false;
       root.add(built.group);
 
@@ -1288,7 +1312,7 @@ export function createAutomationSystem(scene) {
           crate.dist -= belt.built.totalLength;
         }
         belt.built.samplePoint(crate.dist, scratchSample);
-        crateDummy.position.set(scratchSample.x, belt.y + 0.19, scratchSample.z);
+        crateDummy.position.set(scratchSample.x, belt.y + 0.016, scratchSample.z);
         crateDummy.rotation.set(0, scratchSample.yaw, 0);
         crateDummy.updateMatrix();
         cratesInstanced.setMatrixAt(activeCrateCount, crateDummy.matrix);
