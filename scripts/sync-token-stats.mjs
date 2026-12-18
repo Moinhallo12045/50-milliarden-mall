@@ -10,18 +10,43 @@ const creditsPath = path.join(projectRoot, 'src', 'creditsData.js');
 const pkgPath = path.join(projectRoot, 'package.json');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// Root-Antigravity-Conversation-ID dieses Projekts (strikt UUID-geprüft)
-const RAW_ROOT_CONVERSATION_ID =
-  process.env.ANTIGRAVITY_ROOT_CONVERSATION_ID || '81d21456-5c90-4af9-9eb3-d8f8a584f7a2';
-const ROOT_CONVERSATION_ID = UUID_RE.test(RAW_ROOT_CONVERSATION_ID)
-  ? RAW_ROOT_CONVERSATION_ID
-  : '';
+// Ursprüngliche Root-Antigravity-Conversation-ID dieses Projekts (strikt UUID-geprüft)
+const LEGACY_ROOT_CONVERSATION_ID = '81d21456-5c90-4af9-9eb3-d8f8a584f7a2';
+const PROJECT_MARKER = '50-milliarden-mall';
 
 function getBrainRoot() {
   if (process.env.ANTIGRAVITY_BRAIN_DIR) {
     return process.env.ANTIGRAVITY_BRAIN_DIR;
   }
   return path.join(os.homedir(), '.gemini', 'antigravity', 'brain');
+}
+
+function discoverProjectRootConversations(brainRoot) {
+  const roots = new Set();
+  if (process.env.ANTIGRAVITY_ROOT_CONVERSATION_ID && UUID_RE.test(process.env.ANTIGRAVITY_ROOT_CONVERSATION_ID)) {
+    roots.add(process.env.ANTIGRAVITY_ROOT_CONVERSATION_ID);
+  }
+  if (UUID_RE.test(LEGACY_ROOT_CONVERSATION_ID)) {
+    const legacyLog = path.join(brainRoot, LEGACY_ROOT_CONVERSATION_ID, '.system_generated', 'logs', 'transcript.jsonl');
+    if (fs.existsSync(legacyLog)) {
+      roots.add(LEGACY_ROOT_CONVERSATION_ID);
+    }
+  }
+  if (!fs.existsSync(brainRoot)) return [...roots];
+  for (const entry of fs.readdirSync(brainRoot)) {
+    if (!UUID_RE.test(entry)) continue;
+    const logFile = path.join(brainRoot, entry, '.system_generated', 'logs', 'transcript.jsonl');
+    if (!fs.existsSync(logFile)) continue;
+    try {
+      const content = fs.readFileSync(logFile, 'utf8');
+      if (content.includes(PROJECT_MARKER)) {
+        roots.add(entry);
+      }
+    } catch {
+      // Unlesbare Datei ignorieren
+    }
+  }
+  return [...roots];
 }
 
 function walkTokensAndSubagents(obj, stats, discoveredIds) {
@@ -91,26 +116,21 @@ function readAppVersion() {
 }
 
 function syncTokenStats() {
-  if (process.env.CI === 'true' || !ROOT_CONVERSATION_ID) {
-    console.log('[sync-tokens] CI-Umgebung oder keine gültige Session-ID – behalte committed creditsData.js.');
+  if (process.env.CI === 'true') {
+    console.log('[sync-tokens] CI-Umgebung – behalte committed creditsData.js.');
     return;
   }
   const brainRoot = getBrainRoot();
-  const rootTranscript = path.join(
-    brainRoot,
-    ROOT_CONVERSATION_ID,
-    '.system_generated',
-    'logs',
-    'transcript.jsonl',
-  );
+  const rootIds = discoverProjectRootConversations(brainRoot);
 
-  if (!fs.existsSync(rootTranscript)) {
+  if (rootIds.length === 0) {
     console.log('[sync-tokens] Keine lokalen Antigravity-Logs gefunden (CI-Umgebung) – behalte committed creditsData.js.');
     return;
   }
 
   const visited = new Set();
-  const queue = [ROOT_CONVERSATION_ID];
+  const subagentIds = new Set();
+  const queue = [...rootIds];
   const stats = {
     inputTokens: 0,
     outputTokens: 0,
@@ -139,6 +159,9 @@ function syncTokenStats() {
     }
 
     for (const nextId of discovered) {
+      if (nextId !== cid) {
+        subagentIds.add(nextId);
+      }
       if (!visited.has(nextId)) {
         const subLog = path.join(brainRoot, nextId, '.system_generated', 'logs', 'transcript.jsonl');
         if (fs.existsSync(subLog)) {
@@ -150,7 +173,7 @@ function syncTokenStats() {
 
   const totalBilledTokens = stats.inputTokens + stats.outputTokens;
   const totalProcessedTokens = totalBilledTokens + stats.cacheReadTokens;
-  const subagentsUsed = Math.max(0, visited.size - 1);
+  const subagentsUsed = subagentIds.size;
   const existingTotal = readExistingTotalProcessed();
 
   if (totalProcessedTokens < existingTotal) {

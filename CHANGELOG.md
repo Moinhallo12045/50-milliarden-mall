@@ -6,9 +6,9 @@ Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAU
 
 ### 3-Slot-Multisave, 3-Stufen-Laden-Logistik, Geräte-Weiche (Touch), scrollfreie Menüs, Crew-Aufgaben & Euro-Scheine
 - **Multisave mit 3 Speicher-Slots & vollständiger Slot-Wipe:**
-  - Direkt im Hauptmenü stehen **3 getrennte Speicher-Slots** mit kompakter Fortschritts-Vorschau (Run, Kronkorken, Siege / Akten) und 2-Stufen-Löschfunktion bereit; bestehende Spielstände liegen nahtlos in Slot 1.
+  - Direkt im Hauptmenü stehen **3 getrennte Speicher-Slots** mit kompakter Fortschritts-Vorschau (Run, Kronkorken, Fortschritt) und 2-Stufen-Löschfunktion bereit; bestehende Spielstände liegen nahtlos in Slot 1.
   - **Globale Einstellungen:** Audio (Mute & Lautstärke), Grafikqualität, FPS-Limit, Kamera-Empfindlichkeit, Eingabe-Modus und Theme gelten global für alle 3 Slots und bleiben beim Löschen eines Slots erhalten.
-  - **Vollständiger Slot-Wipe:** Setzt den gewählten Slot sauber auf Anfang zurück – inklusive Kronkorken, Cashback, Skilltree, Laden-Logistik, Bot-Namen, Bot-Aufgaben, Intro-Status, gefundener Mall-Akten, Geheimnissen, 2. Ending und Event-Tracker.
+  - **Vollständiger Slot-Wipe:** Setzt den gewählten Slot sauber auf Anfang zurück – inklusive Kronkorken, Cashback, Skilltree, Laden-Logistik, Bot-Namen, Bot-Aufgaben, Intro-Status, Sammel-Fortschritt und Event-Tracker.
 - **Individuelle 3-Stufen-Laden-Logistik (pro Laden, je Lv. 1–5) & abgerundete Fließbänder:**
   - Alle Fließbänder laufen als kontinuierliche, **abgerundete Kurven-Bänder** mit mitlaufender Pfeil-Textur, gebogenen Chrom-Schienen und Messing-Umlenkrollen.
   - Im scrollfreien Tab **Laden-Logistik** (mit EG-/OG-Umschalter direkt im Upgrade-Menü) wird jeder der 7 Läden einzeln mit Cashback über 3 Stufen + eigenen Puffer ausgebaut, wobei jeder Bereich **inkrementell von Lv. 1 bis Lv. 5** gesteigert werden kann:
@@ -19,10 +19,9 @@ Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAU
   - Die Skilltree-Knoten *EG-Einwurf-Trichter*, *1.-OG-Geld-Aufzug* und *Van-Ansaugbrücke & Drohnen* schalten die jeweilige Etagen-/Van-Infrastruktur frei; die Laden-Logistik bietet Direkt-Sprünge zum passenden Knoten.
 - **Kronkorken-Upgrades & Respec nur außerhalb eines Runs:**
   - **Kronkorken-Knoten** sowie **Skilltree-Respec** stehen gezielt **außerhalb eines laufenden Runs** (Hauptmenü & nach Run-Ende) zur Verfügung; während eines Runs lassen sich weiterhin sämtliche **Cashback-Knoten** und **Laden-Logistik-Stufen** ausbauen. Ein Respec erstattet neben Skilltree-Kronkorken und -Cashback auch das in die Laden-Logistik investierte Cashback zu 100 %.
-- **Erst-Event-Pause-Modals, lesbare Mall-Akten & spoilerfreie Geheimnisse:**
-  - Beim ersten Auftreten neuer Mechaniken pro Slot (Goldkoffer, VIP-Flash-Sale, Thomas’ Spezi-Hype, Geheimkammer, erster neuer Laden, Turbo `[Q]` und Endlos-Modus) pausiert ein kompaktes Erklär-Modal das Spiel und schließt per `Leertaste`, `Enter` oder `Esc`.
-  - **Lesbare Mall-Akten:** Jede gefundene Mall-Akte öffnet sich direkt als formatiertes Dokument (Akten-Code, Stempel, Absender, Betreff und Volltext) und lässt sich jederzeit erneut über das Trophäen- & Geheimnisse-Buch (`[C]`) aufrufen.
-  - **Spoilerfreie Geheimnisse (`[C]`):** Unentdeckte Geheimnisse (2. Ending, Geheimkammer-Automat, unentdeckte Mall-Akten) bleiben konsequent hinter `???` verborgen; offene Meilensteine geben nur knappe Hinweise ohne Schritt-für-Schritt-Spoiler.
+- **Erst-Event-Pause-Modals & spoilerfreies Trophäen-Buch (`[C]`):**
+  - Beim ersten Auftreten neuer Events und Mechaniken pro Slot (z. B. Goldkoffer, VIP-Flash-Sale, erster neuer Laden, Turbo `[Q]` und Endlos-Modus) pausiert ein kompaktes Erklär-Modal das Spiel und schließt per `Leertaste`, `Enter` oder `Esc`.
+  - **Lesbare Fundstücke & spoilerfreie Geheimnisse (`[C]`):** Gefundene Dokumente öffnen sich direkt als lesbare Ansicht und bleiben im Trophäen-Buch (`[C]`) jederzeit abrufbar; alle unentdeckten Geheimnisse bleiben konsequent spoilerfrei hinter `???` verborgen.
 - **Scrollfreie Menüs & Geräte-Weiche (Phone / Tablet / Desktop):**
   - Kein Menü und kein Modal scrollt mehr – inhaltsreiche Ansichten nutzen kompakte **Tabs & Seiten** (Trophäen-Buch mit 3 Tabs, Einstellungen mit 2 Tabs & 3-Spalten-Namensraster, Upgrade-Menü mit Skilltree-/Laden-Logistik-Tabs, Feedback-Inbox mit Seiten-Navigation, kompakte 2-Spalten-Menüs für Hauptmenü & Pause).
   - **Geräte-Weiche (`Auto / Desktop / Touch`) & Mobiler Vollbildmodus:** Automatische Erkennung von Smartphones (mit Querformat-Pause-Overlay im Hochformat), Tablets (Touch-Controls ohne Querformat-Zwang) und Desktop (WASD + Maus), inkl. virtuellem Joystick (mit Auto-Sprint am Rand), rechtem Touch-Look-Pad, Direkt-Buttons (`[F]`, `[Q]`, `[U]`, `[C]`, Pause, Vollbild `⛶`), automatischem Browser-Vollbild beim Run-Start (`Fullscreen API` + `100dvh` + `viewport-fit=cover`) sowie PWA-Manifest (`display: fullscreen`) für randloses Spielen auf iOS & Android.
