@@ -48,12 +48,88 @@ export function readRuntimeDeviceProfile(inputOverride = 'auto') {
     return detectDeviceProfile({ inputOverride });
   }
   const coarsePointer = Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
+  const vv = window.visualViewport;
+  const width = Math.round(vv?.width || window.innerWidth);
+  const height = Math.round(vv?.height || window.innerHeight);
   return detectDeviceProfile({
-    width: window.innerWidth,
-    height: window.innerHeight,
+    width,
+    height,
     coarsePointer,
     maxTouchPoints: navigator?.maxTouchPoints ?? 0,
     userAgent: navigator?.userAgent ?? '',
     inputOverride,
   });
+}
+
+export function isFullscreenSupported(doc = typeof document !== 'undefined' ? document : null) {
+  if (!doc || !doc.documentElement) return false;
+  const root = doc.documentElement;
+  const hasRequest =
+    typeof root.requestFullscreen === 'function' ||
+    typeof root.webkitRequestFullscreen === 'function';
+  if (!hasRequest) return false;
+  if (doc.fullscreenEnabled === false || doc.webkitFullscreenEnabled === false) {
+    return false;
+  }
+  return true;
+}
+
+export function isDocumentFullscreen(doc = typeof document !== 'undefined' ? document : null) {
+  if (!doc) return false;
+  return Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+}
+
+export async function requestMobileFullscreen({
+  doc = typeof document !== 'undefined' ? document : null,
+  lockLandscape = false,
+} = {}) {
+  if (!isFullscreenSupported(doc)) return false;
+  if (isDocumentFullscreen(doc)) return true;
+  const root = doc.documentElement;
+  try {
+    if (typeof root.requestFullscreen === 'function') {
+      try {
+        await root.requestFullscreen({ navigationUI: 'hide' });
+      } catch {
+        await root.requestFullscreen();
+      }
+    } else if (typeof root.webkitRequestFullscreen === 'function') {
+      root.webkitRequestFullscreen();
+    }
+    if (
+      lockLandscape &&
+      typeof screen !== 'undefined' &&
+      screen?.orientation &&
+      typeof screen.orientation.lock === 'function'
+    ) {
+      screen.orientation.lock('landscape').catch(() => {});
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function exitMobileFullscreen(doc = typeof document !== 'undefined' ? document : null) {
+  if (!doc || !isDocumentFullscreen(doc)) return false;
+  try {
+    if (typeof doc.exitFullscreen === 'function') {
+      await doc.exitFullscreen();
+    } else if (typeof doc.webkitExitFullscreen === 'function') {
+      doc.webkitExitFullscreen();
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function toggleMobileFullscreen({
+  doc = typeof document !== 'undefined' ? document : null,
+  lockLandscape = false,
+} = {}) {
+  if (isDocumentFullscreen(doc)) {
+    return exitMobileFullscreen(doc);
+  }
+  return requestMobileFullscreen({ doc, lockLandscape });
 }

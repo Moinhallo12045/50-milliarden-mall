@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { buildRibbonStripGeometry, subdivideRoundedPath } from '../src/automation.js';
-import { detectDeviceProfile } from '../src/deviceInput.js';
+import {
+  detectDeviceProfile,
+  isDocumentFullscreen,
+  isFullscreenSupported,
+  requestMobileFullscreen,
+  toggleMobileFullscreen,
+} from '../src/deviceInput.js';
 
 describe('Geräte-Weiche (Phone / Tablet / Desktop) & abgerundete Fließband-Kurven', () => {
   it('erkennt Phone (Querformat-Pflicht), Tablet (Touch ohne Lock) & Desktop (WASD/Maus) inkl. manuellem Override', () => {
@@ -102,5 +108,32 @@ describe('Geräte-Weiche (Phone / Tablet / Desktop) & abgerundete Fließband-Kur
       expect(normAttr.getY(i)).toBeGreaterThan(0.95);
     }
     geo.dispose();
+  });
+
+  it('handhabt Mobile-Fullscreen-API (request, toggle, exit) und Fallbacks ohne Fehler', async () => {
+    expect(isFullscreenSupported(null)).toBe(false);
+    expect(isDocumentFullscreen(null)).toBe(false);
+
+    let fsEl = null;
+    const fakeDoc = {
+      fullscreenEnabled: true,
+      get fullscreenElement() {
+        return fsEl;
+      },
+      documentElement: {
+        requestFullscreen: async () => {
+          fsEl = fakeDoc.documentElement;
+        },
+      },
+      exitFullscreen: async () => {
+        fsEl = null;
+      },
+    };
+
+    expect(isFullscreenSupported(fakeDoc)).toBe(true);
+    expect(await requestMobileFullscreen({ doc: fakeDoc })).toBe(true);
+    expect(isDocumentFullscreen(fakeDoc)).toBe(true);
+    expect(await toggleMobileFullscreen({ doc: fakeDoc })).toBe(true);
+    expect(isDocumentFullscreen(fakeDoc)).toBe(false);
   });
 });

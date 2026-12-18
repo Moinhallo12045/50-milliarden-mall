@@ -2,7 +2,17 @@
 <html lang="de" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="50-Mrd.-Mall" />
+    <meta name="theme-color" content="#0d281d" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; connect-src 'self' https://api.github.com https://mall50b-feedback-webhook.22144.workers.dev ws://localhost:* ws://127.0.0.1:* http://localhost:* http://127.0.0.1:*;"
@@ -1272,6 +1282,7 @@
       </div>
 
       <div class="touch-action-cluster">
+        <button id="btn-touch-fullscreen" class="touch-btn touch-btn-sm hidden" type="button" aria-label="Vollbild umschalten" title="Vollbild">⛶</button>
         <button id="btn-touch-pause" class="touch-btn touch-btn-sm" type="button" aria-label="Pause">⏸</button>
         <button id="btn-touch-collection" class="touch-btn touch-btn-sm" type="button" aria-label="Trophäen-Buch">📖</button>
         <button id="btn-touch-skilltree" class="touch-btn touch-btn-sm" type="button" aria-label="Skilltree">🌳</button>

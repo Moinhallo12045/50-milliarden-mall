@@ -273,6 +273,7 @@ export function createUIController({
   onTouchTurbo,
   onTouchSkilltree,
   onTouchPause,
+  onTouchFullscreen,
   onEarlyPrestige,
   onContinueEndless,
   onVictoryPrestige,
@@ -602,6 +603,7 @@ export function createUIController({
     touchLookPad: document.getElementById('touch-look-pad'),
     touchJoystickBase: document.getElementById('touch-joystick-base'),
     touchJoystickKnob: document.getElementById('touch-joystick-knob'),
+    btnTouchFullscreen: document.getElementById('btn-touch-fullscreen'),
     btnTouchPause: document.getElementById('btn-touch-pause'),
     btnTouchCollection: document.getElementById('btn-touch-collection'),
     btnTouchSkilltree: document.getElementById('btn-touch-skilltree'),
@@ -835,6 +837,16 @@ export function createUIController({
     crewRolesOpen = false;
     el.overlayCrewRoles?.classList.add('hidden');
     syncPauseSubModalVisibility();
+  }
+
+  function syncFullscreenButton({ supported = false, active = false } = {}) {
+    if (!el.btnTouchFullscreen) return;
+    el.btnTouchFullscreen.classList.toggle('hidden', !supported);
+    el.btnTouchFullscreen.textContent = active ? '🗗' : '⛶';
+    el.btnTouchFullscreen.setAttribute(
+      'aria-label',
+      active ? 'Vollbild verlassen' : 'Vollbild aktivieren',
+    );
   }
 
   function syncDeviceProfile(profile) {
@@ -1970,6 +1982,10 @@ export function createUIController({
     el.btnTouchCollection?.addEventListener('click', (ev) => {
       ev.stopPropagation();
       openCollection();
+    });
+    el.btnTouchFullscreen?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      onTouchFullscreen?.();
     });
     el.btnTouchPause?.addEventListener('click', (ev) => {
       ev.stopPropagation();
@@ -4280,6 +4296,7 @@ export function createUIController({
     closeRelicDoc,
     isRelicDocOpen: () => relicDocOpen,
     syncDeviceProfile,
+    syncFullscreenButton,
     updateTouchControlsVisibility,
     renderPrestigeModal,
     renderSlotmachineModal,

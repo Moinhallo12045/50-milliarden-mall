@@ -8,7 +8,13 @@ import './style.css';
 import { createAudioEngine } from './audio.js';
 import { createAutomationSystem } from './automation.js';
 import { createBotManager } from './bots.js';
-import { readRuntimeDeviceProfile } from './deviceInput.js';
+import {
+  isDocumentFullscreen,
+  isFullscreenSupported,
+  readRuntimeDeviceProfile,
+  requestMobileFullscreen,
+  toggleMobileFullscreen,
+} from './deviceInput.js';
 import {
   BOT_ROLES,
   FIRST_TIME_EVENTS,
@@ -518,8 +524,49 @@ function prepareRunWorld() {
   nextFlashSaleIn = scheduleNextFlashSale(true);
 }
 
+function shouldAutoMobileFullscreen() {
+  return !window.desktopApp && deviceProfile.useTouchControls && isFullscreenSupported();
+}
+
+function syncMobileFullscreenUI() {
+  ui.syncFullscreenButton({
+    supported: shouldAutoMobileFullscreen(),
+    active: isDocumentFullscreen(),
+  });
+}
+
+function maybeEnterMobileFullscreen() {
+  if (!shouldAutoMobileFullscreen() || isDocumentFullscreen()) return;
+  requestMobileFullscreen({ lockLandscape: deviceProfile.deviceType === 'phone' }).then(() => {
+    syncMobileFullscreenUI();
+  });
+}
+
+function handleTouchFullscreen() {
+  if (!isFullscreenSupported()) return;
+  toggleMobileFullscreen({ lockLandscape: deviceProfile.deviceType === 'phone' }).then(() => {
+    syncMobileFullscreenUI();
+  });
+}
+
+function handleViewportResize() {
+  const vv = window.visualViewport;
+  const w = Math.max(1, Math.round(vv?.width || window.innerWidth));
+  const h = Math.max(1, Math.round(vv?.height || window.innerHeight));
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  if (composer && bloomPass) {
+    composer.setSize(w, h);
+    bloomPass.setSize(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
+  }
+  refreshDeviceProfile();
+  syncMobileFullscreenUI();
+}
+
 function startRun({ forceIntro = false } = {}) {
   audio.unlock();
+  maybeEnterMobileFullscreen();
   const shouldPlayIntro =
     forceIntro || (!gameState.meta.introSeen && gameState.phase === 'title');
   prepareRunWorld();
@@ -561,6 +608,7 @@ function skipCutscene() {
 
 function resumePlaying({ fromKeyboard = false } = {}) {
   audio.unlock();
+  maybeEnterMobileFullscreen();
   if (document.activeElement && typeof document.activeElement.blur === 'function') {
     document.activeElement.blur();
   }
@@ -877,6 +925,7 @@ function refreshDeviceProfile() {
     exitPointerLockSafe();
   }
   ui.syncDeviceProfile(deviceProfile);
+  syncMobileFullscreenUI();
   syncCaptureMode();
   markStaticSceneDirty();
 }
@@ -1087,6 +1136,7 @@ const ui = createUIController({
   onTouchTurbo: triggerTurboAction,
   onTouchSkilltree: openUpgradesModal,
   onTouchPause: openPauseMenu,
+  onTouchFullscreen: handleTouchFullscreen,
   onEarlyPrestige: triggerEarlyPrestige,
   onContinueEndless: continueEndless,
   onVictoryPrestige: goToVictoryPrestige,
@@ -1109,6 +1159,7 @@ world.syncCollectedRelics(gameState.meta.foundRelics);
 syncWorldBillStyle();
 ui.syncPhase();
 refreshDeviceProfile();
+syncMobileFullscreenUI();
 
 // =========================================================================
 // LOADING SCREEN SEQUENZ
@@ -1354,22 +1405,19 @@ window.addEventListener('keyup', (e) => {
   player.setKey(e.code, false);
 });
 
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  if (composer && bloomPass) {
-    composer.setSize(window.innerWidth, window.innerHeight);
-    bloomPass.setSize(
-      Math.max(1, Math.floor(window.innerWidth * 0.5)),
-      Math.max(1, Math.floor(window.innerHeight * 0.5)),
-    );
-  }
-  refreshDeviceProfile();
+window.addEventListener('resize', handleViewportResize);
+window.visualViewport?.addEventListener('resize', handleViewportResize);
+document.addEventListener('fullscreenchange', () => {
+  handleViewportResize();
+  syncMobileFullscreenUI();
+});
+document.addEventListener('webkitfullscreenchange', () => {
+  handleViewportResize();
+  syncMobileFullscreenUI();
 });
 
 window.addEventListener('orientationchange', () => {
-  refreshDeviceProfile();
+  window.setTimeout(handleViewportResize, 80);
 });
 
 function renderFrame({ forceShadow = false } = {}) {
