@@ -336,6 +336,13 @@ export function buildServerIssuePayload(payload) {
   };
 }
 
+function getReplySecret(env) {
+  if (env.REPLY_TOKEN_SECRET) return env.REPLY_TOKEN_SECRET;
+  // Legacy-Fallback: bestehende Reply-Tokens bleiben gültig, bis ein eigenes Secret gesetzt ist.
+  console.warn(JSON.stringify({ event: 'reply_secret_fallback_to_github_token' }));
+  return env.GITHUB_TOKEN;
+}
+
 function githubHeaders(token) {
   return {
     Authorization: `Bearer ${token}`,
@@ -456,7 +463,7 @@ async function handleReplyRequest(payload, clientIp, origin, env) {
     );
   }
 
-  const secret = env.REPLY_TOKEN_SECRET || env.GITHUB_TOKEN;
+  const secret = getReplySecret(env);
   const tokenValid = await verifyReplyToken(issueNumber, replyToken, secret);
   if (!tokenValid) {
     console.warn(JSON.stringify({ event: 'reply_token_rejected', issueNumber }));
@@ -663,7 +670,7 @@ export default {
     }
 
     const issueNumber = created?.number ?? null;
-    const secret = env.REPLY_TOKEN_SECRET || env.GITHUB_TOKEN;
+    const secret = getReplySecret(env);
     const replyToken = issueNumber ? await createReplyToken(issueNumber, secret) : null;
 
     console.log(

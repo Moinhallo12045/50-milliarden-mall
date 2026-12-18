@@ -123,6 +123,7 @@ const gameState = createGameState();
 const audio = createAudioEngine(gameState.meta.muted, gameState.meta.volume);
 const world = buildMallWorld(scene);
 const automation = createAutomationSystem(scene);
+automation.carveGroundFloor(world.groundFloor);
 const player = createPlayerController(camera);
 player.setMouseSensitivity(gameState.meta.mouseSensitivity);
 const bots = createBotManager(scene);

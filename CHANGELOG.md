@@ -2,6 +2,12 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.11 – 2026-12-18
+
+### Förder-Tunnel mit Glasdach & Geldbündel-Flug im gleichen Look
+- **Förderkanäle als echte Tunnel:** Im Erdgeschoss liegen die Förderbänder jetzt 20 cm tief im Marmorboden. Der Boden ist dort ausgeschnitten, und die Tunnel haben dunkle Seitenwände, eine goldene Randleiste und ein begehbares Glasdach, das bündig im Boden liegt. Die Tunnel der oberen Etage ragen als flacher Glas-Tunnel heraus. Die Geldbündel auf dem Band haben die volle Bündel-Höhe.
+- **Fliegendes Geld wie der Rest:** Beim Einwurf und beim Ausgeben fliegen dieselben gepackten Euro-Geldbündel mit Banderole und `ue`-Logo wie in Händen, Läden und an den Drohnen.
+
 ## 3.10.1 – 2026-12-18
 
 ### Gepackte Euro-Geldbündel mit `ue`-Logo, Glas-Förderkanäle, bündige Mall-Wände & Mobile-/iPad-Direkt-Tap

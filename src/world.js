@@ -3211,10 +3211,10 @@ function buildShatteredEntranceFacade(glassMat, trimMat) {
 
 function createCashParticleSystem(scene) {
   const MAX_PARTICLES = 180;
-  const geo = new THREE.BoxGeometry(0.28, 0.03, 0.14);
-  // 1 einziges InstancedMesh + MeshBasicMaterial (180 -> 0..1 Draw Call, kein PBR pro Partikel!)
-  const mat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-  const instMesh = new THREE.InstancedMesh(geo, mat, MAX_PARTICLES);
+  // Gleiche gepackten Euro-Geldbündel (Banderole + ue-Logo) wie in Händen, Läden & Drohnen
+  const geo = new THREE.BoxGeometry(0.34, 0.082, 0.19);
+  // 1 einziges InstancedMesh; das Material wechselt mit der aktuellen Schein-Stufe
+  const instMesh = new THREE.InstancedMesh(geo, getSharedCashBundleMaterials(0), MAX_PARTICLES);
   instMesh.frustumCulled = false;
   instMesh.count = 0;
   scene.add(instMesh);
@@ -3239,6 +3239,7 @@ function createCashParticleSystem(scene) {
 
   function spawn(fromVec, toVec, billSizeLevel = 0, count = 2) {
     const style = getBillStyle(billSizeLevel);
+    instMesh.material = getSharedCashBundleMaterials(style);
     for (let i = 0; i < count; i++) {
       const p = particles[cursor];
       cursor = (cursor + 1) % MAX_PARTICLES;
@@ -3287,13 +3288,11 @@ function createCashParticleSystem(scene) {
       dummy.scale.setScalar(Math.max(0.05, scale));
       dummy.updateMatrix();
       instMesh.setMatrixAt(activeCount, dummy.matrix);
-      instMesh.setColorAt(activeCount, p.color);
       activeCount += 1;
     }
     instMesh.count = activeCount;
     if (activeCount > 0) {
       instMesh.instanceMatrix.needsUpdate = true;
-      if (instMesh.instanceColor) instMesh.instanceColor.needsUpdate = true;
     }
   }
 
@@ -4606,6 +4605,7 @@ export function buildMallWorld(scene) {
   }
 
   return {
+    groundFloor,
     shopVisuals,
     cashParticles,
     syncUnlockedShops,

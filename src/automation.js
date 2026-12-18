@@ -201,7 +201,58 @@ function buildOffsetPoints(pts, offset) {
   return out;
 }
 
-function buildTrackGeometry(points, y, beltMat, railMat, rollerMat, glassCoverMat = null) {
+/**
+ * Senkrechter Wand-Streifen (Doppelseitig) entlang eines Pfades – bildet die Seitenwände des Förder-Tunnels.
+ */
+function buildWallStripGeometry(pts, offset, yBottom, yTop) {
+  const line = buildOffsetPoints(pts, offset);
+  const positions = [];
+  const indices = [];
+  for (let i = 0; i < line.length; i++) {
+    positions.push(line[i][0], yBottom, line[i][1], line[i][0], yTop, line[i][1]);
+  }
+  for (let i = 0; i < line.length - 1; i++) {
+    const a = i * 2;
+    indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+const TUNNEL_HEIGHT = 0.085;
+const CHANNEL_RECESS = 0.2;
+const CHANNEL_HALF_WIDTH = 0.375;
+const MASK_PX_PER_M = 48;
+let tunnelWallMat = null;
+let tunnelRimMat = null;
+
+function getTunnelMaterials() {
+  if (!tunnelWallMat) {
+    tunnelWallMat = new THREE.MeshStandardMaterial({
+      color: '#0a1712',
+      metalness: 0.6,
+      roughness: 0.35,
+      side: THREE.DoubleSide,
+    });
+    tunnelRimMat = new THREE.MeshStandardMaterial({
+      color: '#d4af37',
+      emissive: '#f5c542',
+      emissiveIntensity: 0.55,
+      metalness: 0.8,
+      roughness: 0.3,
+    });
+  }
+  return { wall: tunnelWallMat, rim: tunnelRimMat };
+}
+
+function buildTrackGeometry(points, floorY, beltMat, railMat, rollerMat, glassCoverMat = null, recess = 0) {
+  // Eingelassen (recess > 0): Tunnel liegt `recess` m unter dem Boden, Glasdach bündig im Boden.
+  // Sonst: flacher Glas-Tunnel, der um TUNNEL_HEIGHT aus dem Boden ragt.
+  const y = floorY - recess;
+  const tunnelTop = recess > 0 ? floorY : floorY + TUNNEL_HEIGHT;
   const group = new THREE.Group();
   const { pts, corners } = subdivideRoundedPath(points, 0.78, 6);
   const segments = [];
@@ -221,9 +272,23 @@ function buildTrackGeometry(points, y, beltMat, railMat, rollerMat, glassCoverMa
     group.add(railMesh);
   }
 
-  // Begehbare, bündige Sicherheitsglas-Abdeckung über dem eingelassenen Förderkanal
+  // Flacher Glas-Tunnel: dunkle Seitenwände, goldene Randleiste & Glasdach über dem Förderband
   if (glassCoverMat) {
-    const glassGeo = buildRibbonStripGeometry(pts, y + 0.026, 0.355, 0.005, 1.35);
+    const { wall, rim } = getTunnelMaterials();
+    for (const side of [-0.365, 0.365]) {
+      const wallMesh = new THREE.Mesh(
+        buildWallStripGeometry(pts, side, y, tunnelTop),
+        wall,
+      );
+      group.add(wallMesh);
+      const rimPts = buildOffsetPoints(pts, side);
+      const rimMesh = new THREE.Mesh(
+        buildRibbonStripGeometry(rimPts, tunnelTop + 0.004, 0.022, 0.012, 1.35),
+        rim,
+      );
+      group.add(rimMesh);
+    }
+    const glassGeo = buildRibbonStripGeometry(pts, tunnelTop - (recess > 0 ? 0.002 : 0), 0.355, 0.005, 1.35);
     const glassMesh = new THREE.Mesh(glassGeo, glassCoverMat);
     glassMesh.renderOrder = 2;
     group.add(glassMesh);
@@ -274,7 +339,7 @@ function buildTrackGeometry(points, y, beltMat, railMat, rollerMat, glassCoverMa
     return out;
   }
 
-  return { group, segments, totalLength, samplePoint };
+  return { group, segments, totalLength, samplePoint, pts };
 }
 
 const EG_BELT_ROUTES = [
@@ -721,9 +786,9 @@ export function createAutomationSystem(scene) {
     polygonOffsetUnits: -1,
   });
   const channelGlassMat = new THREE.MeshStandardMaterial({
-    color: '#dbeafe',
+    color: '#9cc7f0',
     transparent: true,
-    opacity: 0.24,
+    opacity: 0.3,
     roughness: 0.06,
     metalness: 0.35,
     depthWrite: false,
@@ -731,13 +796,15 @@ export function createAutomationSystem(scene) {
   });
 
   // Flache Geldbündel-Pakete, die sauber UNTER der bündigen Boden-Glasscheibe durchgleiten!
-  const crateGeo = new THREE.BoxGeometry(0.36, 0.018, 0.19);
+  const crateGeo = new THREE.BoxGeometry(0.34, 0.05, 0.19);
   let totalCrateSlots = 0;
 
   function instantiateBelts(routeDefs, baseMat, isUpper) {
     const list = [];
+    // Erdgeschoss-Tunnel liegen 20 cm tief im Boden, die Etagen-Tunnel ragen flach heraus
+    const recess = isUpper ? 0 : CHANNEL_RECESS;
     for (const def of routeDefs) {
-      const built = buildTrackGeometry(def.points, def.y, baseMat, chromeMat, goldMat, channelGlassMat);
+      const built = buildTrackGeometry(def.points, def.y, baseMat, chromeMat, goldMat, channelGlassMat, recess);
       built.group.visible = false;
       root.add(built.group);
 
@@ -752,6 +819,7 @@ export function createAutomationSystem(scene) {
 
       list.push({
         ...def,
+        crateY: def.y - recess + 0.036,
         isUpper,
         built,
         crates,
@@ -1047,6 +1115,7 @@ export function createAutomationSystem(scene) {
     for (const b of allBelts) {
       b.built.group.visible = false;
     }
+    repaintFloorMask();
     for (const rig of Object.values(shopRigs)) {
       rig.rigGroup.visible = false;
       rig.bufferStack.visible = false;
@@ -1324,7 +1393,7 @@ export function createAutomationSystem(scene) {
           crate.dist -= belt.built.totalLength;
         }
         belt.built.samplePoint(crate.dist, scratchSample);
-        crateDummy.position.set(scratchSample.x, belt.y + 0.016, scratchSample.z);
+        crateDummy.position.set(scratchSample.x, belt.crateY, scratchSample.z);
         crateDummy.rotation.set(0, scratchSample.yaw, 0);
         crateDummy.updateMatrix();
         cratesInstanced.setMatrixAt(activeCrateCount, crateDummy.matrix);
@@ -1332,6 +1401,7 @@ export function createAutomationSystem(scene) {
       }
     }
     cratesInstanced.count = activeCrateCount;
+    repaintFloorMask();
     if (activeCrateCount > 0) {
       cratesInstanced.instanceMatrix.needsUpdate = true;
     }
@@ -1351,9 +1421,62 @@ export function createAutomationSystem(scene) {
     return amt;
   }
 
+  // Schneidet die Erdgeschoss-Förderkanäle per Alpha-Maske aus dem Marmorboden (nur dort, wo gerade ein Tunnel sichtbar ist)
+  const FLOOR_W = 29;
+  const FLOOR_D = 68;
+  const FLOOR_CENTER_Z = -21;
+  let floorMaskCanvas = null;
+  let floorMaskTex = null;
+  let floorMaskKey = '';
+
+  function repaintFloorMask() {
+    if (!floorMaskCanvas) return;
+    const visibleBelts = allBelts.filter((b) => !b.isUpper && b.built.group.visible);
+    const key = visibleBelts.map((b) => b.id).join('|');
+    if (key === floorMaskKey) return;
+    floorMaskKey = key;
+    const ctx = floorMaskCanvas.getContext('2d');
+    const w = floorMaskCanvas.width;
+    const h = floorMaskCanvas.height;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = CHANNEL_HALF_WIDTH * 2 * MASK_PX_PER_M;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'butt';
+    for (const b of visibleBelts) {
+      ctx.beginPath();
+      b.built.pts.forEach(([x, z], i) => {
+        const px = ((x + FLOOR_W / 2) / FLOOR_W) * w;
+        const pz = ((z - FLOOR_CENTER_Z + FLOOR_D / 2) / FLOOR_D) * h;
+        if (i === 0) ctx.moveTo(px, pz);
+        else ctx.lineTo(px, pz);
+      });
+      ctx.stroke();
+    }
+    floorMaskTex.needsUpdate = true;
+  }
+
+  function carveGroundFloor(floorMesh) {
+    const mat = floorMesh?.material;
+    if (!mat || floorMaskCanvas) return;
+    floorMaskCanvas = document.createElement('canvas');
+    floorMaskCanvas.width = Math.round(FLOOR_W * MASK_PX_PER_M);
+    floorMaskCanvas.height = Math.round(FLOOR_D * MASK_PX_PER_M);
+    floorMaskTex = new THREE.CanvasTexture(floorMaskCanvas);
+    floorMaskTex.minFilter = THREE.LinearFilter;
+    floorMaskTex.generateMipmaps = false;
+    mat.alphaMap = floorMaskTex;
+    mat.alphaTest = 0.5;
+    mat.needsUpdate = true;
+    floorMaskKey = '\u0000';
+    repaintFloorMask();
+  }
+
   return {
     reset,
     update,
+    carveGroundFloor,
     notifyManualFeed,
     consumeDeliveryPopup,
     getBeltTargetPos() {

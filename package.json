@@ -1,6 +1,6 @@
 {
   "name": "50-milliarden-mall",
-  "version": "3.10.1",
+  "version": "3.11.0",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -32,9 +32,9 @@
   },
   "devDependencies": {
     "electron": "^45.8.0",
-    "electron-builder": "^26.18.0",
+    "electron-builder": "^27.0.0-alpha.17",
     "vite": "^6.2.0",
-    "vitest": "^3.2.4"
+    "vitest": "^5.1.2"
   },
   "build": {
     "appId": "com.moinhallo.mall50b",
@@ -43,11 +43,6 @@
       "output": "release",
       "buildResources": "build"
     },
-    "files": [
-      "dist/**/*",
-      "electron/**/*",
-      "package.json"
-    ],
     "publish": [
       {
         "provider": "github",
@@ -59,14 +54,15 @@
     "mac": {
       "category": "public.app-category.games",
       "icon": "build/icon.icns",
-      "identity": "-",
-      "hardenedRuntime": false,
-      "gatekeeperAssess": false,
       "artifactName": "50-Milliarden-Mall-${version}-mac-${arch}.${ext}",
       "target": [
         "dmg",
         "zip"
-      ]
+      ],
+      "sign": {
+        "identity": "-",
+        "hardenedRuntime": false
+      }
     },
     "dmg": {
       "title": "50-Milliarden-Mall ${version}",
@@ -150,6 +146,18 @@
           ]
         }
       ]
+    },
+    "fileOptions": {
+      "files": [
+        "dist/**/*",
+        "electron/**/*",
+        "package.json"
+      ]
     }
+  },
+  "overrides": {
+    "tar": "^8.1.9",
+    "semver": "^7.8.6",
+    "glob": "^15.0.8"
   }
 }
