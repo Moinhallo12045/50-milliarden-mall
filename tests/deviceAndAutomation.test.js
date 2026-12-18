@@ -4,6 +4,7 @@ import {
   detectDeviceProfile,
   isDocumentFullscreen,
   isFullscreenSupported,
+  isIOSorIPadOS,
   requestMobileFullscreen,
   toggleMobileFullscreen,
 } from '../src/deviceInput.js';
@@ -130,7 +131,22 @@ describe('Geräte-Weiche (Phone / Tablet / Desktop) & abgerundete Fließband-Kur
       },
     };
 
-    expect(isFullscreenSupported(fakeDoc)).toBe(true);
+    expect(isFullscreenSupported(fakeDoc, { userAgent: 'Android Chrome', platform: 'Linux', maxTouchPoints: 5 })).toBe(true);
+    // Auf iPadOS (Desktop-UA „Macintosh“ + Multi-Touch) und iOS darf Web-Fullscreen NICHT getriggert werden („Typing in Fullscreen“-Bug)!
+    expect(
+      isIOSorIPadOS({
+        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15',
+        platform: 'MacIntel',
+        maxTouchPoints: 5,
+      }),
+    ).toBe(true);
+    expect(
+      isFullscreenSupported(fakeDoc, {
+        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15',
+        platform: 'MacIntel',
+        maxTouchPoints: 5,
+      }),
+    ).toBe(false);
     expect(await requestMobileFullscreen({ doc: fakeDoc })).toBe(true);
     expect(isDocumentFullscreen(fakeDoc)).toBe(true);
     expect(await toggleMobileFullscreen({ doc: fakeDoc })).toBe(true);

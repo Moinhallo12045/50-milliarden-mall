@@ -3321,7 +3321,7 @@ kbd {
   z-index: 8;
 }
 
-/* Touch-HUD (Phone & Tablet) */
+/* Touch-HUD (Phone & Tablet): Direkt-Tap auf 3D-Objekte + aufgeräumte Ränder */
 .touch-controls {
   position: fixed;
   inset: 0;
@@ -3333,22 +3333,53 @@ kbd {
 
 .touch-look-pad {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 55%;
+  inset: 0;
   pointer-events: auto;
   touch-action: none;
 }
 
+.touch-top-bar {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top, 10px));
+  right: max(10px, env(safe-area-inset-right, 10px));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.touch-pill-btn {
+  pointer-events: auto;
+  touch-action: manipulation;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  border: 1.5px solid var(--border-brass);
+  background: var(--hud-bg);
+  color: var(--ink);
+  font-size: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.34);
+  cursor: pointer;
+}
+
+.touch-pill-btn:active {
+  transform: scale(0.92);
+  background: var(--brass);
+  color: #161512;
+}
+
 .touch-joystick-base {
   position: absolute;
-  left: max(18px, env(safe-area-inset-left, 18px));
-  bottom: max(22px, env(safe-area-inset-bottom, 22px));
-  width: 122px;
-  height: 122px;
+  left: max(16px, env(safe-area-inset-left, 16px));
+  bottom: max(16px, env(safe-area-inset-bottom, 16px));
+  width: 116px;
+  height: 116px;
   border-radius: 50%;
-  background: rgba(16, 36, 26, 0.48);
+  background: rgba(16, 36, 26, 0.46);
   border: 2px solid rgba(212, 168, 67, 0.72);
   backdrop-filter: blur(4px);
   pointer-events: auto;
@@ -3356,6 +3387,7 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: center;
+  z-index: 4;
 }
 
 .touch-joystick-ring {
@@ -3368,8 +3400,8 @@ kbd {
 
 .touch-joystick-knob {
   position: absolute;
-  width: 48px;
-  height: 48px;
+  width: 46px;
+  height: 46px;
   border-radius: 50%;
   background: linear-gradient(180deg, #e5be5c 0%, #b8892e 100%);
   border: 2px solid #f7f3e8;
@@ -3378,24 +3410,20 @@ kbd {
   transform: translate(0px, 0px);
 }
 
-.touch-action-cluster {
+.touch-turbo-dock {
   position: absolute;
   right: max(16px, env(safe-area-inset-right, 16px));
   bottom: max(18px, env(safe-area-inset-bottom, 18px));
-  display: grid;
-  grid-template-columns: repeat(4, auto);
-  align-items: end;
-  justify-items: end;
-  gap: 8px;
+  z-index: 4;
   pointer-events: none;
 }
 
 .touch-btn {
   pointer-events: auto;
-  touch-action: none;
+  touch-action: manipulation;
   border: 2px solid rgba(212, 168, 67, 0.85);
   border-radius: 50%;
-  background: rgba(20, 66, 47, 0.82);
+  background: rgba(20, 66, 47, 0.84);
   color: #f7f3e8;
   font-family: var(--font-sans);
   font-weight: 900;
@@ -3413,27 +3441,12 @@ kbd {
   color: #161512;
 }
 
-.touch-btn-sm {
-  width: 44px;
-  height: 44px;
-  font-size: 18px;
-}
-
 .touch-btn-turbo {
-  width: 54px;
-  height: 54px;
-  font-size: 22px;
-  background: rgba(3, 105, 161, 0.88);
-  border-color: #7dd3fc;
-}
-
-.touch-btn-interact {
-  grid-column: 3;
-  width: 68px;
-  height: 68px;
+  width: 60px;
+  height: 60px;
   font-size: 24px;
-  background: linear-gradient(180deg, #1d6b4a 0%, #14422f 100%);
-  border-color: #facc15;
+  background: rgba(3, 105, 161, 0.9);
+  border-color: #7dd3fc;
 }
 
 /* =========================================================================
@@ -3644,17 +3657,93 @@ kbd {
   border-color: var(--brass-bright);
 }
 
-/* Touch-Modus schiebt die unteren HUD-Karten leicht nach oben / kompakter, damit nichts überlappt */
+/* Aufgeräumtes, luftiges Touch-HUD (iPad & Phone): Mitte 100 % frei, Status-Karten unten bündig! */
+body.touch-active .hud-top-right {
+  display: none !important;
+}
+
+body.touch-active .hud-top-left {
+  top: max(10px, env(safe-area-inset-top, 10px));
+  left: max(10px, env(safe-area-inset-left, 10px));
+  min-width: 0;
+  max-width: min(220px, 28vw);
+  padding: 5px 8px;
+}
+
+body.touch-active .hud-top-center-stack {
+  top: max(10px, env(safe-area-inset-top, 10px));
+}
+
+body.touch-active .hud-top-center {
+  width: min(310px, 38vw);
+  min-width: 210px;
+  padding: 5px 10px 6px;
+}
+
+body.touch-active .hud-timer {
+  font-size: 24px;
+}
+
 body.touch-active .hud-bottom-left {
-  bottom: 154px;
+  left: calc(max(16px, env(safe-area-inset-left, 16px)) + 128px);
+  bottom: max(12px, env(safe-area-inset-bottom, 12px));
+  min-width: 0;
+  width: clamp(150px, 23vw, 220px);
+  padding: 6px 9px;
 }
 
 body.touch-active .hud-bottom-right {
-  bottom: 154px;
+  right: calc(max(16px, env(safe-area-inset-right, 16px)) + 78px);
+  bottom: max(12px, env(safe-area-inset-bottom, 12px));
+  min-width: 0;
+  width: clamp(150px, 23vw, 220px);
+  padding: 6px 9px;
+  pointer-events: auto;
+  cursor: pointer;
 }
 
-body.touch-active .hud-top-right .hotkey-strip span:not(.banking-pill) {
-  display: none;
+body.touch-active .hud-bottom-right:active {
+  transform: scale(0.97);
+}
+
+body.touch-active .prompt-pill {
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 30;
+  padding: 8px 16px;
+  border-width: 2px;
+  border-color: var(--brass-bright);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+body.touch-active .prompt-pill:active {
+  transform: scale(0.96);
+}
+
+body.touch-active .hud-bottom-center {
+  display: none !important;
+}
+
+@media (max-width: 860px) {
+  body.touch-active .hud-top-left .hud-subline,
+  body.touch-active .hud-top-left .hud-auto-line,
+  body.touch-active .hud-bottom-left .hud-mini-sub {
+    display: none;
+  }
+  body.touch-active .touch-joystick-base {
+    width: 100px;
+    height: 100px;
+    left: max(12px, env(safe-area-inset-left, 12px));
+    bottom: max(12px, env(safe-area-inset-bottom, 12px));
+  }
+  body.touch-active .hud-bottom-left {
+    left: calc(max(12px, env(safe-area-inset-left, 12px)) + 110px);
+    width: clamp(134px, 24vw, 176px);
+  }
+  body.touch-active .hud-bottom-right {
+    right: calc(max(12px, env(safe-area-inset-right, 12px)) + 68px);
+    width: clamp(134px, 24vw, 176px);
+  }
 }
 
 /* Phone-Hochformat-Pause-Overlay */

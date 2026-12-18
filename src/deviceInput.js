@@ -61,8 +61,29 @@ export function readRuntimeDeviceProfile(inputOverride = 'auto') {
   });
 }
 
-export function isFullscreenSupported(doc = typeof document !== 'undefined' ? document : null) {
+export function isIOSorIPadOS({
+  userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : '',
+  platform = typeof navigator !== 'undefined' ? navigator.platform : '',
+  maxTouchPoints = typeof navigator !== 'undefined' ? navigator.maxTouchPoints : 0,
+} = {}) {
+  const ua = String(userAgent || '');
+  const plat = String(platform || '');
+  if (/iphone|ipod|ipad/i.test(ua)) return true;
+  // iPadOS Safari meldet sich standardmäßig als „Macintosh“ / „MacIntel“ mit Multi-Touch!
+  if ((/macintosh/i.test(ua) || plat === 'MacIntel') && (Number(maxTouchPoints) || 0) > 1) {
+    return true;
+  }
+  return false;
+}
+
+export function isFullscreenSupported(
+  doc = typeof document !== 'undefined' ? document : null,
+  env = undefined,
+) {
   if (!doc || !doc.documentElement) return false;
+  // iPadOS-/iOS-Safari blockiert Eingaben im Web-Fullscreen („Typing is not allowed in full screen“):
+  // dort nutzen wir stattdessen sauberes 100dvh + viewport-fit=cover + Home-Screen-PWA!
+  if (isIOSorIPadOS(env)) return false;
   const root = doc.documentElement;
   const hasRequest =
     typeof root.requestFullscreen === 'function' ||

@@ -269,7 +269,8 @@ export function createUIController({
   onToggleGraphics,
   onTouchMove,
   onTouchLook,
-  onTouchInteract,
+  onTouchWorldTap,
+  onTouchPromptTap,
   onTouchTurbo,
   onTouchSkilltree,
   onTouchPause,
@@ -608,7 +609,7 @@ export function createUIController({
     btnTouchCollection: document.getElementById('btn-touch-collection'),
     btnTouchSkilltree: document.getElementById('btn-touch-skilltree'),
     btnTouchTurbo: document.getElementById('btn-touch-turbo'),
-    btnTouchInteract: document.getElementById('btn-touch-interact'),
+    hudBottomRightCard: document.querySelector('.hud-bottom-right'),
     overlayRotatePhone: document.getElementById('overlay-rotate-phone'),
   };
 
@@ -1929,47 +1930,61 @@ export function createUIController({
     el.touchJoystickBase?.addEventListener('pointercancel', endJoy);
 
     let lookPointerId = null;
+    let lookStartX = 0;
+    let lookStartY = 0;
     let lookLastX = 0;
     let lookLastY = 0;
+    let lookTotalMove = 0;
+    let lookStartAt = 0;
+
     el.touchLookPad?.addEventListener('pointerdown', (ev) => {
       if (lookPointerId !== null) return;
       ev.preventDefault();
       lookPointerId = ev.pointerId;
+      lookStartX = ev.clientX;
+      lookStartY = ev.clientY;
       lookLastX = ev.clientX;
       lookLastY = ev.clientY;
+      lookTotalMove = 0;
+      lookStartAt = performance.now();
       el.touchLookPad.setPointerCapture?.(ev.pointerId);
     });
     el.touchLookPad?.addEventListener('pointermove', (ev) => {
       if (lookPointerId === null || ev.pointerId !== lookPointerId) return;
       ev.preventDefault();
-      const dx = (ev.clientX - lookLastX) * 1.45;
-      const dy = (ev.clientY - lookLastY) * 1.45;
+      const stepDx = ev.clientX - lookLastX;
+      const stepDy = ev.clientY - lookLastY;
+      lookTotalMove += Math.hypot(stepDx, stepDy);
       lookLastX = ev.clientX;
       lookLastY = ev.clientY;
-      onTouchLook?.(dx, dy);
+      if (lookTotalMove > 6) {
+        onTouchLook?.(stepDx * 1.45, stepDy * 1.45);
+      }
     });
     const endLook = (ev) => {
       if (lookPointerId === null || ev.pointerId !== lookPointerId) return;
+      const elapsed = performance.now() - lookStartAt;
+      const netDist = Math.hypot(ev.clientX - lookStartX, ev.clientY - lookStartY);
+      const isTap = ev.type === 'pointerup' && elapsed <= 340 && lookTotalMove <= 16 && netDist <= 16;
       lookPointerId = null;
+      if (isTap) {
+        onTouchWorldTap?.(ev.clientX, ev.clientY);
+      }
     };
     el.touchLookPad?.addEventListener('pointerup', endLook);
     el.touchLookPad?.addEventListener('pointercancel', endLook);
 
-    const setInteractDown = (down) => {
-      el.btnTouchInteract?.classList.toggle('pressed', down);
-      onTouchInteract?.(down);
-    };
-    el.btnTouchInteract?.addEventListener('pointerdown', (ev) => {
-      ev.preventDefault();
+    // Direkt-Tap auf Kontext-Prompt & Cashback-Karte im Touch-Modus
+    el.prompt?.addEventListener('click', (ev) => {
+      if (!touchModeActive) return;
       ev.stopPropagation();
-      setInteractDown(true);
+      onTouchPromptTap?.();
     });
-    el.btnTouchInteract?.addEventListener('pointerup', (ev) => {
-      ev.preventDefault();
-      setInteractDown(false);
+    el.hudBottomRightCard?.addEventListener('click', (ev) => {
+      if (!touchModeActive) return;
+      ev.stopPropagation();
+      onTouchSkilltree?.();
     });
-    el.btnTouchInteract?.addEventListener('pointercancel', () => setInteractDown(false));
-    el.btnTouchInteract?.addEventListener('pointerleave', () => setInteractDown(false));
 
     el.btnTouchTurbo?.addEventListener('click', (ev) => {
       ev.stopPropagation();
@@ -4021,8 +4036,12 @@ export function createUIController({
           hasAutoE
             ? '🧲 Geld-Staubsauger nimmt automatisch auf…'
             : activeAction === 'pickup'
-              ? 'Nehme Huebenthaler auf…'
-              : '[F] gedrückt halten – Huebenthaler aufnehmen',
+              ? touchModeActive
+                ? 'Nehme Huebenthaler auf… (Tippen zum Stoppen)'
+                : 'Nehme Huebenthaler auf…'
+              : touchModeActive
+                ? '👆 Transporter oder hier antippen – Aufnehmen'
+                : '[F] gedrückt halten – Huebenthaler aufnehmen',
         );
         setMoney(el.promptSub, pickupRate, { prefix: 'Tempo: ', suffix: '/Sek.' });
         el.promptBarWrap.classList.remove('hidden');
@@ -4030,14 +4049,24 @@ export function createUIController({
       }
     } else if (activeZone.type === 'terminal') {
       el.prompt.classList.remove('locked');
-      setTextCached(el.promptText, '🖥️ [F] / [Tab] / [U] – Skilltree öffnen');
+      setTextCached(
+        el.promptText,
+        touchModeActive
+          ? '🖥️ Terminal oder hier antippen – Skilltree öffnen'
+          : '🖥️ [F] / [Tab] / [U] – Skilltree öffnen',
+      );
       setMoney(el.promptSub, meta.cashback, {
         prefix: anyAffordable ? 'Upgrade bereit • Cashback: ' : 'Cashback: ',
       });
       el.promptBarWrap.classList.add('hidden');
     } else if (activeZone.type === 'slotmachine') {
       el.prompt.classList.remove('locked');
-      setTextCached(el.promptText, '🪙 [F] – Geheimer Huebenthaler-Automat');
+      setTextCached(
+        el.promptText,
+        touchModeActive
+          ? '🪙 Automat oder hier antippen – Öffnen'
+          : '🪙 [F] – Geheimer Huebenthaler-Automat',
+      );
       setTextCached(el.promptSub, 'Cashback-Einsatz • Chance auf Gewinne & Bonus-Kronkorken');
       el.promptBarWrap.classList.add('hidden');
     } else if (activeZone.type === 'secretDeal') {
@@ -4046,8 +4075,10 @@ export function createUIController({
       setTextCached(
         el.promptText,
         dealCheck.relicsReady
-          ? '🏛️ [F] – Mall-Kaufvertrag & Polizei-Deal'
-          : `🔒 [F] – Geheimes Vertragspult (${dealCheck.foundCount}/${dealCheck.requiredRelics} Akten)`,
+          ? touchModeActive
+            ? '🏛️ Pult antippen – Mall-Kaufvertrag & Polizei-Deal'
+            : '🏛️ [F] – Mall-Kaufvertrag & Polizei-Deal'
+          : `🔒 ${touchModeActive ? 'Pult antippen' : '[F]'} – Geheimes Vertragspult (${dealCheck.foundCount}/${dealCheck.requiredRelics} Akten)`,
       );
       setTextCached(
         el.promptSub,
@@ -4167,8 +4198,12 @@ export function createUIController({
             : hasAutoE
               ? `🧲 Auto-Kauf bei ${shop.name}…${bufHint}`
               : activeAction === 'spend'
-                ? `Gibst Huebenthaler aus bei ${shop.name}…${bufHint}`
-                : `[F] gedrückt halten – Ausgeben bei ${shop.name}${bufHint}`,
+                ? touchModeActive
+                  ? `Kassiert bei ${shop.name}… (Tippen zum Stoppen)${bufHint}`
+                  : `Gibst Huebenthaler aus bei ${shop.name}…${bufHint}`
+                : touchModeActive
+                  ? `👆 Laden oder hier antippen – Ausgeben bei ${shop.name}${bufHint}`
+                  : `[F] gedrückt halten – Ausgeben bei ${shop.name}${bufHint}`,
         );
         const effectiveCbPct = Math.round(
           getCashbackRate(meta.permUpgrades, { inFlashSale: inSale }) * 100,

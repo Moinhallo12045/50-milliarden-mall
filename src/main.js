@@ -160,6 +160,7 @@ let crashCueTriggered = false;
 let crashShakeTimer = 0;
 let recentShopEvent = null; // { shop, timer }
 let terminalGuideTimer = 0;
+let touchAutoInteractZone = null; // 'pickup' | shopId – Direkt-Tap-Aktion auf Mobile/iPad
 let staticSceneDirty = true;
 let lastStaticPhase = null;
 let shadowFrameCounter = 0;
@@ -374,6 +375,7 @@ function exitPointerLockSafe() {
 
 function openPauseMenu() {
   if (gameState.phase !== 'playing') return;
+  touchAutoInteractZone = null;
   lastPauseOpenedAt = performance.now();
   player.clearKeys();
   gameState.save();
@@ -514,6 +516,7 @@ function prepareRunWorld() {
   lastCountdownWhole = Math.ceil(gameState.run.timeRemaining);
   activeZone = null;
   activeAction = null;
+  touchAutoInteractZone = null;
   recentShopEvent = null;
   terminalGuideTimer = 0;
   spendPopupAccum = 0;
@@ -958,30 +961,236 @@ function triggerTurboAction() {
   }
 }
 
-function handleTouchInteract(pressed) {
-  if (gameState.phase !== 'playing') {
-    player.setVirtualInteract(false);
+const touchRaycaster = new THREE.Raycaster();
+const touchNdc = new THREE.Vector2();
+const touchTestCenter = new THREE.Vector3();
+const touchTestVec = new THREE.Vector3();
+
+function triggerZoneTapAction(zone) {
+  if (!zone) return false;
+  if (zone.type === 'terminal') {
+    touchAutoInteractZone = null;
+    openUpgradesModal();
+    return true;
+  }
+  if (zone.type === 'slotmachine') {
+    touchAutoInteractZone = null;
+    openSlotmachineModal();
+    return true;
+  }
+  if (zone.type === 'secretDeal') {
+    touchAutoInteractZone = null;
+    openSecretDealModal();
+    return true;
+  }
+  if (zone.type === 'pickup') {
+    const maxCap = getMaxCapacity(gameState.meta.permUpgrades);
+    if (gameState.run.carriedCash >= maxCap - 0.01) {
+      touchAutoInteractZone = null;
+      ui.showToast('Hände voll – tippe einen Laden an, um auszugeben!', '#14422f');
+      return true;
+    }
+    touchAutoInteractZone = touchAutoInteractZone === 'pickup' ? null : 'pickup';
+    return true;
+  }
+  if (zone.type === 'shop' && zone.shop) {
+    const shop = zone.shop;
+    if (!isShopUnlocked(shop, gameState.run.runSpent)) {
+      const missing = Math.max(0, shop.unlockThreshold - gameState.run.runSpent);
+      ui.showToast(`🔒 ${shop.name}: noch ${formatAmountNumber(missing)} HT Run-Ausgaben nötig`, '#b8892e');
+      return true;
+    }
+    const hasCash = gameState.run.carriedCash > 0.01 || (gameState.run.shopBuffers?.[shop.id] ?? 0) > 0.01;
+    if (!hasCash) {
+      touchAutoInteractZone = null;
+      ui.showToast('Kein Bargeld dabei – tippe den Geldtransporter an!', '#b8892e');
+      return true;
+    }
+    touchAutoInteractZone = touchAutoInteractZone === shop.id ? null : shop.id;
+    return true;
+  }
+  return false;
+}
+
+function handleTouchPromptTap() {
+  if (gameState.phase !== 'playing' || !activeZone) return;
+  audio.unlock();
+  triggerZoneTapAction(activeZone);
+}
+
+function handleTouchWorldTap(clientX, clientY) {
+  if (gameState.phase !== 'playing' || isAnyPlayBlockingModalOpen() || deviceProfile.needsLandscape) {
     return;
   }
   audio.unlock();
-  if (pressed) {
-    if (activeZone?.type === 'terminal') {
-      player.setVirtualInteract(false);
-      openUpgradesModal();
+
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+  touchNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+  touchNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  touchRaycaster.setFromCamera(touchNdc, camera);
+  const ray = touchRaycaster.ray;
+
+  // Prüfe alle interaktiven 3D-Objekte der Mall entlang des Tip-Strahls (leichtgewichtig, 0-GC)
+  const candidates = [
+    {
+      type: 'terminal',
+      id: 'terminal',
+      x: WORLD_CONFIG.terminalZone.x,
+      y: WORLD_CONFIG.terminalZone.y + 1.15,
+      z: WORLD_CONFIG.terminalZone.z,
+      radius: 1.75,
+      interactDist: 4.5,
+      label: 'Terminal',
+    },
+    {
+      type: 'pickup',
+      id: 'pickup',
+      x: WORLD_CONFIG.pickupZone.x,
+      y: WORLD_CONFIG.pickupZone.y + 1.25,
+      z: WORLD_CONFIG.pickupZone.z,
+      radius: 3.1,
+      interactDist: 5.5,
+      label: 'Geldtransporter',
+    },
+    {
+      type: 'slotmachine',
+      id: 'slotmachine',
+      x: WORLD_CONFIG.slotZone.x,
+      y: WORLD_CONFIG.slotZone.y + 1.15,
+      z: WORLD_CONFIG.slotZone.z,
+      radius: 1.45,
+      interactDist: 4.2,
+      label: 'Automat',
+    },
+  ];
+  if (WORLD_CONFIG.secretDealZone) {
+    candidates.push({
+      type: 'secretDeal',
+      id: 'secretDeal',
+      x: WORLD_CONFIG.secretDealZone.x,
+      y: WORLD_CONFIG.secretDealZone.y + 1.05,
+      z: WORLD_CONFIG.secretDealZone.z,
+      radius: 1.45,
+      interactDist: 4.2,
+      label: 'Vertragspult',
+    });
+  }
+  const gcPos = world.getGoldCasePosition();
+  if (gcPos) {
+    candidates.push({
+      type: 'goldCase',
+      id: 'goldCase',
+      x: gcPos.x,
+      y: gcPos.y + 0.35,
+      z: gcPos.z,
+      radius: 1.25,
+      interactDist: 6.0,
+      label: 'Goldkoffer',
+    });
+  }
+  for (const shop of SHOPS) {
+    const layout = SHOP_LAYOUTS[shop.id];
+    if (!layout) continue;
+    candidates.push({
+      type: 'shop',
+      id: shop.id,
+      shop,
+      x: layout.counterTarget.x,
+      y: layout.counterTarget.y + 0.6,
+      z: layout.counterTarget.z,
+      radius: 2.55,
+      interactDist: 5.2,
+      label: shop.shortName,
+    });
+  }
+
+  let bestHit = null;
+  let bestRayT = Infinity;
+
+  for (const c of candidates) {
+    touchTestCenter.set(c.x, c.y, c.z);
+    touchTestVec.subVectors(touchTestCenter, ray.origin);
+    const t = touchTestVec.dot(ray.direction);
+    if (t < 0.2 || t > 18) continue;
+    const distSq = ray.distanceSqToPoint(touchTestCenter);
+    if (distSq <= c.radius * c.radius && t < bestRayT) {
+      bestRayT = t;
+      bestHit = c;
+    }
+  }
+
+  if (bestHit) {
+    const playerDist = Math.hypot(
+      player.pos.x - bestHit.x,
+      player.pos.z - bestHit.z,
+    );
+    const sameFloor = Math.abs(player.pos.y - (bestHit.y - 1.0)) < 2.6;
+
+    if (bestHit.type === 'goldCase') {
+      if (playerDist <= bestHit.interactDist && sameFloor && world.isGoldCaseActive()) {
+        world.clearGoldCase();
+        const dropRes = gameState.triggerGoldCaseDrop();
+        audio.playGoldCasePickup();
+        ui.showToast(
+          `💼 GOLDKOFFER EINGESAMMELT! ${dropRes.duration} Sek. lang ${dropRes.multiplier}× Ausgabetempo!`,
+          '#b8892e',
+        );
+        nextGoldCaseSpawnIn = scheduleNextGoldCaseSpawn(false);
+      } else {
+        ui.showToast('💼 Geh näher zum Goldkoffer!', '#b8892e');
+      }
       return;
     }
-    if (activeZone?.type === 'slotmachine') {
-      player.setVirtualInteract(false);
-      openSlotmachineModal();
+
+    if (bestHit.type === 'terminal') {
+      if (activeZone?.type === 'terminal' || (playerDist <= bestHit.interactDist && sameFloor) || hasMobileBanking()) {
+        openUpgradesModal();
+      } else {
+        terminalGuideTimer = 6.0;
+        ui.showToast('🖥️ Geh näher ans gelbe Terminal beim Eingang!', '#b8892e');
+      }
       return;
     }
-    if (activeZone?.type === 'secretDeal') {
-      player.setVirtualInteract(false);
-      openSecretDealModal();
+
+    if (bestHit.type === 'slotmachine' || bestHit.type === 'secretDeal') {
+      if (activeZone?.type === bestHit.type || (playerDist <= bestHit.interactDist && sameFloor)) {
+        triggerZoneTapAction(bestHit);
+      } else {
+        ui.showToast(`Geh näher zum ${bestHit.label}!`, '#b8892e');
+      }
+      return;
+    }
+
+    if (bestHit.type === 'pickup') {
+      if (activeZone?.type === 'pickup') {
+        triggerZoneTapAction(activeZone);
+      } else {
+        ui.showToast('💵 Lauf näher an den Geldtransporter!', '#b8892e');
+      }
+      return;
+    }
+
+    if (bestHit.type === 'shop') {
+      if (activeZone?.type === 'shop' && activeZone.id === bestHit.id) {
+        triggerZoneTapAction(activeZone);
+      } else if (!isShopUnlocked(bestHit.shop, gameState.run.runSpent)) {
+        const missing = Math.max(0, bestHit.shop.unlockThreshold - gameState.run.runSpent);
+        ui.showToast(
+          `🔒 ${bestHit.shop.name}: noch ${formatAmountNumber(missing)} HT Run-Ausgaben nötig`,
+          '#b8892e',
+        );
+      } else {
+        ui.showToast(`🛍️ Geh näher zu ${bestHit.shop.name}!`, bestHit.shop.color);
+      }
       return;
     }
   }
-  player.setVirtualInteract(pressed);
+
+  // Fallback: Wer direkt in einer aktiven Zone steht und auf den Bildschirm tippt, löst diese Zone direkt aus!
+  if (activeZone) {
+    triggerZoneTapAction(activeZone);
+  }
 }
 
 function toggleMute() {
@@ -1132,7 +1341,8 @@ const ui = createUIController({
       player.onMouseMove(dx, dy);
     }
   },
-  onTouchInteract: handleTouchInteract,
+  onTouchWorldTap: handleTouchWorldTap,
+  onTouchPromptTap: handleTouchPromptTap,
   onTouchTurbo: triggerTurboAction,
   onTouchSkilltree: openUpgradesModal,
   onTouchPause: openPauseMenu,
@@ -1857,8 +2067,17 @@ function tick(now = performance.now()) {
       }
     }
 
-    // 3. Aufnehmen & Ausgeben ([F] ODER automatisch mit „Geld-Staubsauger“!)
+    // 3. Aufnehmen & Ausgeben ([F], Mobile-Direkt-Tap auf Objekt ODER automatisch mit „Geld-Staubsauger“!)
     const hasAutoE = (gameState.meta.permUpgrades.autoInteract ?? 0) >= 1;
+    if (touchAutoInteractZone) {
+      const stillInZone =
+        (touchAutoInteractZone === 'pickup' && activeZone?.type === 'pickup') ||
+        (activeZone?.type === 'shop' && activeZone.id === touchAutoInteractZone);
+      if (!stillInZone) {
+        touchAutoInteractZone = null;
+      }
+    }
+    const isTouchAutoInteracting = Boolean(touchAutoInteractZone);
     activeAction = null;
 
     if ((activeZone?.type === 'belt' || activeZone?.type === 'elevator') && gameState.run.carriedCash > 0) {
@@ -1884,7 +2103,7 @@ function tick(now = performance.now()) {
           );
         }
       }
-    } else if (activeZone && (hasAutoE || player.isInteracting)) {
+    } else if (activeZone && (hasAutoE || player.isInteracting || isTouchAutoInteracting)) {
       if (activeZone.type === 'pickup') {
         const gained = gameState.pickupCash(dt);
         if (gained > 0) {
@@ -1902,6 +2121,9 @@ function tick(now = performance.now()) {
               2,
             );
           }
+        }
+        if (gameState.run.carriedCash >= maxCap - 0.01 && touchAutoInteractZone === 'pickup') {
+          touchAutoInteractZone = null;
         }
       } else if (activeZone.type === 'shop') {
         const { shop, layout } = activeZone;
@@ -1946,6 +2168,13 @@ function tick(now = performance.now()) {
             if (res.triggeredVictory) {
               handleVictoryTriggered();
             }
+          }
+          if (
+            touchAutoInteractZone === shop.id &&
+            gameState.run.carriedCash <= 0.01 &&
+            (gameState.run.shopBuffers?.[shop.id] ?? 0) <= 0.01
+          ) {
+            touchAutoInteractZone = null;
           }
         }
       } else {
