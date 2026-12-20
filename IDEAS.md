@@ -4,11 +4,21 @@ Alle gesammelten Punkte aus der Test-Session (inkl. der konsistenten Euro-Bankno
 
 ---
 
-## Aus GitHub-Issues umgesetzt in v3.12 ✅
+## Aus GitHub-Issues umgesetzt (v3.12 & v3.13) ✅
 
-- ✅ **[#4 – Balancing] Balance nach dem ersten Abschluss:** Weicher Deckel (ab ×3) auf das Kassier-Tempo, damit Late-Game-Runs nicht unter 30 Sekunden fallen.
-- ✅ **[#5 – Idee] Rumgestehe am Trichter:** Skilltree-Knoten **Trichter-Zubringer** (Lv. 1–5) befüllt den Trichter automatisch, zusätzlich als Crew-Aufgabe für Bots (v3.13).
-- ✅ **[#6 – Bug] Run-starten-Button im Skilltree:** Fußzeile bleibt immer sichtbar, das Board schrumpft flexibel.
+- ✅ **[#4 – Balancing] Nach erstem erfolgreichem Abschluss ist Balance weg** *(umgesetzt in v3.12)*
+  - **Was geändert wurde:** Das Kassier-Tempo steigt ab ×3 nur noch mit abnehmenden Erträgen (Soft-Cap, Exponent 0,55). Boni darüber wirken weiter, aber deutlich schwächer.
+  - **Warum:** Nach dem ersten Abschluss stapelten sich die Prestige-Multiplikatoren so stark, dass Run 19 unter 30 Sekunden lag. Unter 30 Sekunden soll nur mit nahezu allem Ausbau und aktivem Spiel möglich sein.
+  - **Hinweis:** Ein Late-Game-Run soll jetzt spürbar länger dauern. Der genaue Wert ist nicht simuliert. Wenn sich Runs weiterhin zu schnell oder zu zäh anfühlen, bitte mit Run-Nummer und Zeit melden, dann wird der Faktor nachgestellt.
+
+- ✅ **[#5 – Idee] Viel Rumgestehe am Trichter** *(umgesetzt in v3.13)*
+  - **Was geändert wurde:** Neuer Skilltree-Knoten **Trichter-Zubringer** (Lv. 1–5, hinter *Turbo-Rohrpost*). Er befüllt den Trichter automatisch vom Geldtransporter aus. Zusätzlich gibt es die Crew-Aufgabe **Zubringer 🚚** für Bots (inkl. Thomas), die das automatische Einwerfen verstärkt.
+  - **Warum:** Im Late-Game musste man sonst dauernd selbst am Trichter stehen. Die Automatisierung nimmt diese Wartezeit ab, ohne den Run zu trivialisieren (Tempo ist gedeckelt).
+  - **Hinweis:** Zuerst gab es in v3.12 einen Schnell-Einwurf. Er wurde in v3.13 wieder entfernt und durch den levelbaren Zubringer ersetzt.
+
+- ✅ **[#6 – Bug] Skilltree-Seite / Run-starten-Button** *(umgesetzt in v3.12)*
+  - **Was geändert wurde:** Das Skilltree-Fenster ist jetzt flexibel aufgebaut: Das Board schrumpft bei kleinen Fenstern, die Fußzeile mit **Run starten** bleibt immer sichtbar.
+  - **Warum:** Das Board hatte eine feste Höhe, dadurch wurde der Button am unteren Rand abgeschnitten und war nicht mehr erreichbar.
 
 ---
 
