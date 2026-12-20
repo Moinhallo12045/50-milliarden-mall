@@ -4,6 +4,12 @@ Alle gesammelten Punkte aus der Test-Session (inkl. der konsistenten Euro-Bankno
 
 ---
 
+## Offene Meldungen & Ideen aus GitHub-Issues
+
+_Aktuell keine offenen Meldungen._
+
+---
+
 ## Aus GitHub-Issues umgesetzt (v3.12 & v3.13) ✅
 
 - ✅ **[#4 – Balancing] Nach erstem erfolgreichem Abschluss ist Balance weg** *(umgesetzt in v3.12)*
