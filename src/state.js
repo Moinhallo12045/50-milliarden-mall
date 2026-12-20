@@ -65,6 +65,7 @@ export const SLOT_STORAGE_KEYS = [
   'mall_50b_save_slot3_v1',
 ];
 
+const FUNNEL_MAX_UNLOAD_SECONDS = 1.5;
 export function getSlotStorageKey(slotIndex = 0) {
   const idx = clampSlotIndex(slotIndex);
   return SLOT_STORAGE_KEYS[idx];
@@ -1185,7 +1186,9 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       };
     }
 
-    const rate = getShopBeltTransferRate(chosenShop, chosenLv, state.meta.permUpgrades, buffs, state.meta);
+    // Schnell-Einwurf: Eine komplette Ladung ist nach spätestens ~1,5 s im Trichter (kein Rumstehen im Late-Game)
+    const baseRate = getShopBeltTransferRate(chosenShop, chosenLv, state.meta.permUpgrades, buffs, state.meta);
+    const rate = Math.max(baseRate, state.run.carriedCash / FUNNEL_MAX_UNLOAD_SECONDS);
     const transferred = Math.min(state.run.carriedCash, chosenFree, rate * dt);
     state.run.carriedCash = Math.max(0, state.run.carriedCash - transferred);
     state.run.shopBuffers[chosenShop.id] = (state.run.shopBuffers[chosenShop.id] ?? 0) + transferred;

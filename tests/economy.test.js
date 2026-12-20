@@ -38,6 +38,9 @@ import {
   getBotStats,
   getCashbackRate,
   getCheckoutMultiplier,
+  softCapMultiplier,
+  CHECKOUT_SOFTCAP_KNEE,
+  CHECKOUT_SOFTCAP_EXPONENT,
   getEffectiveBillTier,
   getEscalatorConveyorVz,
   getEscalatorSpeed,
@@ -283,7 +286,7 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
 
     expect(
       getCheckoutMultiplier({ ...basePerm, checkout: 2, expressScanner: 1, vipCheckout: 1, blackCard: 1 }),
-    ).toBeCloseTo(1 + 0.5 + 0.4 + 0.8 + 0.5, 5);
+    ).toBeCloseTo(softCapMultiplier(1 + 0.5 + 0.4 + 0.8 + 0.5, CHECKOUT_SOFTCAP_KNEE, CHECKOUT_SOFTCAP_EXPONENT), 5);
     expect(getShopSpendRate(SHOPS[0], { ...basePerm, checkout: 2 })).toBeCloseTo(40 * 1.5, 5);
 
     // Goldkoffer-Magnet & Turbo-Overclock

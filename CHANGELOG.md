@@ -2,6 +2,14 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.12 – 2026-12-20
+
+### Balancing nach dem ersten Abschluss, schneller Einwurf & sichtbarer Run-Start
+- **Ausgewogene späte Runs (#4):** Das Kassier-Tempo steigt ab ×3 nur noch mit abnehmenden Erträgen. Runs nach dem ersten Abschluss dauern dadurch deutlich länger als 30 Sekunden.
+- **Weniger Rumstehen am Trichter (#5):** Eine volle Ladung ist nach spätestens 1,5 Sekunden im Trichter, auch im Late-Game.
+- **Run-Start immer sichtbar (#6):** Im Skilltree-Fenster schrumpft das Board bei kleinen Fenstern, und die Fußzeile mit „Run starten“ bleibt immer sichtbar.
+- **Download-Hinweis:** Die Release-Seite erklärt jetzt gut sichtbar, was bei der macOS-Meldung „App nicht geöffnet“ zu tun ist.
+
 ## 3.11.3 – 2026-12-18
 
 ### Windows-Installer ohne Signaturzertifikat

@@ -1372,6 +1372,15 @@ export function getEscalatorSpeed(permUpgrades) {
   return (permUpgrades?.escalatorExpress ?? 0) >= 1 ? ESCALATOR_SPEED * 1.65 : ESCALATOR_SPEED;
 }
 
+export const CHECKOUT_SOFTCAP_KNEE = 3; // ab ×3 Kassier-Tempo greifen abnehmende Erträge
+export const CHECKOUT_SOFTCAP_EXPONENT = 0.55;
+
+/** Abnehmende Erträge: bis `knee` linear, darüber nur noch mit `exponent` skaliert. */
+export function softCapMultiplier(value, knee, exponent) {
+  if (!Number.isFinite(value) || value <= knee) return value;
+  return knee * Math.pow(value / knee, exponent);
+}
+
 export function getMetaSpendBonusMultiplier(meta = null) {
   if (!meta) return 1;
   const relicCount = Array.isArray(meta.foundRelics) ? meta.foundRelics.length : 0;
@@ -1386,7 +1395,7 @@ export function getCheckoutMultiplier(permUpgrades, meta = null) {
     0.4 * (permUpgrades?.expressScanner ?? 0) +
     0.8 * (permUpgrades?.vipCheckout ?? 0) +
     ((permUpgrades?.blackCard ?? 0) >= 1 ? 0.5 : 0);
-  return base * getMetaSpendBonusMultiplier(meta);
+  return softCapMultiplier(base, CHECKOUT_SOFTCAP_KNEE, CHECKOUT_SOFTCAP_EXPONENT) * getMetaSpendBonusMultiplier(meta);
 }
 
 /**

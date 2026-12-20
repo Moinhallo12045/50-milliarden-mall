@@ -3845,3 +3845,25 @@ body.touch-active .hud-bottom-center {
     height: 58px;
   }
 }
+
+/* Skilltree-Modal: Board schrumpft flexibel, Fußzeile (Run starten) bleibt immer sichtbar */
+#overlay-prestige .modal {
+  display: flex;
+  flex-direction: column;
+}
+#overlay-prestige .modal > * {
+  flex-shrink: 0;
+}
+#overlay-prestige .modal > .skilltree-board,
+#overlay-prestige .modal > .skilltree-board-wrap {
+  flex: 1 1 300px;
+  min-height: 130px;
+  height: auto;
+}
+#overlay-prestige .modal > #skilltree-footer-prestige,
+#overlay-prestige .modal > #skilltree-footer-terminal {
+  position: sticky;
+  bottom: 0;
+  padding-top: 6px;
+  z-index: 3;
+}

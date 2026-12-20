@@ -4,6 +4,14 @@ Alle gesammelten Punkte aus der Test-Session (inkl. der konsistenten Euro-Bankno
 
 ---
 
+## Aus GitHub-Issues umgesetzt in v3.12 ✅
+
+- ✅ **[#4 – Balancing] Balance nach dem ersten Abschluss:** Weicher Deckel (ab ×3) auf das Kassier-Tempo, damit Late-Game-Runs nicht unter 30 Sekunden fallen.
+- ✅ **[#5 – Idee] Rumgestehe am Trichter:** Volle Ladung wird in höchstens 1,5 Sekunden eingeworfen.
+- ✅ **[#6 – Bug] Run-starten-Button im Skilltree:** Fußzeile bleibt immer sichtbar, das Board schrumpft flexibel.
+
+---
+
 ## Vollständig umgesetzt in v3.10 ✅
 
 - ✅ **1.1 Multisave (3 Slots) & vollständiger Spielstand-Wipe:** 3 isolierte Speicher-Slots im Hauptmenü, globale Settings (Audio, Grafik, FPS, Empfindlichkeit, Eingabe-Modus, Theme) getrennt persistiert, vollständiger Slot-Wipe inkl. `foundRelics`, `secretEndingUnlocked`, `discoveredShopIds`, `botRoles` und `seenEvents`.
