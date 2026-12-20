@@ -18,6 +18,7 @@ import {
   getThomasBreakDuration,
   getTotalBotCount,
   hasCrewControl,
+  isFunnelFeederUnlocked,
   selectBotTargetShop,
 } from './economy.js';
 import { SHOP_LAYOUTS, WORLD_CONFIG, getRampY } from './world.js';
@@ -371,7 +372,8 @@ export function createBotManager(scene) {
 
     const crewControlActive = hasCrewControl(permUpgrades);
     for (const bot of bots) {
-      const roleId = crewControlActive ? (botRoles[bot.id] ?? 'allrounder') : 'allrounder';
+      let roleId = crewControlActive ? (botRoles[bot.id] ?? 'allrounder') : 'allrounder';
+      if (roleId === 'funnelFeeder' && !isFunnelFeederUnlocked(permUpgrades)) roleId = 'allrounder';
       const preferredShop = selectBotTargetShop(roleId, runSpent, activeFlashSaleShopId);
       const activeShop = bot.targetShop ?? preferredShop;
       const stats = getBotStats(permUpgrades, activeShop, buffs, meta);
@@ -418,6 +420,15 @@ export function createBotManager(scene) {
         bot.targetShop = preferredShop;
         bot.waypoints = buildRouteToShop(preferredShop, bot.laneJitter);
         bot.wpIndex = 0;
+      }
+
+      // Trichter-Zubringer bleiben am Geldtransporter und speisen den Trichter automatisch (siehe state.js)
+      if (roleId === 'funnelFeeder' && bot.state === 'pickingUp') {
+        relaxCharacterLimbs(bot.mesh, false);
+        bot.carriedCash = 0;
+        bot.mesh.userData.cashStack.visible = false;
+        bot.mesh.userData.cashStack.count = 0;
+        continue;
       }
 
       if (bot.state === 'pickingUp') {

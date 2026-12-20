@@ -2,6 +2,13 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.13 – 2026-12-20
+
+### Trichter-Zubringer statt Schnell-Einwurf
+- **Neuer Skilltree-Knoten „Trichter-Zubringer“ (#5):** Hinter *Turbo-Rohrpost* befüllt er den Einwurf-Trichter automatisch vom Geldtransporter aus. Er ist bis Lv. 5 levelbar (+6 % Band-Tempo pro Level), sodass man am Trichter nicht mehr stehen muss.
+- **Neue Crew-Aufgabe „Zubringer“:** Mit dem Knoten können auch Bots (inkl. Thomas) die Aufgabe übernehmen. Sie bleiben am Geldtransporter und erhöhen das automatische Einwerfen.
+- **Schnell-Einwurf entfernt:** Der 1,5-Sekunden-Einwurf aus 3.12 ist wieder weg.
+
 ## 3.12 – 2026-12-20
 
 ### Balancing nach dem ersten Abschluss, schneller Einwurf & sichtbarer Run-Start

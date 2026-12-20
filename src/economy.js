@@ -146,6 +146,13 @@ export const BOT_ROLES = {
     icon: '🔥',
     desc: 'Sprintet bei aktivem VIP-Flash-Sale sofort zum Sale-Laden (sonst stärkster Laden).',
   },
+  funnelFeeder: {
+    id: 'funnelFeeder',
+    label: 'Trichter-Zubringer',
+    shortLabel: 'Zubringer',
+    icon: '🚚',
+    desc: 'Befüllt vom Geldtransporter aus automatisch den Einwurf-Trichter (braucht den Knoten „Trichter-Zubringer“).',
+  },
 };
 
 export const BOT_ROLE_IDS = Object.keys(BOT_ROLES);
@@ -1016,6 +1023,22 @@ export const PERM_UPGRADES = {
     factor: 2.15,
     maxLevel: 5,
   },
+  funnelFeeder: {
+    id: 'funnelFeeder',
+    name: 'Trichter-Zubringer',
+    shortName: 'Zubringer',
+    icon: '🚚',
+    currency: 'kronkorken',
+    branch: 'automation',
+    tier: 5,
+    parentId: 'logisticsSpeed',
+    x: 100,
+    y: 368,
+    effectLabel: 'Befüllt den Einwurf-Trichter automatisch vom Geldtransporter: +6 % Band-Tempo pro Level (max. Lv. 5) • schaltet die Crew-Aufgabe „Trichter-Zubringer“ frei',
+    baseCost: 9,
+    factor: 2.2,
+    maxLevel: 5,
+  },
   logisticsCapacity: {
     id: 'logisticsCapacity',
     name: 'Drohnen-Schwarm',
@@ -1516,6 +1539,23 @@ export function getTotalBotCount(permUpgrades) {
 
 export function hasCrewControl(permUpgrades) {
   return (permUpgrades?.crewControl ?? 0) >= 1;
+}
+
+export const FUNNEL_FEEDER_SHARE_PER_LEVEL = 0.06; // Anteil des Band-Tempos pro Skill-Level
+export const FUNNEL_FEEDER_SHARE_PER_BOT = 0.04; // Anteil des Band-Tempos pro Zubringer-Bot
+export const FUNNEL_FEEDER_MAX_SHARE = 0.45;
+
+export function isFunnelFeederUnlocked(permUpgrades) {
+  return (permUpgrades?.funnelFeeder ?? 0) >= 1;
+}
+
+/** Anteil am Band-Tempo, den der Trichter-Zubringer automatisch einwirft (Skill + Zubringer-Bots). */
+export function getFunnelFeederShare(permUpgrades, feederBots = 0) {
+  if (!isFunnelFeederUnlocked(permUpgrades)) return 0;
+  const share =
+    (permUpgrades.funnelFeeder ?? 0) * FUNNEL_FEEDER_SHARE_PER_LEVEL +
+    Math.max(0, feederBots) * FUNNEL_FEEDER_SHARE_PER_BOT * getBotEfficiencyMultiplier(permUpgrades);
+  return Math.min(FUNNEL_FEEDER_MAX_SHARE, share);
 }
 
 export function getBotEfficiencyMultiplier(permUpgrades) {

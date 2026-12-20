@@ -39,6 +39,8 @@ import {
   getCashbackRate,
   getCheckoutMultiplier,
   softCapMultiplier,
+  getFunnelFeederShare,
+  isFunnelFeederUnlocked,
   CHECKOUT_SOFTCAP_KNEE,
   CHECKOUT_SOFTCAP_EXPONENT,
   getEffectiveBillTier,
@@ -107,8 +109,8 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
     expect(calculateKronkorken(GOAL_AMOUNT)).toBe(7_071);
   });
 
-  it('defines a deep 4-to-5-tier skilltree (39 nodes = 35 branch + 4 golden synergy bridges, 4 roots, max Lv. <= 5)', () => {
-    expect(PERM_UPGRADE_IDS).toHaveLength(39);
+  it('defines a deep 4-to-5-tier skilltree (40 nodes = 36 branch + 4 golden synergy bridges, 4 roots, max Lv. <= 5)', () => {
+    expect(PERM_UPGRADE_IDS).toHaveLength(40);
     expect(SYNERGY_NODE_IDS).toHaveLength(4);
 
     const roots = PERM_UPGRADE_IDS.filter((id) => getSkillParentIds(id).length === 0);
@@ -148,7 +150,7 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
     expect(getUpgradeCost(50, 2.2, 2)).toBe(242);
   });
 
-  it('guarantees zero node overlaps, zero core overlaps, zero curve pass-throughs & zero line crossings across all 39 nodes & 43 edges', () => {
+  it('guarantees zero node overlaps, zero core overlaps, zero curve pass-throughs & zero line crossings across all 40 nodes & 44 edges', () => {
     const hw = SKILLTREE_STAGE.nodeWidth / 2;
     const hh = SKILLTREE_STAGE.nodeHeight / 2;
     const pad = 8;
@@ -203,7 +205,7 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
         edges.push({ id, parentId: pid, samples });
       }
     }
-    expect(edges).toHaveLength(43);
+    expect(edges).toHaveLength(44);
 
     for (const edge of edges) {
       for (const otherId of PERM_UPGRADE_IDS) {
@@ -665,7 +667,7 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
   });
 
   it('supports assignable bot roles (allrounder, egOnly, ogOnly, flashHunter) and less reliable Thomas break cadence', () => {
-    expect(BOT_ROLE_IDS).toEqual(['allrounder', 'egOnly', 'ogOnly', 'flashHunter']);
+    expect(BOT_ROLE_IDS).toEqual(['allrounder', 'egOnly', 'ogOnly', 'flashHunter', 'funnelFeeder']);
     for (const roleId of BOT_ROLE_IDS) {
       expect(BOT_ROLES[roleId].label.length).toBeGreaterThan(2);
     }
@@ -690,5 +692,17 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
     const fueledCd = getThomasBreakCooldownRange({ speziFuel: 4 });
     expect(baseCd.min).toBeLessThan(10);
     expect(fueledCd.min).toBeGreaterThan(baseCd.min);
+  });
+});
+
+describe('Trichter-Zubringer', () => {
+  it('wirkt nur mit freigeschaltetem Knoten, ist levelbar und von Zubringer-Bots verstärkbar (gedeckelt)', () => {
+    expect(isFunnelFeederUnlocked({ funnelFeeder: 0 })).toBe(false);
+    expect(getFunnelFeederShare({ funnelFeeder: 0 }, 5)).toBe(0);
+    const lv1 = getFunnelFeederShare({ funnelFeeder: 1 });
+    const lv5 = getFunnelFeederShare({ funnelFeeder: 5 });
+    expect(lv5).toBeGreaterThan(lv1);
+    expect(getFunnelFeederShare({ funnelFeeder: 1 }, 2)).toBeGreaterThan(lv1);
+    expect(getFunnelFeederShare({ funnelFeeder: 5 }, 12)).toBeLessThanOrEqual(0.45);
   });
 });

@@ -21,6 +21,7 @@ import { checkForAppUpdate } from './updates.js';
 import {
   BILL_TIERS,
   BOT_ROLES,
+  isFunnelFeederUnlocked,
   BOT_ROLE_IDS,
   DEFAULT_BOT_NAMES,
   DEFAULT_BOT_ROLES,
@@ -798,6 +799,7 @@ export function createUIController({
       const pills = document.createElement('div');
       pills.className = 'crew-role-pills';
       for (const roleId of BOT_ROLE_IDS) {
+        if (roleId === 'funnelFeeder' && !isFunnelFeederUnlocked(meta.permUpgrades)) continue;
         const def = BOT_ROLES[roleId];
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -2867,6 +2869,7 @@ export function createUIController({
       const pills = document.createElement('div');
       pills.className = 'crew-role-pills';
       for (const roleId of BOT_ROLE_IDS) {
+        if (roleId === 'funnelFeeder' && !isFunnelFeederUnlocked(meta.permUpgrades)) continue;
         const def = BOT_ROLES[roleId];
         const btn = document.createElement('button');
         btn.type = 'button';
