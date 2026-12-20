@@ -39,3 +39,19 @@ Diese Hinweise ergänzen die globalen Nutzerregeln (`arbeitsweise.md`, `projekts
 ## 6. Menü- & Performance-Regeln
 - Alle Menü- und Tastenkürzel-Übergänge (`Esc`, `[F]`, `[Tab]`, `[U]`, PointerLock-Schutz) laufen zentral über `src/menuController.js` – neue Menüs immer dort sauber integrieren und in `tests/menuController.test.js` absichern.
 - Performance-Standards beibehalten: `InstancedMesh` für wiederkehrende 3D-Objekte, 0-%-GPU-Idle in statischen Menüs & Hintergrund-Tabs, DOM-Caching im HUD und Lazy-`UnrealBloomPass`.
+
+## 7. GitHub-Issues & Support-Bot-Kontext
+- Zu Vorschlägen und Meldungen aus GitHub-Issues (inkl. Einträgen in `IDEAS.md`) können bei Bedarf kurze **Kommentare zum „Warum“** (Hintergrund, Design-Entscheidung oder geplante Umsetzung) ergänzt werden, damit der Support-Bot dem Spieler fundiertere und hilfreichere Antworten geben kann.
+
+### Zusammenarbeit Entwicklung ↔ Support-Automation (`mall50b-issue-support`)
+- **Übergabe über `IDEAS.md`:** Nach einer Umsetzung wird das Issue im Abschnitt „Aus GitHub-Issues umgesetzt“ in diesem Format eingetragen. Der Support-Bot erkennt daran, dass er das Issue schließen darf:
+  ```markdown
+  - ✅ **[#<Nr> – <Kategorie>] <Titel des Issues>** *(umgesetzt in v<Version>)*
+    - **Was geändert wurde:** <1–2 Sätze>
+    - **Warum:** <Hintergrund / Design-Entscheidung>
+    - **Hinweis:** <optional, z. B. offene Punkte oder Rückmelde-Bitte>
+  ```
+  Nur Issues mit ✅ in diesem Abschnitt werden geschlossen. Noch nicht umgesetzte Meldungen gehören in „Offene Meldungen & Ideen aus GitHub-Issues“.
+- **Abschluss durch den Support-Bot:** `gh issue close <Nr> --reason completed --comment "**✅ Umgesetzt** in Version <Version>: <Erklärung aus „Was geändert wurde“ und „Warum“>. …"`. Dieser Kommentar ist die finale Antwort und beginnt immer exakt mit `**✅ Umgesetzt**`. So schreibt der Bot ihn nur einmal.
+- **Worker-Sicht:** `POST /status` liefert Status (`open`/`closed`), `stateReason` und die Kommentare. Der Spieler sieht die finale Antwort daher direkt im Spiel unter „Meine Meldungen“. Antworten des Spielers kommen weiter mit `**💬 Rückmeldung vom Spieler (In-Game):**` an.
+- **Reihenfolge beim Release:** Erst Version veröffentlichen, dann `IDEAS.md` mit ✅ und Versionsnummer committen und pushen, damit der Bot nichts als „umgesetzt“ schließt, was noch nicht ausgeliefert ist.
