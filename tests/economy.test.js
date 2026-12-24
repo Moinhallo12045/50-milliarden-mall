@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BASE_CARRY_CAPACITY,
+  BASE_FUNNEL_UNLOAD_RATE,
   BASE_PICKUP_RATE,
   BASE_RUN_DURATION,
   BASE_WALK_SPEED,
@@ -11,6 +12,7 @@ import {
   FIRST_TIME_EVENTS,
   FIRST_TIME_EVENT_IDS,
   FLASH_SALE_MULTIPLIER,
+  FUNNEL_UNLOAD_LEVEL_FACTOR,
   GOLD_CASE_MULTIPLIER,
   GOAL_AMOUNT,
   MALL_RELICS,
@@ -58,7 +60,8 @@ import {
   getPickupRate,
   getRunDuration,
   getShopAutoStageCost,
-  getShopBeltTransferRate,
+  getShopAutoStageMaxLevel,
+  getFunnelUnloadRate,
   getShopBufferCapacity,
   getShopBuyMachineRate,
   getShopFullAutoRate,
@@ -77,6 +80,7 @@ import {
   isShopAutoStageUnlocked,
   rollSlotOutcome,
   selectBotTargetShop,
+  selectCashierTargetShop,
 } from '../src/economy.js';
 
 function evalCubicBezier(p0, p1, p2, p3, t) {
@@ -391,13 +395,32 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
     expect(st0.fullAutoActive).toBe(false);
     expect(st0.throughputPerSec).toBe(0);
 
-    // Nur conveyorEG (ohne Laden-Freischaltung) -> Band-Infrastruktur da, aber 0 Durchsatz
+    // Nur conveyorEG (ohne Laden-Freischaltung) -> Trichter-Rate ist bereits unabhängig von Läden da, aber 0 Vollauto-Durchsatz
     const permEG = { ...basePerm, conveyorEG: 1 };
     const stInfraOnly = getAutomationStats(permEG, 10_000_000, null, null, shopAuto);
     expect(stInfraOnly.beltsActive).toBe(true);
     expect(stInfraOnly.stage1Count).toBe(0);
-    expect(stInfraOnly.beltUnloadRate).toBe(0);
+    expect(stInfraOnly.beltUnloadRate).toBe(getFunnelUnloadRate(permEG));
+    expect(stInfraOnly.beltUnloadRate).toBe(BASE_FUNNEL_UNLOAD_RATE);
     expect(stInfraOnly.throughputPerSec).toBe(0);
+
+    // Trichter-Rate: 0 ohne conveyorEG, ×3 pro Level, skaliert mit Scheinwert & Logistik-Tempo, unabhängig von Läden
+    expect(getFunnelUnloadRate(basePerm)).toBe(0);
+    expect(getFunnelUnloadRate({ ...basePerm, conveyorEG: 2 })).toBe(
+      BASE_FUNNEL_UNLOAD_RATE * FUNNEL_UNLOAD_LEVEL_FACTOR,
+    );
+    expect(getFunnelUnloadRate({ ...basePerm, conveyorEG: 5 })).toBe(
+      BASE_FUNNEL_UNLOAD_RATE * Math.pow(FUNNEL_UNLOAD_LEVEL_FACTOR, 4),
+    );
+    expect(
+      getFunnelUnloadRate({ ...basePerm, conveyorEG: 1, billSize: 2, logisticsSpeed: 2 }),
+    ).toBeCloseTo(
+      BASE_FUNNEL_UNLOAD_RATE * 4 * (1 + 0.45 * 2),
+      5,
+    );
+    expect(getAutomationStats(permEG, 0, null, null, shopAuto).beltUnloadRate).toBe(
+      getAutomationStats(permEG, 50_000_000_000, null, null, shopAuto).beltUnloadRate,
+    );
 
     // Stufe 2 erfordert Stufe 1 am selben Laden
     expect(isShopAutoStageUnlocked('kiosk', 2, shopAuto, permEG)).toMatchObject({
@@ -412,21 +435,24 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
     const st1 = getAutomationStats(permEG, 10_000_000, null, null, shopAuto);
     expect(st1.stage1Count).toBe(2);
     expect(st1.stage2Count).toBe(0);
-    expect(st1.beltUnloadRate).toBeGreaterThan(0);
+    expect(st1.beltUnloadRate).toBe(getFunnelUnloadRate(permEG));
     expect(st1.targetShop.id).toBe('sneaker');
     expect(st1.throughputPerSec).toBe(0);
 
-    // Inkrementelle Upgrades Lv. 1 -> 5 skalieren Puffer, Band-Tempo, Kaufmaschine & Vollautomatik streng monoton
+    // Stufe 1 ist Einmal-Bau (max. Lv. 1), Stufen 2/3/4 bleiben Lv. 1–5
     const kiosk = SHOPS[0];
     expect(SHOP_AUTO_MAX_LEVEL).toBe(5);
+    expect(getShopAutoStageMaxLevel(1)).toBe(1);
+    expect(getShopAutoStageMaxLevel(2)).toBe(5);
+    expect(getShopAutoStageMaxLevel(3)).toBe(5);
+    expect(getShopAutoStageMaxLevel(4)).toBe(5);
     expect(getShopBufferCapacity(kiosk, 1, permEG, 0)).toBeGreaterThanOrEqual(1_400);
     expect(getShopBufferCapacity(kiosk, 1, permEG, 5)).toBeGreaterThan(
       getShopBufferCapacity(kiosk, 1, permEG, 0) * 15,
     );
-    expect(getShopBufferCapacity(kiosk, 5, permEG, 0)).toBeGreaterThan(getShopBufferCapacity(kiosk, 1, permEG, 0));
-    expect(getShopBeltTransferRate(kiosk, 5, permEG)).toBeGreaterThan(getShopBeltTransferRate(kiosk, 1, permEG));
     expect(getShopBuyMachineRate(kiosk, 5, permEG)).toBeGreaterThan(getShopBuyMachineRate(kiosk, 1, permEG));
-    expect(getShopAutoStageCost('kiosk', 1, 4)).toBeGreaterThan(getShopAutoStageCost('kiosk', 1, 0));
+    expect(getShopAutoStageCost('kiosk', 1, 0)).toBe(0);
+    expect(getShopAutoStageCost('kiosk', 2, 4)).toBeGreaterThan(getShopAutoStageCost('kiosk', 2, 0));
     expect(getShopAutoStageCost('kiosk', 4, 4)).toBeGreaterThan(getShopAutoStageCost('kiosk', 4, 0));
 
     // Stufe 2 für Kiosk & Stufe 1+2 für OG-Laden Supercar nach moneyElevator
@@ -540,6 +566,8 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
     const baseSale = getFlashSaleConfig(empty);
     const synSale = getFlashSaleConfig({ ...empty, synMagnetCash: 1 });
     expect(baseSale.multiplier).toBe(FLASH_SALE_MULTIPLIER);
+    expect(baseSale.cashbackBonus).toBeCloseTo(0.25, 5);
+    expect(synSale.cashbackBonus).toBeCloseTo(0.6, 5);
     expect(synSale.spawnMinSec).toBeLessThan(baseSale.spawnMinSec);
     expect(synSale.bonusKronkorken).toBe(2);
     expect(getCashbackRate({ ...empty, synMagnetCash: 1 }, { inFlashSale: true })).toBeCloseTo(0.1 * 1.6, 5);
@@ -667,10 +695,24 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
   });
 
   it('supports assignable bot roles (allrounder, egOnly, ogOnly, flashHunter) and less reliable Thomas break cadence', () => {
-    expect(BOT_ROLE_IDS).toEqual(['allrounder', 'egOnly', 'ogOnly', 'flashHunter', 'funnelFeeder']);
+    expect(BOT_ROLE_IDS).toEqual(['allrounder', 'egOnly', 'ogOnly', 'flashHunter', 'funnelFeeder', 'shopCashier']);
     for (const roleId of BOT_ROLE_IDS) {
       expect(BOT_ROLES[roleId].label.length).toBeGreaterThan(2);
     }
+
+    // Laden-Kassierer bevorzugt Flash-Sale-Puffer, dann stärksten gefüllten Puffer, dann Band-Laden
+    const shopAuto = createDefaultShopAutomation();
+    shopAuto.kiosk.stage1Level = 1;
+    shopAuto.sneaker.stage1Level = 1;
+    expect(
+      selectCashierTargetShop(10_000_000, { kiosk: 100, sneaker: 200 }, shopAuto, 'kiosk').id,
+    ).toBe('kiosk');
+    expect(
+      selectCashierTargetShop(10_000_000, { kiosk: 100, sneaker: 200 }, shopAuto, null).id,
+    ).toBe('sneaker');
+    expect(
+      selectCashierTargetShop(10_000_000, { kiosk: 0, sneaker: 0 }, shopAuto, null).id,
+    ).toBe('sneaker');
 
     // Bei 10 Mio. Umsatz: EG bis Gucci, OG bis Supercar freigeschaltet
     expect(selectBotTargetShop('allrounder', 10_000_000).id).toBe('supercar');
@@ -696,9 +738,10 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
 });
 
 describe('Trichter-Zubringer', () => {
-  it('wirkt nur mit freigeschaltetem Knoten, ist levelbar und von Zubringer-Bots verstärkbar (gedeckelt)', () => {
+  it('wirkt ab EG-Trichter mit Trichter-Füller-Bots oder Skill und ist gedeckelt', () => {
     expect(isFunnelFeederUnlocked({ funnelFeeder: 0 })).toBe(false);
     expect(getFunnelFeederShare({ funnelFeeder: 0 }, 5)).toBe(0);
+    expect(getFunnelFeederShare({ conveyorEG: 1, funnelFeeder: 0 }, 2)).toBeCloseTo(0.08, 5);
     const lv1 = getFunnelFeederShare({ funnelFeeder: 1 });
     const lv5 = getFunnelFeederShare({ funnelFeeder: 5 });
     expect(lv5).toBeGreaterThan(lv1);

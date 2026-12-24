@@ -6,6 +6,7 @@ import {
   DEFAULT_BOT_ROLES,
   FIRST_TIME_EVENT_IDS,
   GOAL_AMOUNT,
+  LEGACY_KIOSK_STAGE1_BASE_COST,
   LEGACY_START_UPGRADE_MAP,
   LEGACY_V4_UPGRADE_DEFS,
   LOCKED_FIRST_BOT_NAME,
@@ -41,7 +42,8 @@ import {
   getPickupRate,
   getRunDuration,
   getShopAutoStageCost,
-  getShopBeltTransferRate,
+  getShopAutoStageMaxLevel,
+  getFunnelUnloadRate,
   getShopBufferCapacity,
   getShopBuyMachineRate,
   getShopById,
@@ -49,9 +51,9 @@ import {
   getShopSpendRate,
   getSkillParentIds,
   getTurboConfig,
+  getUpgradeCost,
   hasCrewControl,
   getFunnelFeederShare,
-  isFunnelFeederUnlocked,
   getTotalBotCount,
   isPermUpgradeUnlocked,
   isShopAutoStageUnlocked,
@@ -178,7 +180,7 @@ export function createDefaultPermUpgrades() {
 
 function createDefaultMeta(settings = createDefaultGlobalSettings()) {
   return {
-    version: 9,
+    version: 10,
     kronkorken: 0,
     cashback: 0,
     runNumber: 1,
@@ -225,7 +227,8 @@ function calculateShopAutomationInvested(shopAutomation) {
     if (!entry) continue;
     for (const stage of [1, 2, 3, 4]) {
       const key = SHOP_AUTO_STAGE_DEFS[stage].key;
-      const lv = Math.max(0, Math.min(SHOP_AUTO_MAX_LEVEL, Math.floor(entry[key] ?? 0)));
+      const maxLv = getShopAutoStageMaxLevel(stage);
+      const lv = Math.max(0, Math.min(maxLv, Math.floor(entry[key] ?? 0)));
       for (let i = 0; i < lv; i++) {
         cashback += getShopAutoStageCost(shop.id, stage, i);
       }
@@ -236,24 +239,38 @@ function calculateShopAutomationInvested(shopAutomation) {
 
 function sanitizeShopAutomation(rawAuto, permUpgrades, intFn) {
   const out = createDefaultShopAutomation();
+  let refundedStage1Cashback = 0;
   if (!rawAuto || typeof rawAuto !== 'object' || Array.isArray(rawAuto)) {
-    return out;
+    return { shopAutomation: out, refundedStage1Cashback };
   }
   const hasEG = (permUpgrades?.conveyorEG ?? 0) >= 1;
   const hasOG = hasEG && (permUpgrades?.moneyElevator ?? 0) >= 1;
   const hasFull = hasOG && (permUpgrades?.fullAutomation ?? 0) >= 1;
+  const maxS1 = getShopAutoStageMaxLevel(1);
+  const maxBuf = getShopAutoStageMaxLevel(4);
+  const maxS2 = getShopAutoStageMaxLevel(2);
+  const maxS3 = getShopAutoStageMaxLevel(3);
 
   for (const shop of SHOPS) {
     const src = rawAuto[shop.id];
     if (!src || typeof src !== 'object') continue;
     const floorOk = shop.floor === 1 ? hasEG : hasOG;
-    const s1 = floorOk ? Math.min(SHOP_AUTO_MAX_LEVEL, intFn(src.stage1Level, 0)) : 0;
-    const bufLv = s1 >= 1 ? Math.min(SHOP_AUTO_MAX_LEVEL, intFn(src.bufferLevel, 0)) : 0;
-    const s2 = s1 >= 1 ? Math.min(SHOP_AUTO_MAX_LEVEL, intFn(src.stage2Level, 0)) : 0;
-    const s3 = s2 >= 1 && hasFull ? Math.min(SHOP_AUTO_MAX_LEVEL, intFn(src.stage3Level, 0)) : 0;
+    const rawS1 = floorOk ? Math.min(SHOP_AUTO_MAX_LEVEL, intFn(src.stage1Level, 0)) : 0;
+    if (rawS1 > maxS1) {
+      for (let lv = maxS1; lv < rawS1; lv++) {
+        refundedStage1Cashback +=
+          shop.id === 'kiosk'
+            ? getUpgradeCost(LEGACY_KIOSK_STAGE1_BASE_COST, 2.25, lv)
+            : getShopAutoStageCost(shop.id, 1, lv);
+      }
+    }
+    const s1 = shop.id === 'kiosk' && hasEG ? 1 : Math.min(maxS1, rawS1);
+    const bufLv = s1 >= 1 ? Math.min(maxBuf, intFn(src.bufferLevel, 0)) : 0;
+    const s2 = s1 >= 1 ? Math.min(maxS2, intFn(src.stage2Level, 0)) : 0;
+    const s3 = s2 >= 1 && hasFull ? Math.min(maxS3, intFn(src.stage3Level, 0)) : 0;
     out[shop.id] = { stage1Level: s1, bufferLevel: bufLv, stage2Level: s2, stage3Level: s3 };
   }
-  return out;
+  return { shopAutomation: out, refundedStage1Cashback };
 }
 
 function isMetaEmpty(meta) {
@@ -551,11 +568,18 @@ function sanitizeMeta(raw) {
     raw.inputMode === 'desktop' || raw.inputMode === 'touch' || raw.inputMode === 'auto'
       ? raw.inputMode
       : 'auto';
-  const shopAutomation = sanitizeShopAutomation(raw.shopAutomation, permUpgrades, int);
+  const { shopAutomation, refundedStage1Cashback } = sanitizeShopAutomation(
+    raw.shopAutomation,
+    permUpgrades,
+    int,
+  );
+  if ((raw.version ?? 0) < 10 && refundedStage1Cashback > 0) {
+    finalCashback = Math.min(MAX_SAFE_SAVE_NUMBER, finalCashback + refundedStage1Cashback);
+  }
 
   return {
     meta: {
-      version: 9,
+      version: 10,
       kronkorken: finalKronkorken,
       cashback: finalCashback,
       runNumber: Math.max(1, int(raw.runNumber, 1)),
@@ -1014,13 +1038,82 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     return applySpentAmount(total, { inFlashSale });
   }
 
+  function spendBotBufferAtShop(shopId, maxAmount) {
+    if (maxAmount <= 0) {
+      return { spent: 0, newlyUnlocked: [], triggeredVictory: false };
+    }
+    const shop = getShopById(shopId);
+    if (!shop || !isShopUnlocked(shop, state.run.runSpent)) {
+      return { spent: 0, newlyUnlocked: [], triggeredVictory: false };
+    }
+    const buf = state.run.shopBuffers?.[shopId] ?? 0;
+    if (buf <= 0) {
+      return { spent: 0, newlyUnlocked: [], triggeredVictory: false };
+    }
+    const spent = Math.min(buf, maxAmount);
+    state.run.shopBuffers[shopId] = Math.max(0, buf - spent);
+    const inFlashSale = state.run.flashSaleTimer > 0 && state.run.flashSaleShopId === shopId;
+    state.run.botSpent += spent;
+    return applySpentAmount(spent, { inFlashSale });
+  }
+
+  /**
+   * Verteilt ein Budget gleichmäßig auf alle angegebenen Laden-Puffer (Water-Filling).
+   * Überschuss voller Puffer fließt im selben Tick in die übrigen freien Läden weiter.
+   */
+  function distributeEvenlyToShopBuffers(targets, budget) {
+    if (budget <= 0 || targets.length === 0) {
+      return { totalTransferred: 0, filledShops: [] };
+    }
+    const remaining = new Map(targets.map((t) => [t.shop.id, t.free]));
+    const allocated = new Map();
+    let left = budget;
+    let active = targets.map((t) => t.shop);
+
+    while (left > 1e-6 && active.length > 0) {
+      const share = left / active.length;
+      const nextActive = [];
+      let usedThisRound = 0;
+
+      for (const shop of active) {
+        const avail = remaining.get(shop.id) ?? 0;
+        if (avail <= 1e-6) continue;
+        const give = Math.min(avail, share);
+        if (give > 0) {
+          allocated.set(shop.id, (allocated.get(shop.id) ?? 0) + give);
+          remaining.set(shop.id, avail - give);
+          usedThisRound += give;
+        }
+        if (remaining.get(shop.id) > 1e-6) {
+          nextActive.push(shop);
+        }
+      }
+
+      if (usedThisRound <= 1e-9) break;
+      left = Math.max(0, left - usedThisRound);
+      active = nextActive;
+    }
+
+    let totalTransferred = 0;
+    const filledShops = [];
+    for (const t of targets) {
+      const add = allocated.get(t.shop.id) ?? 0;
+      if (add > 0) {
+        state.run.shopBuffers[t.shop.id] = (state.run.shopBuffers[t.shop.id] ?? 0) + add;
+        totalTransferred += add;
+        filledShops.push(t.shop);
+      }
+    }
+    return { totalTransferred, filledShops };
+  }
+
   /**
    * Trichter-Zubringer (Skill + Crew-Aufgabe): wirft vom Geldtransporter aus automatisch Geld
-   * in den Puffer des stärksten freigeschalteten Ladens mit freiem Platz.
+   * gleichmäßig in die Puffer aller freigeschalteten Läden ohne aktive Stufe-3-Vollautomatik.
    */
   function feedFunnelFromVan(dt, buffs, stats) {
     const perm = state.meta.permUpgrades;
-    if (!isFunnelFeederUnlocked(perm) || (perm.conveyorEG ?? 0) < 1) return;
+    if ((perm.conveyorEG ?? 0) < 1) return;
     let feederBots = 0;
     if (hasCrewControl(perm)) {
       const total = getTotalBotCount(perm);
@@ -1031,24 +1124,26 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     const share = getFunnelFeederShare(perm, feederBots);
     if (share <= 0) return;
     const hasOG = (perm.moneyElevator ?? 0) >= 1;
-    for (let i = SHOPS.length - 1; i >= 0; i--) {
-      const shop = SHOPS[i];
+    const fullAutoInfra = hasOG && (perm.fullAutomation ?? 0) >= 1;
+    const targets = [];
+    for (const shop of SHOPS) {
       if (!isShopUnlocked(shop, state.run.runSpent)) continue;
       if (shop.floor === 2 && !hasOG) continue;
-      const s1 = state.meta.shopAutomation?.[shop.id]?.stage1Level ?? 0;
+      const entry = state.meta.shopAutomation?.[shop.id];
+      const s1 = entry?.stage1Level ?? 0;
       if (s1 < 1) continue;
-      const bufLv = state.meta.shopAutomation?.[shop.id]?.bufferLevel ?? 0;
+      if (fullAutoInfra && (entry?.stage2Level ?? 0) >= 1 && (entry?.stage3Level ?? 0) >= 1) continue;
+      const bufLv = entry?.bufferLevel ?? 0;
       const cap = getShopBufferCapacity(shop, s1, perm, bufLv);
       const cur = state.run.shopBuffers?.[shop.id] ?? 0;
-      const free = cap - cur;
-      if (free <= 0.01) continue;
-      const rate = getShopBeltTransferRate(shop, s1, perm, buffs, state.meta) * share;
-      const amount = Math.min(free, rate * dt);
-      if (amount > 0) {
-        state.run.shopBuffers[shop.id] = cur + amount;
+      const free = Math.max(0, cap - cur);
+      if (free > 0.01) {
+        targets.push({ shop, free, cap });
       }
-      return;
     }
+    if (targets.length === 0) return;
+    const rate = getFunnelUnloadRate(perm) * share;
+    distributeEvenlyToShopBuffers(targets, rate * dt);
   }
 
   /**
@@ -1154,6 +1249,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
         transferred: 0,
         spent: 0,
         targetShop: null,
+        targetShops: [],
         bufferAfter: 0,
         bufferCap: 0,
         bufferFull: false,
@@ -1162,7 +1258,6 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
         triggeredVictory: false,
       };
     }
-    const buffs = getBuffs();
     const hasEG = (state.meta.permUpgrades.conveyorEG ?? 0) >= 1;
     const hasOG = hasEG && (state.meta.permUpgrades.moneyElevator ?? 0) >= 1;
     if (!hasEG) {
@@ -1170,6 +1265,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
         transferred: 0,
         spent: 0,
         targetShop: null,
+        targetShops: [],
         bufferAfter: 0,
         bufferCap: 0,
         bufferFull: false,
@@ -1179,15 +1275,13 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       };
     }
 
-    // Wähle den stärksten freigeschalteten Laden mit Stufe 1, der noch Puffer-Platz hat!
-    let candidateFullShop = null;
-    let chosenShop = null;
-    let chosenCap = 0;
-    let chosenFree = 0;
-    let chosenLv = 0;
+    // Alle freigeschalteten Läden auf erlaubter Etage mit Stufe 1 sammeln & gleichmäßig befüllen!
+    const eligibleShops = [];
+    const targets = [];
+    let totalCap = 0;
+    let totalBefore = 0;
 
-    for (let i = SHOPS.length - 1; i >= 0; i--) {
-      const shop = SHOPS[i];
+    for (const shop of SHOPS) {
       if (!isShopUnlocked(shop, state.run.runSpent)) continue;
       if (shop.floor === 2 && (!hasOG || !allowUpperFloor)) continue;
       const s1 = state.meta.shopAutomation?.[shop.id]?.stage1Level ?? 0;
@@ -1196,49 +1290,58 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       const cap = getShopBufferCapacity(shop, s1, state.meta.permUpgrades, bufLv);
       const cur = state.run.shopBuffers?.[shop.id] ?? 0;
       const free = Math.max(0, cap - cur);
-      if (!candidateFullShop) candidateFullShop = shop;
+      eligibleShops.push(shop);
+      totalCap += cap;
+      totalBefore += cur;
       if (free > 0.01) {
-        chosenShop = shop;
-        chosenCap = cap;
-        chosenFree = free;
-        chosenLv = s1;
-        break;
+        targets.push({ shop, free, cap });
       }
     }
 
-    if (!chosenShop) {
+    if (eligibleShops.length === 0) {
       return {
         transferred: 0,
         spent: 0,
-        targetShop: candidateFullShop,
-        bufferAfter: candidateFullShop ? (state.run.shopBuffers?.[candidateFullShop.id] ?? 0) : 0,
-        bufferCap: candidateFullShop
-          ? getShopBufferCapacity(
-              candidateFullShop,
-              state.meta.shopAutomation?.[candidateFullShop.id]?.stage1Level ?? 0,
-              state.meta.permUpgrades,
-              state.meta.shopAutomation?.[candidateFullShop.id]?.bufferLevel ?? 0,
-            )
-          : 0,
-        bufferFull: Boolean(candidateFullShop),
-        noShopUnlocked: !candidateFullShop,
+        targetShop: null,
+        targetShops: [],
+        bufferAfter: 0,
+        bufferCap: 0,
+        bufferFull: false,
+        noShopUnlocked: true,
         newlyUnlocked: [],
         triggeredVictory: false,
       };
     }
 
-    const rate = getShopBeltTransferRate(chosenShop, chosenLv, state.meta.permUpgrades, buffs, state.meta);
-    const transferred = Math.min(state.run.carriedCash, chosenFree, rate * dt);
-    state.run.carriedCash = Math.max(0, state.run.carriedCash - transferred);
-    state.run.shopBuffers[chosenShop.id] = (state.run.shopBuffers[chosenShop.id] ?? 0) + transferred;
+    if (targets.length === 0) {
+      return {
+        transferred: 0,
+        spent: 0,
+        targetShop: eligibleShops[eligibleShops.length - 1],
+        targetShops: [],
+        bufferAfter: totalBefore,
+        bufferCap: totalCap,
+        bufferFull: true,
+        noShopUnlocked: false,
+        newlyUnlocked: [],
+        triggeredVictory: false,
+      };
+    }
+
+    const rate = getFunnelUnloadRate(state.meta.permUpgrades);
+    const budget = Math.min(state.run.carriedCash, rate * dt);
+    const { totalTransferred, filledShops } = distributeEvenlyToShopBuffers(targets, budget);
+    state.run.carriedCash = Math.max(0, state.run.carriedCash - totalTransferred);
+    const totalAfter = totalBefore + totalTransferred;
 
     return {
-      transferred,
+      transferred: totalTransferred,
       spent: 0,
-      targetShop: chosenShop,
-      bufferAfter: state.run.shopBuffers[chosenShop.id],
-      bufferCap: chosenCap,
-      bufferFull: state.run.shopBuffers[chosenShop.id] >= chosenCap - 0.01,
+      targetShop: filledShops[filledShops.length - 1] ?? eligibleShops[eligibleShops.length - 1],
+      targetShops: filledShops,
+      bufferAfter: totalAfter,
+      bufferCap: totalCap,
+      bufferFull: totalAfter >= totalCap - 0.01,
       noShopUnlocked: false,
       newlyUnlocked: [],
       triggeredVictory: false,
@@ -1286,7 +1389,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     const entry = state.meta.shopAutomation[shopId];
     const key = SHOP_AUTO_STAGE_DEFS[stage].key;
     const level = entry[key] ?? 0;
-    if (level >= SHOP_AUTO_MAX_LEVEL) {
+    if (level >= getShopAutoStageMaxLevel(stage)) {
       return { ok: false, reason: 'max_level' };
     }
 
@@ -1317,7 +1420,13 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     state.run.flashSaleShopId = shop.id;
     state.run.flashSaleTimer = cfg.duration;
     state.run.flashSaleBonusClaimed = false;
-    return { ok: true, shop, duration: cfg.duration, multiplier: cfg.multiplier };
+    return {
+      ok: true,
+      shop,
+      duration: cfg.duration,
+      multiplier: cfg.multiplier,
+      cashbackBonus: cfg.cashbackBonus,
+    };
   }
 
   function triggerSpeziHype() {
@@ -1460,6 +1569,19 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     }
   }
 
+  function syncIncludedShopBands() {
+    if ((state.meta.permUpgrades.conveyorEG ?? 0) >= 1) {
+      if (!state.meta.shopAutomation.kiosk) {
+        state.meta.shopAutomation.kiosk = { stage1Level: 1, bufferLevel: 0, stage2Level: 0, stage3Level: 0 };
+      } else {
+        state.meta.shopAutomation.kiosk.stage1Level = Math.max(
+          1,
+          state.meta.shopAutomation.kiosk.stage1Level ?? 0,
+        );
+      }
+    }
+  }
+
   function buyPermUpgrade(upgradeId) {
     const def = PERM_UPGRADES[upgradeId];
     if (!def) return { ok: false, reason: 'unknown' };
@@ -1489,6 +1611,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     }
 
     state.meta.permUpgrades[upgradeId] = level + 1;
+    syncIncludedShopBands();
     syncHighestBillTier();
     applyMidRunTimeExtension(upgradeId, 1);
     save();
@@ -1527,6 +1650,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       state.meta.kronkorken -= totalCost;
     }
     state.meta.permUpgrades[upgradeId] = level + count;
+    syncIncludedShopBands();
     syncHighestBillTier();
     applyMidRunTimeExtension(upgradeId, count);
     save();
@@ -1790,6 +1914,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     pickupCash,
     spendCashAtShop,
     spendBotCashAtShop,
+    spendBotBufferAtShop,
     spendAutomationCash,
     autoUnloadAtBelt,
     autoUnloadAtElevator,

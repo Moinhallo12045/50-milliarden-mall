@@ -71,7 +71,7 @@ Alle 4 Äste entspringen mit einem Cashback-Einstiegsknoten am zentralen Kronkor
 #### Ast 4 – Automation & Crew (9 Knoten, Tiefe 5)
 | Stufe | Knoten | Währung | Effekt | Basis | Faktor | Max |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | EG-Fließbänder | Cashback | EG-Fließbänder & Band-Einwurfstation | 650 | 1,0 | 1 |
+| 1 | EG-Einwurf-Trichter | Cashback | Einwurf-Trichter inkl. Kiosk-Band & Band-/Kaufmaschinen-Infrastruktur EG; ×3 Abgabetempo pro Level | 650 | 2,8 | 5 |
 | 2 | 1.-OG-Geld-Aufzug | Cashback | Gläserner Aufzug & OG-Bänder | 4.500 | 1,0 | 1 |
 | 3 | Vollautomatik ab Van | Cashback | Rohrpost & Drohnen liefern ab Van (18 % Basis) | 24.000 | 1,0 | 1 |
 | 4 | Turbo-Rohrpost | Kronkorken | +45 % Tempo für Bänder, Aufzug & Drohnen | 7 | 2,15 | 5 |

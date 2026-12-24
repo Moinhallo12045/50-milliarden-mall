@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createAudioEngine } from '../src/audio.js';
 import {
   GOAL_AMOUNT,
+  LEGACY_KIOSK_STAGE1_BASE_COST,
   LOCKED_FIRST_BOT_NAME,
   MALL_PHANTOM_DELAY_BONUS,
   MALL_RELIC_IDS,
@@ -13,6 +14,10 @@ import {
   TRAFFIC_JAM_DELAY_PER_LEVEL,
   calculateLegacyV4Invested,
   calculateTotalInvested,
+  getFunnelFeederShare,
+  getFunnelUnloadRate,
+  getShopAutoStageCost,
+  getUpgradeCost,
 } from '../src/economy.js';
 import {
   SAVE_SLOT_COUNT,
@@ -155,7 +160,7 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
 
     const migrated = createGameState(storage);
     expect(migrated.tamperDetected).toBe(false);
-    expect(migrated.meta.version).toBe(9);
+    expect(migrated.meta.version).toBe(10);
     expect(migrated.migrationSummary?.migrated).toBe(true);
     expect(migrated.meta.botNames[0]).toBe('Thomas');
     expect(migrated.meta.botNames[1]).toBe('Huebi');
@@ -274,32 +279,60 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
 
     // Genug Cashback besorgen (Infra + Laden-Stufen)
     gs.spendBotCashAtShop('kiosk', 10_000_000);
-    expect(gs.buyPermUpgrade('conveyorEG').ok).toBe(true);
-    expect(gs.spendAutomationCash(1.0).spent).toBe(0);
-
-    // Ohne Laden-Stufe-1 transferiert der Trichter noch nichts
+    // Vor conveyorEG transferiert der Trichter noch nichts
     gs.pickupCash(2.0);
     expect(gs.run.carriedCash).toBeGreaterThan(0);
-    const noShopRes = gs.autoUnloadAtBelt(0.5);
-    expect(noShopRes.transferred).toBe(0);
-    expect(noShopRes.spent).toBe(0);
-    expect(noShopRes.noShopUnlocked).toBe(true);
+    const beforeInfra = gs.autoUnloadAtBelt(0.5);
+    expect(beforeInfra.transferred).toBe(0);
+    expect(beforeInfra.spent).toBe(0);
+    expect(beforeInfra.noShopUnlocked).toBe(true);
 
-    // Stufe 2 ist vor Stufe 1 gesperrt
-    expect(gs.buyShopAutoStage('kiosk', 2)).toMatchObject({ ok: false, reason: 'missing_prev_stage' });
+    expect(gs.buyPermUpgrade('conveyorEG').ok).toBe(true);
+    expect(gs.spendAutomationCash(1.0).spent).toBe(0);
+    // Kiosk-Band (Stufe 1) ist beim Kauf von conveyorEG Lv. 1 direkt inklusive!
+    expect(gs.meta.shopAutomation.kiosk.stage1Level).toBe(1);
+    expect(gs.buyShopAutoStage('kiosk', 1)).toMatchObject({ ok: false, reason: 'max_level' });
 
-    // STUFE 1 für Kiosk freischalten -> Band füllt 3D-Puffer, KAUFT aber NICHT!
-    expect(gs.buyShopAutoStage('kiosk', 4)).toMatchObject({ ok: false, reason: 'missing_prev_stage' });
-    expect(gs.buyShopAutoStage('kiosk', 1).ok).toBe(true);
-    expect(gs.buyShopAutoStage('kiosk', 4).ok).toBe(true); // Puffer-Ausbau pro Laden (Lv. 1)
+    // Stufe 2 ist an Läden ohne Band weiterhin gesperrt
+    expect(gs.buyShopAutoStage('sneaker', 2)).toMatchObject({ ok: false, reason: 'missing_prev_stage' });
+
+    // Puffer-Ausbau am Kiosk direkt verfügbar -> Band füllt 3D-Puffer, KAUFT aber NICHT!
+    expect(gs.buyShopAutoStage('kiosk', 4).ok).toBe(true);
     expect(gs.meta.shopAutomation.kiosk.bufferLevel).toBe(1);
     const runSpentBefore = gs.run.runSpent;
     const transferRes = gs.autoUnloadAtBelt(1.0);
-    expect(transferRes.transferred).toBeGreaterThan(0);
+    expect(transferRes.transferred).toBeCloseTo(getFunnelUnloadRate(gs.meta.permUpgrades), 4);
     expect(transferRes.spent).toBe(0);
     expect(gs.run.runSpent).toBe(runSpentBefore);
     expect(gs.run.shopBuffers.kiosk).toBeCloseTo(transferRes.transferred, 4);
     expect(gs.spendAutomationCash(1.0).spent).toBe(0);
+
+    // Trichter-Abgabegeschwindigkeit verdreifacht sich mit conveyorEG Lv. 1 -> Lv. 2 (unabhängig vom Laden)
+    expect(gs.buyPermUpgrade('conveyorEG').ok).toBe(true);
+    gs.pickupCash(5.0);
+    const lv2Res = gs.autoUnloadAtBelt(0.25);
+    expect(lv2Res.transferred).toBeCloseTo(getFunnelUnloadRate(gs.meta.permUpgrades) * 0.25, 4);
+    expect(lv2Res.transferred / 0.25).toBeCloseTo(transferRes.transferred * 3, 4);
+
+    // Gleichmäßige Verteilung auf mehrere angebundene Läden inkl. Überschuss-Weiterleitung (Water-Filling)
+    expect(gs.buyShopAutoStage('sneaker', 1).ok).toBe(true);
+    gs.run.shopBuffers.kiosk = 0;
+    gs.run.shopBuffers.sneaker = 0;
+    gs.run.carriedCash = 500;
+    const splitRes = gs.autoUnloadAtBelt(0.25);
+    expect(splitRes.transferred).toBeCloseTo(getFunnelUnloadRate(gs.meta.permUpgrades) * 0.25, 4);
+    expect(gs.run.shopBuffers.kiosk).toBeCloseTo(splitRes.transferred / 2, 4);
+    expect(gs.run.shopBuffers.sneaker).toBeCloseTo(splitRes.transferred / 2, 4);
+
+    // Ist der Kiosk-Puffer fast voll, fließt der Überschuss im selben Tick in Sneaker weiter
+    const kioskCap = 40 * 36 * 1.85; // baseSpendRate * 36 * bufferLevel(1)
+    gs.run.shopBuffers.kiosk = kioskCap - 20;
+    gs.run.shopBuffers.sneaker = 0;
+    gs.run.carriedCash = 500;
+    const overflowRes = gs.autoUnloadAtBelt(0.25);
+    expect(overflowRes.transferred).toBeCloseTo(getFunnelUnloadRate(gs.meta.permUpgrades) * 0.25, 4);
+    expect(gs.run.shopBuffers.kiosk).toBeCloseTo(kioskCap, 4);
+    expect(gs.run.shopBuffers.sneaker).toBeCloseTo(overflowRes.transferred - 20, 4);
 
     // Spieler kann den Puffer am Kiosk auch mit leerer Hand abkassieren!
     gs.run.carriedCash = 0;
@@ -307,20 +340,35 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
     expect(manualDrain.spentFromBuffer).toBeGreaterThan(0);
     expect(manualDrain.spent).toBeCloseTo(manualDrain.spentFromBuffer, 5);
 
+    // Laden-Kassierer (spendBotBufferAtShop) verkauft direkt aus dem Puffer (inkl. Flash-Sale-Bonus)
+    const bufBeforeCashier = gs.run.shopBuffers.sneaker;
+    const botSpentBefore = gs.run.botSpent;
+    const cashierRes = gs.spendBotBufferAtShop('sneaker', 50);
+    expect(cashierRes.spent).toBeCloseTo(50, 4);
+    expect(gs.run.shopBuffers.sneaker).toBeCloseTo(bufBeforeCashier - 50, 4);
+    expect(gs.run.botSpent).toBeCloseTo(botSpentBefore + 50, 4);
+    gs.run.shopBuffers.sneaker = 0;
+    expect(gs.spendBotBufferAtShop('sneaker', 50).spent).toBe(0);
+
     // STUFE 2 (Kaufmaschine am Band-Ende) kauft den restlichen Puffer automatisch aus!
     expect(gs.buyShopAutoStage('kiosk', 2).ok).toBe(true);
     const autoMachine = gs.spendAutomationCash(2.0);
     expect(autoMachine.machineSpent).toBeGreaterThan(0);
     expect(autoMachine.fullAutoSpent).toBe(0);
 
-    // OG-Aufzug + Stufe 1 für OG-Laden Supercar
+    // OG-Aufzug + Stufe 1 für OG-Laden Supercar (dieselbe Trichter-Rate trotz teurerem Laden!)
     expect(gs.buyPermUpgrade('moneyElevator').ok).toBe(true);
     expect(gs.buyShopAutoStage('supercar', 1).ok).toBe(true);
-    gs.pickupCash(2.0);
-    const ogTransfer = gs.autoUnloadAtElevator(0.5);
-    expect(ogTransfer.transferred).toBeGreaterThan(0);
+    gs.run.shopBuffers.kiosk = 0;
+    gs.run.shopBuffers.sneaker = 0;
+    gs.run.shopBuffers.supercar = 0;
+    gs.pickupCash(5.0);
+    const ogTransfer = gs.autoUnloadAtElevator(0.25);
+    expect(ogTransfer.transferred).toBeCloseTo(lv2Res.transferred, 4);
     expect(ogTransfer.spent).toBe(0);
-    expect(ogTransfer.targetShop.id).toBe('supercar');
+    expect(gs.run.shopBuffers.kiosk).toBeCloseTo(ogTransfer.transferred / 3, 4);
+    expect(gs.run.shopBuffers.sneaker).toBeCloseTo(ogTransfer.transferred / 3, 4);
+    expect(gs.run.shopBuffers.supercar).toBeCloseTo(ogTransfer.transferred / 3, 4);
 
     // STUFE 3 (Vollautomatik ab Van) erfordert fullAutomation & liefert/kauft selbst bei leerem Puffer!
     expect(gs.buyShopAutoStage('kiosk', 3)).toMatchObject({ ok: false, reason: 'missing_infra' });
@@ -330,6 +378,76 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
     const autoFull = gs.spendAutomationCash(1.0);
     expect(autoFull.fullAutoSpent).toBeGreaterThan(0);
     expect(autoFull.spent).toBeGreaterThan(0);
+
+    // Trichter-Zubringer (feedFunnelFromVan) verteilt gleichmäßig auf alle Läden ohne Stufe 3
+    gs.meta.permUpgrades.logisticsSpeed = 1;
+    gs.meta.permUpgrades.funnelFeeder = 1;
+    gs.run.shopBuffers.kiosk = 0;
+    gs.run.shopBuffers.sneaker = 0;
+    gs.run.shopBuffers.supercar = 0;
+    gs.spendAutomationCash(1.0);
+    const expectedFeederTotal =
+      getFunnelUnloadRate(gs.meta.permUpgrades) * getFunnelFeederShare(gs.meta.permUpgrades, 0);
+    expect(gs.run.shopBuffers.kiosk).toBe(0); // Kiosk hat aktive Stufe 3 -> übersprungen
+    expect(gs.run.shopBuffers.sneaker).toBeCloseTo(expectedFeederTotal / 2, 4);
+    expect(gs.run.shopBuffers.supercar).toBeCloseTo(expectedFeederTotal / 2, 4);
+  });
+
+  it('migrates signed v9 saves with stage1Level > 1 to stage1Level 1 and refunds excess cashback', () => {
+    const storage = createMemoryStorage();
+    const basePerms = Object.fromEntries(PERM_UPGRADE_IDS.map((id) => [id, 0]));
+    basePerms.conveyorEG = 1;
+    const v9ShopAuto = Object.fromEntries(
+      SHOPS.map((s) => [s.id, { stage1Level: 0, bufferLevel: 0, stage2Level: 0, stage3Level: 0 }]),
+    );
+    v9ShopAuto.kiosk.stage1Level = 4;
+    const expectedRefund =
+      getUpgradeCost(LEGACY_KIOSK_STAGE1_BASE_COST, 2.25, 1) +
+      getUpgradeCost(LEGACY_KIOSK_STAGE1_BASE_COST, 2.25, 2) +
+      getUpgradeCost(LEGACY_KIOSK_STAGE1_BASE_COST, 2.25, 3);
+    const v9Meta = {
+      version: 9,
+      kronkorken: 10,
+      cashback: 1_000,
+      runNumber: 3,
+      bestRunSpent: 50_000,
+      totalLifetimeSpent: 100_000,
+      victories: 0,
+      bestVictorySeconds: null,
+      muted: false,
+      volume: 0.75,
+      mouseSensitivity: 1.0,
+      highQuality: true,
+      fpsLimit: 60,
+      theme: 'dark',
+      inputMode: 'auto',
+      introSeen: true,
+      botNames: ['Thomas', 'Alina'],
+      botRoles: ['allrounder', 'allrounder'],
+      permUpgrades: basePerms,
+      shopAutomation: v9ShopAuto,
+      foundRelics: [],
+      discoveredShopIds: ['kiosk'],
+      highestBillTier: 0,
+      flashSalesClaimed: 0,
+      totalSlotSpins: 0,
+      secretEndingUnlocked: false,
+      seenEvents: [],
+    };
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        format: 'mall50b_v3',
+        data: v9Meta,
+        sig: computeSaveSignature(v9Meta),
+      }),
+    );
+
+    const gs = createGameState(storage);
+    expect(gs.tamperDetected).toBe(false);
+    expect(gs.meta.version).toBe(10);
+    expect(gs.meta.shopAutomation.kiosk.stage1Level).toBe(1);
+    expect(gs.meta.cashback).toBeCloseTo(1_000 + expectedRefund, 5);
   });
 
   it('prevents 0.01s instant-wins even at 100% maxed 38-node skilltree & Lv.5 per-shop automation (realistic endgame Sub-30s requires active play & buffs)', () => {
@@ -341,14 +459,14 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
       SHOPS.map((s) => [
         s.id,
         {
-          stage1Level: SHOP_AUTO_MAX_LEVEL,
+          stage1Level: 1,
           stage2Level: SHOP_AUTO_MAX_LEVEL,
           stage3Level: SHOP_AUTO_MAX_LEVEL,
         },
       ]),
     );
     const maxedMeta = {
-      version: 9,
+      version: 10,
       kronkorken: 0,
       cashback: 0,
       runNumber: 80,
@@ -503,7 +621,9 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
     expect(gs.buyPermUpgrade('speed').ok).toBe(true);
     expect(gs.buyPermUpgrade('sprintShoes').ok).toBe(true);
     expect(gs.buyPermUpgrade('conveyorEG').ok).toBe(true);
-    expect(gs.buyShopAutoStage('kiosk', 1).ok).toBe(true);
+    expect(gs.meta.shopAutomation.kiosk.stage1Level).toBe(1);
+    expect(gs.buyShopAutoStage('kiosk', 1)).toMatchObject({ ok: false, reason: 'max_level' });
+    expect(gs.buyShopAutoStage('kiosk', 4).ok).toBe(true); // 260 CB (kostenpflichtig)
 
     // VIP-Cashback-Karte erhöht dynamische Cashback-Quote direkt im Run
     expect(gs.buyPermUpgrade('checkout').ok).toBe(true);
@@ -554,6 +674,20 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
     expect(respec.refundedCashback).toBeGreaterThan(0);
     expect(gs.meta.shopAutomation.kiosk.stage1Level).toBe(0);
     expect(gs.meta.cashback).toBeGreaterThan(cbBeforeRespec);
+    // Respec erstattet kein Extra-Cashback für das inklusive Kiosk-Band (Stufe 1)
+    const storage2 = createMemoryStorage();
+    const gs2 = createGameState(storage2);
+    gs2.startNewRun();
+    gs2.spendBotCashAtShop('kiosk', 10_000); // 1.000 CB
+    gs2.finishRunToPrestige('police');
+    const cbStart = gs2.meta.cashback;
+    expect(gs2.buyPermUpgrade('conveyorEG').ok).toBe(true); // 650 CB, inkl. Kiosk-Band
+    expect(gs2.meta.shopAutomation.kiosk.stage1Level).toBe(1);
+    const respec2 = gs2.respecPermUpgrades();
+    expect(respec2.ok).toBe(true);
+    expect(respec2.refundedCashback).toBe(650);
+    expect(gs2.meta.cashback).toBeCloseTo(cbStart, 5);
+    expect(gs2.meta.shopAutomation.kiosk.stage1Level).toBe(0);
   });
 
   it('handles Turbo Overclock, Gold Case Magnet & 0% volume persistence accurately', () => {
@@ -623,6 +757,7 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
     const cbBefore = gs.meta.cashback;
     const sale = gs.triggerFlashSale('kiosk');
     expect(sale.ok).toBe(true);
+    expect(sale.cashbackBonus).toBeCloseTo(0.6, 5);
     gs.pickupCash(3.0);
     const spend = gs.spendCashAtShop('kiosk', 0.5);
     expect(spend.spent).toBeGreaterThan(0);
@@ -660,10 +795,10 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
     expect(gs.phase).toBe('secretEnding');
     expect(gs.meta.secretEndingUnlocked).toBe(true);
 
-    // Persistenz in v9 nach Reload prüfen (inkl. Upgrade-Kompatibilität)
+    // Persistenz in v10 nach Reload prüfen (inkl. Upgrade-Kompatibilität)
     const reloaded = createGameState(storage);
     expect(reloaded.tamperDetected).toBe(false);
-    expect(reloaded.meta.version).toBe(9);
+    expect(reloaded.meta.version).toBe(10);
     expect(reloaded.meta.foundRelics).toHaveLength(5);
     expect(reloaded.meta.secretEndingUnlocked).toBe(true);
     expect(reloaded.meta.flashSalesClaimed).toBe(1);
@@ -811,6 +946,19 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
 
     expect(reloaded.setAllBotRoles('egOnly')).toBe(true);
     expect(reloaded.meta.botRoles.every((r) => r === 'egOnly')).toBe(true);
+
+    // Trichter-Füller-Bot füllt den Kiosk-Puffer schon ohne den Tier-5-Knoten `funnelFeeder`
+    reloaded.meta.permUpgrades.funnelFeeder = 0;
+    reloaded.meta.shopAutomation.kiosk.stage1Level = 1;
+    reloaded.run.shopBuffers.kiosk = 0;
+    expect(reloaded.setBotRole(0, 'funnelFeeder')).toBe(true);
+    reloaded.spendAutomationCash(1.0);
+    expect(reloaded.run.shopBuffers.kiosk).toBeCloseTo(
+      getFunnelUnloadRate(reloaded.meta.permUpgrades) *
+        getFunnelFeederShare(reloaded.meta.permUpgrades, 1),
+      4,
+    );
+
     reloaded.wipeSlot(1);
     expect(reloaded.meta.botRoles[0]).toBe('allrounder');
     expect(reloaded.meta.inputMode).toBe('touch');

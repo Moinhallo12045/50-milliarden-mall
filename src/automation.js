@@ -225,6 +225,7 @@ function buildWallStripGeometry(pts, offset, yBottom, yTop) {
 const TUNNEL_HEIGHT = 0.085;
 const CHANNEL_RECESS = 0.2;
 const CHANNEL_HALF_WIDTH = 0.375;
+export const JUNCTION_HALF = 0.365;
 const MASK_PX_PER_M = 48;
 let tunnelWallMat = null;
 let tunnelRimMat = null;
@@ -254,7 +255,7 @@ function buildTrackGeometry(points, floorY, beltMat, railMat, rollerMat, glassCo
   const y = floorY - recess;
   const tunnelTop = recess > 0 ? floorY : floorY + TUNNEL_HEIGHT;
   const group = new THREE.Group();
-  const { pts, corners } = subdivideRoundedPath(points, 0.78, 6);
+  const { pts, corners } = subdivideRoundedPath(points, 0.85, 10);
   const segments = [];
   let totalLength = 0;
 
@@ -342,6 +343,8 @@ function buildTrackGeometry(points, floorY, beltMat, railMat, rollerMat, glassCo
   return { group, segments, totalLength, samplePoint, pts };
 }
 
+const J = JUNCTION_HALF;
+
 const EG_BELT_ROUTES = [
   {
     id: 'vanFeeder',
@@ -350,8 +353,8 @@ const EG_BELT_ROUTES = [
     y: 0,
     points: [
       [-2.5, 2.2],
-      [0.0, -1.2],
-      [0.0, -4.2],
+      [-0.8, -0.5],
+      [0.0, -3.7],
     ],
   },
   {
@@ -360,8 +363,21 @@ const EG_BELT_ROUTES = [
     requiresElevator: true,
     y: 0,
     points: [
-      [0.0, -4.2],
+      [0.0, -4.7],
       [0.0, -18.5],
+    ],
+  },
+  {
+    id: 'egRightTrunk',
+    shopId: null,
+    trunkFor: ['kiosk', 'electronics'],
+    y: 0,
+    points: [
+      [0.6, -4.2],
+      [1.55, -3.25],
+      [1.55, -0.75],
+      [7.4, -0.75],
+      [7.4, -8.0 + J],
     ],
   },
   {
@@ -369,25 +385,8 @@ const EG_BELT_ROUTES = [
     shopId: 'kiosk',
     y: 0,
     points: [
-      [0.0, -4.2],
-      [1.4, -4.2],
-      [1.4, -1.2],
-      [7.4, -1.2],
-      [7.4, -8.0],
+      [7.4 + J, -8.0],
       [12.2, -8.0],
-    ],
-  },
-  {
-    id: 'sneaker',
-    shopId: 'sneaker',
-    y: 0,
-    points: [
-      [0.0, -4.2],
-      [-1.4, -4.2],
-      [-1.4, -1.2],
-      [-7.4, -1.2],
-      [-7.4, -18.0],
-      [-12.2, -18.0],
     ],
   },
   {
@@ -395,9 +394,31 @@ const EG_BELT_ROUTES = [
     shopId: 'electronics',
     y: 0,
     points: [
-      [7.4, -8.0],
+      [7.4, -8.0 - J],
       [7.4, -30.0],
       [12.2, -30.0],
+    ],
+  },
+  {
+    id: 'egLeftTrunk',
+    shopId: null,
+    trunkFor: ['sneaker', 'gucci'],
+    y: 0,
+    points: [
+      [-0.6, -4.2],
+      [-1.55, -3.25],
+      [-1.55, -0.75],
+      [-7.4, -0.75],
+      [-7.4, -18.0 + J],
+    ],
+  },
+  {
+    id: 'sneaker',
+    shopId: 'sneaker',
+    y: 0,
+    points: [
+      [-7.4 - J, -18.0],
+      [-12.2, -18.0],
     ],
   },
   {
@@ -405,7 +426,7 @@ const EG_BELT_ROUTES = [
     shopId: 'gucci',
     y: 0,
     points: [
-      [-7.4, -18.0],
+      [-7.4, -18.0 - J],
       [-7.4, -42.0],
       [-12.2, -42.0],
     ],
@@ -414,27 +435,33 @@ const EG_BELT_ROUTES = [
 
 const OG_BELT_ROUTES = [
   {
+    id: 'ogTrunk',
+    shopId: null,
+    trunkFor: ['supercar', 'island', 'space'],
+    y: WORLD_CONFIG.floor2Y,
+    points: [
+      [0.0, -20.8],
+      [0.0, -23.1 + J],
+    ],
+  },
+  {
+    id: 'ogRightTrunk',
+    shopId: null,
+    trunkFor: ['supercar', 'space'],
+    y: WORLD_CONFIG.floor2Y,
+    points: [
+      [0.0 + J, -23.1],
+      [7.4, -23.1],
+      [7.4, -32.0 + J],
+    ],
+  },
+  {
     id: 'supercar',
     shopId: 'supercar',
     y: WORLD_CONFIG.floor2Y,
     points: [
-      [0.0, -20.8],
-      [0.0, -23.1],
-      [7.4, -23.1],
-      [7.4, -32.0],
+      [7.4 + J, -32.0],
       [12.2, -32.0],
-    ],
-  },
-  {
-    id: 'island',
-    shopId: 'island',
-    y: WORLD_CONFIG.floor2Y,
-    points: [
-      [0.0, -20.8],
-      [0.0, -23.1],
-      [-7.4, -23.1],
-      [-7.4, -38.0],
-      [-12.2, -38.0],
     ],
   },
   {
@@ -442,13 +469,213 @@ const OG_BELT_ROUTES = [
     shopId: 'space',
     y: WORLD_CONFIG.floor2Y,
     points: [
-      [7.4, -32.0],
+      [7.4, -32.0 - J],
       [7.4, -46.8],
       [0.0, -46.8],
       [0.0, -52.4],
     ],
   },
+  {
+    id: 'island',
+    shopId: 'island',
+    y: WORLD_CONFIG.floor2Y,
+    points: [
+      [0.0 - J, -23.1],
+      [-7.4, -23.1],
+      [-7.4, -38.0],
+      [-12.2, -38.0],
+    ],
+  },
 ];
+
+const JUNCTION_DEFS = [
+  {
+    id: 'junc_eg_right',
+    x: 7.4,
+    z: -8.0,
+    floorY: 0,
+    isUpper: false,
+    accentHex: '#38bdf8',
+  },
+  {
+    id: 'junc_eg_left',
+    x: -7.4,
+    z: -18.0,
+    floorY: 0,
+    isUpper: false,
+    accentHex: '#38bdf8',
+  },
+  {
+    id: 'junc_og_center',
+    x: 0.0,
+    z: -23.1,
+    floorY: WORLD_CONFIG.floor2Y,
+    isUpper: true,
+    accentHex: '#facc15',
+  },
+  {
+    id: 'junc_og_right',
+    x: 7.4,
+    z: -32.0,
+    floorY: WORLD_CONFIG.floor2Y,
+    isUpper: true,
+    accentHex: '#facc15',
+  },
+];
+
+export const BELT_NETWORK_LAYOUT = {
+  egRoutes: EG_BELT_ROUTES,
+  ogRoutes: OG_BELT_ROUTES,
+  junctions: JUNCTION_DEFS,
+};
+
+/**
+ * Berechnet für jede Weichen-Kammer, ob sie sichtbar ist und welche der 4 Anschluss-Seiten offen sind.
+ */
+export function computeJunctionOpenSides(id, vis = {}) {
+  if (id === 'junc_eg_right') {
+    const east = Boolean(vis.kiosk);
+    const north = Boolean(vis.electronics);
+    return { visible: east || north, north, south: east || north, east, west: false };
+  }
+  if (id === 'junc_eg_left') {
+    const west = Boolean(vis.sneaker);
+    const north = Boolean(vis.gucci);
+    return { visible: west || north, north, south: west || north, east: false, west };
+  }
+  if (id === 'junc_og_center') {
+    const east = Boolean(vis.supercar || vis.space);
+    const west = Boolean(vis.island);
+    return { visible: east || west, north: false, south: east || west, east, west };
+  }
+  if (id === 'junc_og_right') {
+    const east = Boolean(vis.supercar);
+    const north = Boolean(vis.space);
+    return { visible: east || north, north, south: east || north, east, west: false };
+  }
+  return { visible: false, north: false, south: false, east: false, west: false };
+}
+
+/**
+ * Erstellt eine bündige Glas-Weichen-Kammer (T-Kreuzung) mit drehender Messing-Verteilerscheibe,
+ * dynamisch ausblendbaren Seitenwänden und leuchtenden Richtungs-Chevrons unter Sicherheitsglas.
+ */
+function buildJunctionGeometry({ x, z, floorY, recess, accentHex, glassCoverMat, goldMat, chromeMat }) {
+  const y = floorY - recess;
+  const tunnelTop = recess > 0 ? floorY : floorY + TUNNEL_HEIGHT;
+  const { wall, rim } = getTunnelMaterials();
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  group.visible = false;
+
+  const baseMat = new THREE.MeshStandardMaterial({
+    color: '#0f172a',
+    metalness: 0.45,
+    roughness: 0.45,
+  });
+  const basePlate = new THREE.Mesh(
+    new THREE.BoxGeometry(JUNCTION_HALF * 2, 0.012, JUNCTION_HALF * 2),
+    baseMat,
+  );
+  basePlate.position.set(0, y + 0.002, 0);
+  basePlate.receiveShadow = true;
+  group.add(basePlate);
+
+  // Drehende Messing-Verteilerscheibe auf dem Kammer-Boden
+  const turntableGroup = new THREE.Group();
+  turntableGroup.position.set(0, y + 0.012, 0);
+  const disk = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.28, 0.008, 24), baseMat);
+  const spokeA = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.006, 0.045), goldMat);
+  spokeA.position.y = 0.005;
+  const spokeB = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.006, 0.46), goldMat);
+  spokeB.position.y = 0.005;
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.016, 14), goldMat);
+  hub.position.y = 0.006;
+  turntableGroup.add(disk, spokeA, spokeB, hub);
+  group.add(turntableGroup);
+
+  // 4 dynamische Seitenabschlüsse (werden ausgeblendet, sobald ein Tunnel an dieser Seite anschließt)
+  const wallH = Math.max(0.02, tunnelTop - y);
+  const sides = {};
+  const sideConfigs = [
+    ['north', 0, -JUNCTION_HALF, 0],
+    ['south', 0, JUNCTION_HALF, Math.PI],
+    ['east', JUNCTION_HALF, 0, -Math.PI / 2],
+    ['west', -JUNCTION_HALF, 0, Math.PI / 2],
+  ];
+  for (const [dir, sx, sz, rotY] of sideConfigs) {
+    const sg = new THREE.Group();
+    sg.position.set(sx, 0, sz);
+    sg.rotation.y = rotY;
+    const wMesh = new THREE.Mesh(new THREE.PlaneGeometry(JUNCTION_HALF * 2, wallH), wall);
+    wMesh.position.set(0, y + wallH / 2, 0);
+    const rMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(JUNCTION_HALF * 2 + 0.044, 0.012, 0.044),
+      rim,
+    );
+    rMesh.position.set(0, tunnelTop + 0.004, 0);
+    const cMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(JUNCTION_HALF * 2, 0.012, 0.056),
+      chromeMat,
+    );
+    cMesh.position.set(0, y + 0.014, 0);
+    sg.add(wMesh, rMesh, cMesh);
+    group.add(sg);
+    sides[dir] = sg;
+  }
+
+  // 4 dezente Richtungs-Chevrons auf dem Kammer-Boden (nur auf aktiven Ausgängen sichtbar)
+  const arrowShape = new THREE.Shape();
+  arrowShape.moveTo(0, 0.11);
+  arrowShape.lineTo(0.095, -0.04);
+  arrowShape.lineTo(0.04, -0.04);
+  arrowShape.lineTo(0, 0.025);
+  arrowShape.lineTo(-0.04, -0.04);
+  arrowShape.lineTo(-0.095, -0.04);
+  arrowShape.closePath();
+  const arrowGeo = new THREE.ShapeGeometry(arrowShape);
+  const arrowMat = new THREE.MeshBasicMaterial({
+    color: accentHex,
+    transparent: true,
+    opacity: 0.9,
+    side: THREE.DoubleSide,
+  });
+  const arrows = {};
+  const arrowConfigs = [
+    ['north', 0, -0.23, 0],
+    ['south', 0, 0.23, Math.PI],
+    ['east', 0.23, 0, -Math.PI / 2],
+    ['west', -0.23, 0, Math.PI / 2],
+  ];
+  for (const [dir, ax, az, rotZ] of arrowConfigs) {
+    const aMesh = new THREE.Mesh(arrowGeo, arrowMat);
+    aMesh.rotation.x = -Math.PI / 2;
+    aMesh.rotation.z = rotZ;
+    aMesh.position.set(ax, y + 0.016, az);
+    aMesh.visible = false;
+    group.add(aMesh);
+    arrows[dir] = aMesh;
+  }
+
+  // 4 winzige Messing-Eckbolzen für saubere Abschlüsse
+  const boltGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.014, 10);
+  for (const bx of [-JUNCTION_HALF, JUNCTION_HALF]) {
+    for (const bz of [-JUNCTION_HALF, JUNCTION_HALF]) {
+      const bolt = new THREE.Mesh(boltGeo, goldMat);
+      bolt.position.set(bx, tunnelTop + 0.004, bz);
+      group.add(bolt);
+    }
+  }
+
+  // Bündiges Sicherheitsglas-Dach
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.71, 0.71), glassCoverMat);
+  glass.rotation.x = -Math.PI / 2;
+  glass.position.set(0, tunnelTop - (recess > 0 ? 0.002 : 0), 0);
+  glass.renderOrder = 2;
+  group.add(glass);
+
+  return { group, turntableGroup, sides, arrows };
+}
 
 export function createAutomationSystem(scene) {
   const root = new THREE.Group();
@@ -730,34 +957,6 @@ export function createAutomationSystem(scene) {
   );
   root.add(beltHubGroup);
 
-  // Stufe 2 Funktions-Visual: Leuchtende 3D-Verteiler-Weichen an den EG-Abzweigungen (Elektronik & Gucci)
-  const splitterGroup = new THREE.Group();
-  splitterGroup.visible = false;
-  const splitterBeaconMat = new THREE.MeshStandardMaterial({
-    color: '#facc15',
-    emissive: '#eab308',
-    emissiveIntensity: 1.35,
-    roughness: 0.2,
-  });
-  const splitterSpinners = [];
-  for (const [sx, sz] of [
-    [7.4, -8.0],
-    [-7.4, -18.0],
-  ]) {
-    const sg = new THREE.Group();
-    sg.position.set(sx, 0, sz);
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 1.2, 12), hopperFrameMat);
-    post.position.set(sx > 0 ? -0.62 : 0.62, 0.6, 0);
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.08, 12), goldMat);
-    collar.position.set(sx > 0 ? -0.62 : 0.62, 1.22, 0);
-    const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), splitterBeaconMat);
-    beacon.position.set(sx > 0 ? -0.62 : 0.62, 1.44, 0);
-    sg.add(post, collar, beacon);
-    splitterGroup.add(sg);
-    splitterSpinners.push(beacon);
-  }
-  root.add(splitterGroup);
-
   // =========================================================================
   // 2. DYNAMIC 3D CONVEYOR BELT NETWORKS (EG & OG) WITH MOVING CASH CRATES
   // =========================================================================
@@ -832,6 +1031,22 @@ export function createAutomationSystem(scene) {
     ...instantiateBelts(EG_BELT_ROUTES, egBeltMat, false),
     ...instantiateBelts(OG_BELT_ROUTES, ogBeltMat, true),
   ];
+
+  // Bündige Glas-Weichen-Kammern an allen 4 T-Kreuzungen (EG & OG)
+  const junctions = JUNCTION_DEFS.map((def) => {
+    const built = buildJunctionGeometry({
+      x: def.x,
+      z: def.z,
+      floorY: def.floorY,
+      recess: def.isUpper ? 0 : CHANNEL_RECESS,
+      accentHex: def.accentHex,
+      glassCoverMat: channelGlassMat,
+      goldMat,
+      chromeMat,
+    });
+    root.add(built.group);
+    return { ...def, built };
+  });
 
   // =========================================================================
   // 2B. PRO-LADEN 3D-FUNKTIONS-VISUALS: PUFFER (ST. 1), KAUFMASCHINE (ST. 2), DROHNEN-KOPF (ST. 3)
@@ -1105,7 +1320,6 @@ export function createAutomationSystem(scene) {
     car.position.y = elevY;
     palletInst.visible = false;
     palletInst.count = 0;
-    splitterGroup.visible = false;
     fullAutoGroup.visible = false;
     quantumGroup.visible = false;
     beltHubGroup.visible = false;
@@ -1114,6 +1328,9 @@ export function createAutomationSystem(scene) {
     deliveryPopupTimer = 0;
     for (const b of allBelts) {
       b.built.group.visible = false;
+    }
+    for (const j of junctions) {
+      j.built.group.visible = false;
     }
     repaintFloorMask();
     for (const rig of Object.values(shopRigs)) {
@@ -1183,15 +1400,6 @@ export function createAutomationSystem(scene) {
       beltFill.material.opacity = inBeltZone ? 0.36 : 0.14 + Math.sin(animTime * 4) * 0.04;
       hopperArchLedMat.color.set(hubColor);
       hopperArchLedMat.emissive.set(hubColor);
-    }
-
-    // Stufe 2: EG-Verteiler-Weichen animieren
-    splitterGroup.visible = elevatorActive;
-    if (elevatorActive) {
-      for (let si = 0; si < splitterSpinners.length; si++) {
-        splitterSpinners[si].rotation.y += dt * (hasCashFlow ? 3.8 : 1.1);
-        splitterSpinners[si].position.y = 1.44 + Math.sin(animTime * 4 + si) * 0.06;
-      }
     }
 
     // Stufe 4: Quanten-Transfer-Ringe animieren
@@ -1317,21 +1525,31 @@ export function createAutomationSystem(scene) {
     if (beltsActive) egBeltTex.offset.y -= beltDelta;
     if (elevatorActive) ogBeltTex.offset.y -= beltDelta;
 
-    const anyEgStage1 = SHOPS.some(
-      (s) => s.floor === 1 && (shopAutomation?.[s.id]?.stage1Level ?? 0) >= 1,
-    );
-    const anyOgStage1 = SHOPS.some(
-      (s) => s.floor === 2 && (shopAutomation?.[s.id]?.stage1Level ?? 0) >= 1,
-    );
-    splitterGroup.visible = beltsActive && anyEgStage1 && (
-      (shopAutomation?.electronics?.stage1Level ?? 0) >= 1 ||
-      (shopAutomation?.gucci?.stage1Level ?? 0) >= 1
-    );
+    const shopVis = {};
+    for (const shop of SHOPS) {
+      const floorActive = shop.floor === 1 ? beltsActive : elevatorActive;
+      shopVis[shop.id] =
+        floorActive &&
+        unlockedShopIds.includes(shop.id) &&
+        (shopAutomation?.[shop.id]?.stage1Level ?? 0) >= 1;
+    }
+    const anyOgBeltVis = Boolean(shopVis.supercar || shopVis.island || shopVis.space);
+
+    // Bündige Glas-Weichen-Kammern & dynamische Seitenwände synchronisieren
+    for (const j of junctions) {
+      const state = computeJunctionOpenSides(j.id, shopVis);
+      j.built.group.visible = state.visible;
+      if (!state.visible) continue;
+      for (const dir of ['north', 'south', 'east', 'west']) {
+        j.built.sides[dir].visible = !state[dir];
+        j.built.arrows[dir].visible = Boolean(state[dir] && dir !== 'south');
+      }
+      j.built.turntableGroup.rotation.y += dt * (hasCashFlow ? 2.4 : 0.45) * speedMult;
+    }
 
     let activeCrateCount = 0;
     for (let bi = 0; bi < allBelts.length; bi++) {
       const belt = allBelts[bi];
-      const shopUnlocked = belt.shopId === null || unlockedShopIds.includes(belt.shopId);
       const shopAuto = belt.shopId ? shopAutomation?.[belt.shopId] : null;
       const s1 = shopAuto?.stage1Level ?? 0;
       const s2 = shopAuto?.stage2Level ?? 0;
@@ -1341,11 +1559,11 @@ export function createAutomationSystem(scene) {
       if (belt.fullAutoOnly) {
         visible = fullAutoActive;
       } else if (belt.id === 'hubToElevator') {
-        visible = elevatorActive && anyOgStage1;
-      } else if (belt.isUpper) {
-        visible = elevatorActive && shopUnlocked && s1 >= 1;
-      } else {
-        visible = beltsActive && shopUnlocked && s1 >= 1;
+        visible = elevatorActive && anyOgBeltVis;
+      } else if (Array.isArray(belt.trunkFor)) {
+        visible = belt.trunkFor.some((id) => shopVis[id]);
+      } else if (belt.shopId) {
+        visible = Boolean(shopVis[belt.shopId]);
       }
       belt.built.group.visible = visible;
 
@@ -1432,7 +1650,11 @@ export function createAutomationSystem(scene) {
   function repaintFloorMask() {
     if (!floorMaskCanvas) return;
     const visibleBelts = allBelts.filter((b) => !b.isUpper && b.built.group.visible);
-    const key = visibleBelts.map((b) => b.id).join('|');
+    const visibleJunctions = junctions.filter((j) => !j.isUpper && j.built.group.visible);
+    const key = [
+      ...visibleBelts.map((b) => b.id),
+      ...visibleJunctions.map((j) => j.id),
+    ].join('|');
     if (key === floorMaskKey) return;
     floorMaskKey = key;
     const ctx = floorMaskCanvas.getContext('2d');
@@ -1441,6 +1663,7 @@ export function createAutomationSystem(scene) {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, w, h);
     ctx.strokeStyle = '#000000';
+    ctx.fillStyle = '#000000';
     ctx.lineWidth = CHANNEL_HALF_WIDTH * 2 * MASK_PX_PER_M;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'butt';
@@ -1453,6 +1676,14 @@ export function createAutomationSystem(scene) {
         else ctx.lineTo(px, pz);
       });
       ctx.stroke();
+    }
+    // Weichen-Kammern bündig aus dem Marmorboden ausschneiden
+    const halfPxX = (CHANNEL_HALF_WIDTH / FLOOR_W) * w;
+    const halfPxZ = (CHANNEL_HALF_WIDTH / FLOOR_D) * h;
+    for (const j of visibleJunctions) {
+      const px = ((j.x + FLOOR_W / 2) / FLOOR_W) * w;
+      const pz = ((j.z - FLOOR_CENTER_Z + FLOOR_D / 2) / FLOOR_D) * h;
+      ctx.fillRect(px - halfPxX, pz - halfPxZ, halfPxX * 2, halfPxZ * 2);
     }
     floorMaskTex.needsUpdate = true;
   }

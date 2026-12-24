@@ -6,6 +6,8 @@ export const MALL_PHANTOM_DELAY_BONUS = 60; // Sekunden Bonus (Mall-Phantom)
 export const CASHBACK_RATE = 0.1; // 10 % Basis-Cashback auf alle Ausgaben
 export const BASE_CARRY_CAPACITY = 500; // 500 Huebenthaler Start-Kapazität
 export const BASE_PICKUP_RATE = 260; // Basis-Aufhebe-Rate (Huebenthaler / Sek.)
+export const BASE_FUNNEL_UNLOAD_RATE = 350; // Basis-Abgabe-Rate am Einwurf-Trichter (Huebenthaler / Sek.)
+export const FUNNEL_UNLOAD_LEVEL_FACTOR = 3.0; // ×3 Trichter-Tempo pro Level von „EG-Einwurf-Trichter“
 export const BASE_WALK_SPEED = 6; // 6 m/s
 export const SPRINT_MULTIPLIER = 1.48;
 export const ESCALATOR_SPEED = 4.5; // Förderband-Tempo (m/s): Rechts hoch (-Z), Links runter (+Z)
@@ -148,10 +150,17 @@ export const BOT_ROLES = {
   },
   funnelFeeder: {
     id: 'funnelFeeder',
-    label: 'Trichter-Zubringer',
-    shortLabel: 'Zubringer',
+    label: 'Trichter-Füller',
+    shortLabel: 'Trichter',
     icon: '🚚',
-    desc: 'Befüllt vom Geldtransporter aus automatisch den Einwurf-Trichter (braucht den Knoten „Trichter-Zubringer“).',
+    desc: 'Befüllt vom Geldtransporter aus automatisch den Einwurf-Trichter (+4 % Trichter-Tempo je Bot).',
+  },
+  shopCashier: {
+    id: 'shopCashier',
+    label: 'Laden-Kassierer',
+    shortLabel: 'Kassierer',
+    icon: '🏪',
+    desc: 'Bleibt an Läden mit gefülltem Band-Puffer und kassiert dort direkt ab, ohne zum Transporter zurückzulaufen.',
   },
 };
 
@@ -175,6 +184,39 @@ export function selectBotTargetShop(roleId, runSpent, activeFlashSaleShopId = nu
   if (roleId === 'ogOnly') {
     const ogShops = unlocked.filter((s) => s.floor === 2);
     return ogShops.length > 0 ? ogShops[ogShops.length - 1] : unlocked[unlocked.length - 1];
+  }
+
+  return unlocked[unlocked.length - 1];
+}
+
+export function selectCashierTargetShop(
+  runSpent,
+  shopBuffers = null,
+  shopAutomation = null,
+  activeFlashSaleShopId = null,
+) {
+  const unlocked = SHOPS.filter((s) => isShopUnlocked(s, runSpent));
+  if (unlocked.length === 0) return SHOPS[0];
+
+  if (activeFlashSaleShopId) {
+    const saleShop = unlocked.find((s) => s.id === activeFlashSaleShopId);
+    if (saleShop && (shopBuffers?.[saleShop.id] ?? 0) > 0.01) {
+      return saleShop;
+    }
+  }
+
+  for (let i = unlocked.length - 1; i >= 0; i--) {
+    const shop = unlocked[i];
+    if ((shopBuffers?.[shop.id] ?? 0) > 0.01) {
+      return shop;
+    }
+  }
+
+  for (let i = unlocked.length - 1; i >= 0; i--) {
+    const shop = unlocked[i];
+    if ((shopAutomation?.[shop.id]?.stage1Level ?? 0) >= 1) {
+      return shop;
+    }
   }
 
   return unlocked[unlocked.length - 1];
@@ -970,10 +1012,10 @@ export const PERM_UPGRADES = {
     parentId: null,
     x: 804,
     y: 444,
-    effectLabel: 'Baut den zentralen Einwurf-Trichter & schaltet Stufe 1 (Band) + Stufe 2 (Kaufmaschine) pro EG-Laden frei',
+    effectLabel: 'Lv. 1 baut den Einwurf-Trichter inkl. Kiosk-Band & schaltet Bänder + Kaufmaschinen pro EG-Laden frei • weitere Level: ×3 Abgabetempo am Trichter (max. Lv. 5, unabhängig von Läden)',
     baseCost: 650,
-    factor: 1.0,
-    maxLevel: 1,
+    factor: 2.8,
+    maxLevel: 5,
   },
   moneyElevator: {
     id: 'moneyElevator',
@@ -1034,7 +1076,7 @@ export const PERM_UPGRADES = {
     parentId: 'logisticsSpeed',
     x: 100,
     y: 368,
-    effectLabel: 'Befüllt den Einwurf-Trichter automatisch vom Geldtransporter: +6 % Band-Tempo pro Level (max. Lv. 5) • schaltet die Crew-Aufgabe „Trichter-Zubringer“ frei',
+    effectLabel: 'Befüllt den Einwurf-Trichter auch ohne Bots automatisch vom Geldtransporter: +6 % Trichter-Tempo pro Level (max. Lv. 5)',
     baseCost: 9,
     factor: 2.2,
     maxLevel: 5,
@@ -1452,6 +1494,7 @@ export function getFlashSaleConfig(permUpgrades = null) {
     spawnMinSec: hasSyn ? 17 : FLASH_SALE_SPAWN_MIN_SEC,
     spawnMaxSec: hasSyn ? 26 : FLASH_SALE_SPAWN_MAX_SEC,
     bonusKronkorken: hasSyn ? 2 : 0,
+    cashbackBonus: FLASH_SALE_CASHBACK_BONUS + (hasSyn ? 0.35 : 0),
   };
 }
 
@@ -1549,13 +1592,16 @@ export function isFunnelFeederUnlocked(permUpgrades) {
   return (permUpgrades?.funnelFeeder ?? 0) >= 1;
 }
 
-/** Anteil am Band-Tempo, den der Trichter-Zubringer automatisch einwirft (Skill + Zubringer-Bots). */
+/** Anteil am Trichter-Tempo, den Trichter-Füller-Bots (ab EG-Trichter) & der Skill automatisch einwerfen. */
 export function getFunnelFeederShare(permUpgrades, feederBots = 0) {
-  if (!isFunnelFeederUnlocked(permUpgrades)) return 0;
-  const share =
-    (permUpgrades.funnelFeeder ?? 0) * FUNNEL_FEEDER_SHARE_PER_LEVEL +
-    Math.max(0, feederBots) * FUNNEL_FEEDER_SHARE_PER_BOT * getBotEfficiencyMultiplier(permUpgrades);
-  return Math.min(FUNNEL_FEEDER_MAX_SHARE, share);
+  const skillLv = Math.max(0, Math.floor(permUpgrades?.funnelFeeder ?? 0));
+  const hasFunnel = (permUpgrades?.conveyorEG ?? 0) >= 1;
+  const botShare =
+    (hasFunnel || skillLv >= 1) && feederBots > 0
+      ? Math.max(0, feederBots) * FUNNEL_FEEDER_SHARE_PER_BOT * getBotEfficiencyMultiplier(permUpgrades)
+      : 0;
+  const skillShare = skillLv * FUNNEL_FEEDER_SHARE_PER_LEVEL;
+  return Math.min(FUNNEL_FEEDER_MAX_SHARE, skillShare + botShare);
 }
 
 export function getBotEfficiencyMultiplier(permUpgrades) {
@@ -1606,14 +1652,16 @@ export const SHOP_AUTO_STAGE_DEFS = {
   1: {
     stage: 1,
     key: 'stage1Level',
+    maxLevel: 1,
     name: 'Band (Trichter → Laden)',
     shortName: '1. Band',
     icon: '➡️',
-    desc: 'Transportiert Geld vom Trichter in den 3D-Laden-Puffer (noch kein Kauf). Upgrades erhöhen das Band-Tempo.',
+    desc: 'Verbindet den Laden mit dem Einwurf-Trichter und richtet den 3D-Laden-Puffer ein (Einmal-Bau; Abgabetempo über „EG-Einwurf-Trichter“ im Skilltree).',
   },
   4: {
     stage: 4,
     key: 'bufferLevel',
+    maxLevel: SHOP_AUTO_MAX_LEVEL,
     name: 'Laden-Puffer',
     shortName: 'Puffer',
     icon: '📦',
@@ -1622,6 +1670,7 @@ export const SHOP_AUTO_STAGE_DEFS = {
   2: {
     stage: 2,
     key: 'stage2Level',
+    maxLevel: SHOP_AUTO_MAX_LEVEL,
     name: 'Kaufmaschine am Ende',
     shortName: '2. Kaufmaschine',
     icon: '🏧',
@@ -1630,6 +1679,7 @@ export const SHOP_AUTO_STAGE_DEFS = {
   3: {
     stage: 3,
     key: 'stage3Level',
+    maxLevel: SHOP_AUTO_MAX_LEVEL,
     name: 'Vollautomatik ab Van',
     shortName: '3. Vollautomatik',
     icon: '🛸',
@@ -1637,8 +1687,14 @@ export const SHOP_AUTO_STAGE_DEFS = {
   },
 };
 
+export function getShopAutoStageMaxLevel(stage) {
+  return SHOP_AUTO_STAGE_DEFS[stage]?.maxLevel ?? SHOP_AUTO_MAX_LEVEL;
+}
+
+export const LEGACY_KIOSK_STAGE1_BASE_COST = 180;
+
 export const SHOP_AUTO_BASE_COSTS = {
-  kiosk: [180, 480, 2_400, 260],
+  kiosk: [0, 480, 2_400, 260],
   sneaker: [900, 2_400, 9_500, 1_350],
   electronics: [5_500, 14_000, 48_000, 7_800],
   gucci: [38_000, 95_000, 290_000, 52_000],
@@ -1691,20 +1747,24 @@ export function isShopAutoStageUnlocked(shopId, stage, shopAutomation, permUpgra
 
 export function getShopBufferCapacity(shop, stage1Level, permUpgrades = null, bufferLevel = 0) {
   if (!shop || stage1Level < 1) return 0;
-  // Großzügiger Start-Puffer (36× Grund-Kassenrate) + eigenes Puffer-Upgrade (×1,85 pro Level) & Band-Skalierung
-  const bandBonus = 1 + (stage1Level - 1) * 0.25;
+  // Großzügiger Start-Puffer (36× Grund-Kassenrate) + eigenes Puffer-Upgrade (×1,85 pro Level)
   const bufMult = Math.pow(1.85, Math.max(0, bufferLevel ?? 0));
   const capMult = getLogisticsCapacityMultiplier(permUpgrades);
-  return Math.round(shop.baseSpendRate * 36 * bandBonus * bufMult * capMult);
+  return Math.round(shop.baseSpendRate * 36 * bufMult * capMult);
 }
 
-export function getShopBeltTransferRate(shop, stage1Level, permUpgrades = null, buffs = null, meta = null) {
-  if (!shop || stage1Level < 1) return 0;
-  const lvMult = 1 + (stage1Level - 1) * 0.45;
-  const speedMult = getLogisticsSpeedMultiplier(permUpgrades);
-  const checkoutShare = 1 + (getCheckoutMultiplier(permUpgrades, meta) - 1) * 0.35;
-  const boostShare = 1 + (getActiveBoostMultiplier(buffs, permUpgrades, shop.id) - 1) * 0.3;
-  return shop.baseSpendRate * 1.4 * lvMult * speedMult * checkoutShare * boostShare;
+/**
+ * Unabhängige Abgabegeschwindigkeit am Einwurf-Trichter, 1.-OG-Geld-Aufzug und als Basis für den Trichter-Zubringer.
+ */
+export function getFunnelUnloadRate(permUpgrades) {
+  const lv = Math.max(0, Math.floor(permUpgrades?.conveyorEG ?? 0));
+  if (lv < 1) return 0;
+  return (
+    BASE_FUNNEL_UNLOAD_RATE *
+    Math.pow(FUNNEL_UNLOAD_LEVEL_FACTOR, lv - 1) *
+    getBillValueMultiplier(permUpgrades) *
+    getLogisticsSpeedMultiplier(permUpgrades)
+  );
 }
 
 export function getShopBuyMachineRate(shop, stage2Level, permUpgrades = null, buffs = null, meta = null) {
@@ -1801,12 +1861,9 @@ export function getAutomationStats(
   }
 
   const targetShop = highestFullAutoShop ?? highestMachineShop ?? highestBandShop ?? SHOPS[0];
-  const targetStage1Lv = highestBandShop ? (shopAuto?.[highestBandShop.id]?.stage1Level ?? 0) : 0;
-  const beltUnloadRate =
-    highestBandShop && targetStage1Lv >= 1
-      ? getShopBeltTransferRate(highestBandShop, targetStage1Lv, permUpgrades, buffs, meta)
-      : 0;
-  const autoUnloadRate = elevatorActive ? beltUnloadRate : 0;
+  const funnelUnloadRate = getFunnelUnloadRate(permUpgrades);
+  const beltUnloadRate = beltsActive ? funnelUnloadRate : 0;
+  const autoUnloadRate = elevatorActive ? funnelUnloadRate : 0;
   const fullAutoActive = fullAutoInfra && stage3Count > 0;
   const throughputPerSec = totalFullAutoThroughput;
 
@@ -1845,6 +1902,7 @@ export function getAutomationStats(
     capacityMult,
     throughputPerSec,
     totalMachineRate,
+    funnelUnloadRate,
     beltUnloadRate,
     autoUnloadRate,
     tierRampSec,

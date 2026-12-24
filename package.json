@@ -1,6 +1,6 @@
 {
   "name": "50-milliarden-mall",
-  "version": "3.13.0",
+  "version": "3.13.1",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",

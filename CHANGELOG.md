@@ -2,6 +2,20 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.13.1 – 2026-12-24
+
+### Unabhängiges, levelbares Trichter-Abgabetempo
+- **Leveln über „EG-Einwurf-Trichter“ (Lv. 1–5):** Lv. 1 baut weiterhin den zentralen Einwurf-Trichter und schaltet EG-Bänder sowie Kaufmaschinen frei; Lv. 2–5 verdreifachen jeweils das Abgabetempo (`×3` pro Level, mit Cashback).
+- **Unabhängig von freigeschalteten Läden:** Die Abgabegeschwindigkeit am Einwurf-Trichter, am 1.-OG-Geld-Aufzug und als Basis für den Trichter-Zubringer skaliert über Trichter-Level, Scheinwert und Logistik-Tempo statt über den angebundenen Laden.
+- **Einmal-Bau für „1. Band“ pro Laden:** Das Band pro Laden (`stage1Level`) ist ein einmaliger Bau; der Laden-Puffer bleibt separat bis Lv. 5 ausbaubar. Bestehende Spielstände mit `stage1Level > 1` werden auf `1` gesetzt und erhalten das überschüssige Cashback automatisch zurück.
+- **Kiosk-Band beim Trichter-Kauf inklusive:** Beim Kauf von „EG-Einwurf-Trichter“ Lv. 1 wird das erste Band zum Kiosk kostenlos mit freigeschaltet.
+- **Gleichmäßige Puffer-Verteilung:** Einwurf-Trichter, Geld-Aufzug und Trichter-Zubringer verteilen ihre Rate gleichmäßig auf alle freigeschalteten Läden mit Band; Überschuss voller Puffer fließt im selben Tick in die übrigen freien Läden weiter.
+- **Neue Crew-Aufgabe „Kassierer“:** Bots mit dieser Aufgabe bleiben an Läden mit gefülltem Band-Puffer und verkaufen dort direkt ab, ohne zum Geldtransporter zurückzulaufen (bevorzugt aktive VIP-Flash-Sales).
+- **Bugfix VIP-Flash-Sale:** Der Toast beim Start eines Flash-Sales zeigt jetzt wieder den korrekten Prozentwert (`+25 %` bzw. `+60 % Cashback`) statt `+NaN %`.
+- **In-Game-Cursor & PointerLock in In-Game-Menüs:** Der echte Mauszeiger bleibt in allen In-Game-Menüs (Skilltree, Laden-Logistik, Crew-Kontrolle, Slotmachine, Trophäen-Buch, Events, Sieg & Prestige) gecaptured und wird im Haupt- und Pause-Menü freigegeben. Ein gestylter Mall-Pfeil in Smaragd und Messing-Gold (1:1 Pixelbewegung, startet beim Öffnen aus dem Spiel in der Mitte) bedient Klicks, Doppelklicks, Dragging, Slider und Mausrad.
+- **Bündige Glas-Weichen-Kammern an den Bandabzweigungen:** Alle 4 T-Kreuzungen in EG und OG besitzen bündige Glas-Weichen-Kammern mit drehender Messing-Verteilerscheibe, Richtungs-Chevrons und dynamisch geöffneten Anschluss-Seiten – ohne querlaufende Tunnelwände, Doppel-Überlagerungen oder Pfosten im Gang. Die Förderband-Führung am EG-Trichter verläuft in glatten Bögen um die Rolltreppen.
+- **Crew-Rolle „Trichter-Füller“ sofort verfügbar:** Die Aufgabe steht direkt ab EG-Einwurf-Trichter und Crew-Kontrolle bereit (ohne erst den Tier-5-Knoten freizuschalten) – inklusive Schnellauswahl-Buttons für **Trichter** und **Kassierer** im Terminal und im Pause-Menü.
+
 ## 3.13 – 2026-12-20
 
 ### Trichter-Zubringer statt Schnell-Einwurf

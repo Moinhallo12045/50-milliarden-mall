@@ -117,8 +117,84 @@ body {
 }
 
 body.playing-capture,
-body.playing-capture * {
+body.playing-capture *,
+body.virtual-cursor-active,
+body.virtual-cursor-active * {
   cursor: none !important;
+}
+
+/* Gestylter virtueller In-Game-Cursor (Smaragd & Messing-Gold) */
+.virtual-cursor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 28px;
+  height: 28px;
+  margin-left: -4px;
+  margin-top: -3px;
+  z-index: 99999;
+  pointer-events: none;
+  will-change: transform;
+  transform-origin: 4px 3px;
+  transition: opacity 0.1s ease;
+}
+
+.virtual-cursor .vc-arrow,
+.virtual-cursor .vc-ibeam {
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  transition: transform 0.08s ease, filter 0.1s ease;
+}
+
+.virtual-cursor .vc-ibeam {
+  display: none;
+  transform: translate(-5px, -8px);
+}
+
+.virtual-cursor.is-hovering .vc-arrow {
+  filter: drop-shadow(0 0 6px rgba(229, 185, 92, 0.75));
+  transform: scale(1.08);
+}
+
+.virtual-cursor.is-pressed .vc-arrow {
+  transform: scale(0.92);
+}
+
+.virtual-cursor.is-dragging .vc-arrow {
+  transform: scale(0.95);
+  filter: drop-shadow(0 0 8px rgba(74, 222, 128, 0.65));
+}
+
+.virtual-cursor.is-text .vc-arrow {
+  display: none;
+}
+
+.virtual-cursor.is-text .vc-ibeam {
+  display: block;
+}
+
+/* Hover-Spiegelung für den virtuellen In-Game-Cursor */
+button.vc-hover:not(:disabled),
+.btn.vc-hover:not(:disabled),
+.icon-btn.vc-hover:not(:disabled),
+.modal-tab-btn.vc-hover:not(:disabled),
+.tree-focus-btn.vc-hover:not(:disabled),
+.shop-stage-btn.vc-hover:not(:disabled),
+.crew-role-pill.vc-hover:not(:disabled),
+.slot-bet-btn.vc-hover:not(:disabled),
+.title-tip-box.vc-hover,
+.save-slot-card.vc-hover,
+.relic-card.vc-hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+  box-shadow: 0 0 0 2px rgba(229, 185, 92, 0.65), 0 6px 16px rgba(0, 0, 0, 0.22);
+}
+
+.skill-node.vc-hover {
+  filter: brightness(1.1);
+  box-shadow: 0 0 0 2px rgba(229, 185, 92, 0.85), 0 8px 20px rgba(0, 0, 0, 0.35);
 }
 
 #game-canvas {

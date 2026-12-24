@@ -23,19 +23,95 @@ export function isTextEditingElement(activeEl) {
 }
 
 /**
+ * Prüft, ob PointerLock in der aktuellen Phase / Gerätekonfiguration erlaubt ist.
+ * Der Original-Cursor bleibt in allen In-Game-Menüs und im Spiel gecaptured – nur Haupt- und Pause-Menü geben ihn frei.
+ */
+export function shouldAllowPointerLock({
+  phase,
+  useTouchControls = false,
+  needsLandscape = false,
+}) {
+  if (useTouchControls || needsLandscape) return false;
+  if (phase === 'paused' || phase === 'title') return false;
+  return true;
+}
+
+/**
+ * Prüft, ob der gestylte In-Game-Cursor angezeigt werden soll.
+ * Aktiv immer bei aktivem PointerLock außerhalb von Haupt- & Pause-Menü, sofern wir nicht im freien 3D-Look sind.
+ */
+export function shouldShowVirtualCursor({
+  phase,
+  openSubModal = null,
+  isPointerLocked = false,
+  useTouchControls = false,
+  needsLandscape = false,
+}) {
+  if (!isPointerLocked || useTouchControls || needsLandscape) return false;
+  if (phase === 'paused' || phase === 'title') return false;
+  if (phase === 'playing' && !openSubModal) return false;
+  return true;
+}
+
+/**
  * Entscheidet, ob ein `pointerlockchange`-Unlock das Pause-Menü öffnen darf.
  */
 export function shouldPauseOnPointerUnlock({
   phase,
+  openSubModal = null,
   wasPointerLocked,
   wasProgrammatic,
   nowMs,
   ignoreUnlockPauseUntil,
 }) {
+  if (openSubModal) return false;
   if (phase !== 'playing') return false;
   if (!wasPointerLocked || wasProgrammatic) return false;
   if (nowMs < ignoreUnlockPauseUntil) return false;
   return true;
+}
+
+/**
+ * Bestimmt die Reaktion auf einen unerwarteten (nicht-programmatischen) PointerLock-Unlock
+ * (z. B. wenn der Browser `Escape` zum Freigeben des PointerLocks abfängt).
+ */
+export function resolvePointerUnlockAction({
+  phase,
+  openSubModal = null,
+  skilltreeContext = 'police',
+  wasPointerLocked = false,
+  wasProgrammatic = false,
+  hasFocus = true,
+  isHidden = false,
+  nowMs = 0,
+  ignoreUnlockPauseUntil = 0,
+}) {
+  if (!wasPointerLocked || wasProgrammatic) {
+    return { type: 'noop' };
+  }
+  if (phase === 'playing' && !openSubModal) {
+    if (nowMs < ignoreUnlockPauseUntil) return { type: 'noop' };
+    return { type: 'openPause' };
+  }
+  if (!hasFocus || isHidden) {
+    return { type: 'noop' };
+  }
+  if (openSubModal && phase !== 'paused') {
+    return { type: 'closeSubModal', modal: openSubModal };
+  }
+  if (phase === 'upgrades') {
+    return { type: 'closeUpgrades' };
+  }
+  if (phase === 'slotmachine') {
+    return { type: 'closeSlotmachine' };
+  }
+  if (phase === 'secretDeal') {
+    return { type: 'closeSecretDeal' };
+  }
+  if (phase === 'prestige' && skilltreeContext === 'title') {
+    return { type: 'returnToMainMenu' };
+  }
+  return { type: 'noop' };
 }
 
 /**
@@ -56,10 +132,15 @@ export function resolveMenuKeyAction({
   isTextInputFocused = false,
   nowMs = 0,
   lastPauseOpenedAt = 0,
+  lastUnlockCloseAt = 0,
 }) {
   // 1. Escape schließt oberste Ebene – auch wenn ein Slider, Button oder eine Checkbox fokussiert ist!
   if (code === 'Escape') {
     if (repeat) return { type: 'noop', preventDefault: true };
+
+    if (lastUnlockCloseAt > 0 && nowMs - lastUnlockCloseAt < PAUSE_ESC_DEBOUNCE_MS) {
+      return { type: 'noop', preventDefault: true };
+    }
 
     if (openSubModal) {
       return { type: 'closeSubModal', modal: openSubModal, preventDefault: true };

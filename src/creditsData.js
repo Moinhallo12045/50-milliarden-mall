@@ -3,13 +3,13 @@
  * (automatisch synchronisiert über `npm run sync:tokens` bzw. `prebuild`).
  */
 export const CREDITS_TOKEN_STATS = {
-  inputTokens: 14726490,
-  outputTokens: 3046688,
-  cacheReadTokens: 379586665,
-  totalBilledTokens: 17773178,
-  totalProcessedTokens: 397359843,
-  agentTurns: 2027,
+  inputTokens: 17195663,
+  outputTokens: 3237283,
+  cacheReadTokens: 404093436,
+  totalBilledTokens: 20432946,
+  totalProcessedTokens: 424526382,
+  agentTurns: 2154,
   subagentsUsed: 24,
-  appVersion: '3.13.0',
-  updatedAt: '2026-12-20',
+  appVersion: '3.13.1',
+  updatedAt: '2026-12-24',
 };

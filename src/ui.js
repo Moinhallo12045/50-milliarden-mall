@@ -21,7 +21,6 @@ import { checkForAppUpdate } from './updates.js';
 import {
   BILL_TIERS,
   BOT_ROLES,
-  isFunnelFeederUnlocked,
   BOT_ROLE_IDS,
   DEFAULT_BOT_NAMES,
   DEFAULT_BOT_ROLES,
@@ -35,7 +34,6 @@ import {
   SECRET_DEAL_MIN_CASHBACK,
   SECRET_DEAL_MIN_RUN_SPENT,
   SHOPS,
-  SHOP_AUTO_MAX_LEVEL,
   SHOP_AUTO_STAGE_DEFS,
   SKILLTREE_STAGE,
   SKILL_BRANCHES,
@@ -67,8 +65,10 @@ import {
   getPermUpgradeCost,
   getPickupRate,
   getRunDuration,
+  getFunnelFeederShare,
+  getFunnelUnloadRate,
   getShopAutoStageCost,
-  getShopBeltTransferRate,
+  getShopAutoStageMaxLevel,
   getShopBufferCapacity,
   getShopBuyMachineRate,
   getShopById,
@@ -290,6 +290,7 @@ export function createUIController({
   onCloseCollection,
   onCloseEventModal,
   onCloseRelicDoc,
+  onModalStateChange,
   onQuitApp,
 }) {
   const el = {
@@ -680,17 +681,19 @@ export function createUIController({
   applyTheme(gameState.meta.theme || 'dark');
 
   function syncPauseSubModalVisibility() {
-    if (gameState.phase !== 'paused') return;
-    const anySub =
-      howtoOpen ||
-      settingsOpen ||
-      creditsOpen ||
-      feedbackOpen ||
-      collectionOpen ||
-      crewRolesOpen ||
-      eventModalOpen ||
-      relicDocOpen;
-    el.overlayPause.classList.toggle('hidden', anySub);
+    if (gameState.phase === 'paused') {
+      const anySub =
+        howtoOpen ||
+        settingsOpen ||
+        creditsOpen ||
+        feedbackOpen ||
+        collectionOpen ||
+        crewRolesOpen ||
+        eventModalOpen ||
+        relicDocOpen;
+      el.overlayPause.classList.toggle('hidden', anySub);
+    }
+    onModalStateChange?.();
   }
 
   function getOpenSubModal() {
@@ -799,7 +802,6 @@ export function createUIController({
       const pills = document.createElement('div');
       pills.className = 'crew-role-pills';
       for (const roleId of BOT_ROLE_IDS) {
-        if (roleId === 'funnelFeeder' && !isFunnelFeederUnlocked(meta.permUpgrades)) continue;
         const def = BOT_ROLES[roleId];
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -2677,9 +2679,27 @@ export function createUIController({
 
     // Ast 4: Automation & Crew
     if (key === 'conveyorEG') {
-      return isMax
-        ? 'Aktiv: EG-Einwurf-Trichter bereit • Läden einzeln im Tab „Laden-Logistik“ ausbauen!'
-        : 'Baut den EG-Einwurf-Trichter → schaltet Stufe 1 (Band) & Stufe 2 (Kaufmaschine) pro EG-Laden frei';
+      if (level === 0) {
+        return `Aus → Baut EG-Trichter + Kiosk-Band (${formatAmountNumber(getFunnelUnloadRate(nextPerm))}/s Einwurf • weitere EG-Läden in „Laden-Logistik“)`;
+      }
+      const curRate = formatAmountNumber(getFunnelUnloadRate(perm));
+      if (isMax) {
+        return `Trichter-Tempo: ${curRate}/s (MAX • unabhängig von Läden)`;
+      }
+      const nxtRate = formatAmountNumber(getFunnelUnloadRate(nextPerm));
+      return `Trichter-Tempo: ${curRate}/s → ${nxtRate}/s (unabhängig von Läden)`;
+    }
+    if (key === 'funnelFeeder') {
+      const curShare = getFunnelFeederShare(perm);
+      const curPct = Math.round(curShare * 100);
+      const curAuto = formatAmountNumber(getFunnelUnloadRate(perm) * curShare);
+      if (isMax) {
+        return `Aktiv: ${curPct} % (${curAuto}/s automatisch ab Van • MAX)`;
+      }
+      const nxtShare = getFunnelFeederShare(nextPerm);
+      const nxtPct = Math.round(nxtShare * 100);
+      const nxtAuto = formatAmountNumber(getFunnelUnloadRate(nextPerm) * nxtShare);
+      return `${curPct} % (${curAuto}/s) → ${nxtPct} % (${nxtAuto}/s automatisch ab Van)`;
     }
     if (key === 'moneyElevator') {
       return isMax
@@ -2869,7 +2889,6 @@ export function createUIController({
       const pills = document.createElement('div');
       pills.className = 'crew-role-pills';
       for (const roleId of BOT_ROLE_IDS) {
-        if (roleId === 'funnelFeeder' && !isFunnelFeederUnlocked(meta.permUpgrades)) continue;
         const def = BOT_ROLES[roleId];
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -2939,7 +2958,8 @@ export function createUIController({
       for (const stage of [1, 4, 2, 3]) {
         const def = SHOP_AUTO_STAGE_DEFS[stage];
         const lv = auto[def.key] ?? 0;
-        const isMax = lv >= SHOP_AUTO_MAX_LEVEL;
+        const maxLv = getShopAutoStageMaxLevel(stage);
+        const isMax = lv >= maxLv;
         const unlock = isShopAutoStageUnlocked(shop.id, stage, meta.shopAutomation, meta.permUpgrades);
         const cost = getShopAutoStageCost(shop.id, stage, lv);
         const affordable = unlock.ok && !isMax && meta.cashback + 1e-6 >= cost;
@@ -2956,15 +2976,23 @@ export function createUIController({
 
         const lvLine = document.createElement('span');
         lvLine.className = 'shop-stage-lv';
-        lvLine.textContent = isMax ? `Lv. ${lv}/${SHOP_AUTO_MAX_LEVEL} MAX` : `Lv. ${lv} / ${SHOP_AUTO_MAX_LEVEL}`;
+        if (stage === 1) {
+          if (shop.id === 'kiosk') {
+            lvLine.textContent = isMax ? '✓ Inklusive' : 'Inkl. ab Trichter';
+          } else {
+            lvLine.textContent = isMax ? '✓ Gebaut' : 'Einmal-Bau';
+          }
+        } else {
+          lvLine.textContent = isMax ? `Lv. ${lv}/${maxLv} MAX` : `Lv. ${lv} / ${maxLv}`;
+        }
 
         const statLine = document.createElement('span');
         statLine.className = 'shop-stage-stat';
         if (stage === 1) {
           statLine.textContent =
             lv > 0
-              ? `${formatAmountNumber(getShopBeltTransferRate(shop, lv, meta.permUpgrades, buffs, meta))}/s → Puffer`
-              : 'Nur liefern (kein Kauf)';
+              ? `Trichter: ${formatAmountNumber(getFunnelUnloadRate(meta.permUpgrades))}/s → Puffer`
+              : 'Verbindet Laden mit Trichter';
         } else if (stage === 4) {
           if (auto.stage1Level >= 1) {
             const curCap = getShopBufferCapacity(shop, auto.stage1Level, meta.permUpgrades, lv);
@@ -2992,7 +3020,7 @@ export function createUIController({
         const costLine = document.createElement('span');
         costLine.className = 'shop-stage-cost';
         if (isMax) {
-          costLine.textContent = '✓ Maximum';
+          costLine.textContent = stage === 1 ? '✓ Aktiv' : '✓ Maximum';
         } else if (!unlock.ok) {
           if (unlock.reason === 'missing_infra') {
             const pName = PERM_UPGRADES[unlock.requiredPerm]?.shortName ?? 'Skilltree';
@@ -3952,7 +3980,7 @@ export function createUIController({
       for (const shop of SHOPS) {
         for (const stage of [1, 4, 2, 3]) {
           const lv = meta.shopAutomation?.[shop.id]?.[SHOP_AUTO_STAGE_DEFS[stage].key] ?? 0;
-          if (lv >= SHOP_AUTO_MAX_LEVEL) continue;
+          if (lv >= getShopAutoStageMaxLevel(stage)) continue;
           if (!isShopAutoStageUnlocked(shop.id, stage, meta.shopAutomation, meta.permUpgrades).ok) continue;
           if (meta.cashback + 1e-6 >= getShopAutoStageCost(shop.id, stage, lv)) {
             anyAffordable = true;
@@ -4096,48 +4124,70 @@ export function createUIController({
         return anyAffordable;
       }
       el.prompt.classList.remove('locked');
-      if (!autoStats.highestBandShop) {
-        setTextCached(el.promptText, '📦 Einwurf-Trichter bereit – noch kein Laden angebunden');
+      const funnelRateTxt = `${formatAmountNumber(autoStats.beltUnloadRate)}/s`;
+      const activeBandShops = SHOPS.filter((s) => {
+        if (!isShopUnlocked(s, run.runSpent)) return false;
+        if (s.floor === 2 && !autoStats.elevatorActive) return false;
+        return (meta.shopAutomation?.[s.id]?.stage1Level ?? 0) >= 1;
+      });
+      if (activeBandShops.length === 0) {
+        setTextCached(el.promptText, `📦 Einwurf-Trichter bereit (${funnelRateTxt}) – noch kein Laden angebunden`);
         setTextCached(
           el.promptSub,
           'Schalte im Terminal unter „Laden-Logistik“ Stufe 1 (Band) für einen Laden frei!',
         );
         el.promptBarWrap.classList.add('hidden');
-      } else if (run.carriedCash <= 0.01) {
-        const tgt = autoStats.highestBandShop;
-        const hasMachine = (meta.shopAutomation?.[tgt.id]?.stage2Level ?? 0) >= 1;
-        setTextCached(el.promptText, `📦 Band-Einwurf → ${tgt.name}`);
-        setTextCached(
-          el.promptSub,
-          hasMachine
-            ? 'Mit Bargeld hier einwerfen → Kaufmaschine am Laden kauft automatisch aus!'
-            : 'Mit Bargeld hier einwerfen → füllt den 3D-Laden-Puffer (am Laden kassieren!)',
-        );
-        el.promptBarWrap.classList.add('hidden');
       } else {
-        const tgt = autoStats.highestBandShop;
-        const bufAmt = run.shopBuffers?.[tgt.id] ?? 0;
-        const bufCap = getShopBufferCapacity(
-          tgt,
-          meta.shopAutomation?.[tgt.id]?.stage1Level ?? 0,
-          meta.permUpgrades,
-          meta.shopAutomation?.[tgt.id]?.bufferLevel ?? 0,
-        );
-        const full = bufCap > 0 && bufAmt >= bufCap - 0.01;
-        setTextCached(
-          el.promptText,
-          full
-            ? `⚠️ Puffer bei ${tgt.shortName} voll – dort kassieren oder Stufe 2 (Kaufmaschine) bauen!`
-            : `➡️ Transportiert in Puffer von ${tgt.name}…`,
-        );
-        setTextCached(
-          el.promptSub,
-          `Laden-Puffer: ${formatAmountNumber(bufAmt)} / ${formatAmountNumber(bufCap)} HT`,
-        );
-        el.promptBarWrap.classList.remove('hidden');
-        setWidthPctCached(el.promptBar, bufCap > 0 ? (bufAmt / bufCap) * 100 : 0);
+        let totalBuf = 0;
+        let totalCap = 0;
+        for (const s of activeBandShops) {
+          totalBuf += run.shopBuffers?.[s.id] ?? 0;
+          totalCap += getShopBufferCapacity(
+            s,
+            meta.shopAutomation?.[s.id]?.stage1Level ?? 0,
+            meta.permUpgrades,
+            meta.shopAutomation?.[s.id]?.bufferLevel ?? 0,
+          );
+        }
+        const multi = activeBandShops.length >= 2;
+        const targetLabel = multi
+          ? `${activeBandShops.length} Läden`
+          : activeBandShops[0].name;
+        const allFull = totalCap > 0 && totalBuf >= totalCap - 0.01;
+        if (run.carriedCash <= 0.01) {
+          setTextCached(el.promptText, `📦 Band-Einwurf → ${targetLabel} (${funnelRateTxt})`);
+          setTextCached(
+            el.promptSub,
+            multi
+              ? 'Verteilt gleichmäßig auf alle angebundenen Laden-Puffer!'
+              : (meta.shopAutomation?.[activeBandShops[0].id]?.stage2Level ?? 0) >= 1
+                ? 'Mit Bargeld hier einwerfen → Kaufmaschine am Laden kauft automatisch aus!'
+                : 'Mit Bargeld hier einwerfen → füllt den 3D-Laden-Puffer (am Laden kassieren!)',
+          );
+          el.promptBarWrap.classList.add('hidden');
+        } else {
+          setTextCached(
+            el.promptText,
+            allFull
+              ? multi
+                ? '⚠️ Alle Laden-Puffer voll – dort kassieren oder Stufe 2 (Kaufmaschine) bauen!'
+                : `⚠️ Puffer bei ${activeBandShops[0].shortName} voll – dort kassieren oder Stufe 2 (Kaufmaschine) bauen!`
+              : `➡️ Verteilt auf ${targetLabel} (${funnelRateTxt})…`,
+          );
+          setTextCached(
+            el.promptSub,
+            `${multi ? 'Gesamt-Puffer' : 'Laden-Puffer'}: ${formatAmountNumber(totalBuf)} / ${formatAmountNumber(totalCap)} HT`,
+          );
+          el.promptBarWrap.classList.remove('hidden');
+          setWidthPctCached(el.promptBar, totalCap > 0 ? (totalBuf / totalCap) * 100 : 0);
+        }
       }
     } else if (activeZone.type === 'elevator') {
+      const funnelRateTxt = `${formatAmountNumber(autoStats.autoUnloadRate)}/s`;
+      const activeBandShops = SHOPS.filter((s) => {
+        if (!isShopUnlocked(s, run.runSpent)) return false;
+        return (meta.shopAutomation?.[s.id]?.stage1Level ?? 0) >= 1;
+      });
       if (!autoStats.elevatorActive) {
         el.prompt.classList.add('locked');
         setTextCached(el.promptText, 'Geld-Aufzug (1. Stock) noch inaktiv');
@@ -4148,30 +4198,53 @@ export function createUIController({
             : 'Am Terminal beim Van „1.-OG-Geld-Aufzug“ im Skilltree freischalten',
         );
         el.promptBarWrap.classList.add('hidden');
-      } else if (!autoStats.highestBandShop) {
+      } else if (activeBandShops.length === 0) {
         el.prompt.classList.remove('locked');
-        setTextCached(el.promptText, 'Geld-Aufzug bereit – noch kein Band-Laden aktiv');
+        setTextCached(el.promptText, `Geld-Aufzug bereit (${funnelRateTxt}) – noch kein Band-Laden aktiv`);
         setTextCached(el.promptSub, 'Schalte im Terminal unter „Laden-Logistik“ Stufe 1 für einen Laden frei!');
         el.promptBarWrap.classList.add('hidden');
-      } else if (run.carriedCash <= 0.01) {
-        el.prompt.classList.remove('locked');
-        setTextCached(el.promptText, `🛗 Geld-Aufzug bereit → ${autoStats.highestBandShop.name}`);
-        setTextCached(el.promptSub, 'Mit Bargeld hier einwerfen → füllt den Laden-Puffer!');
-        el.promptBarWrap.classList.add('hidden');
       } else {
-        const tgt = autoStats.highestBandShop;
-        const bufAmt = run.shopBuffers?.[tgt.id] ?? 0;
-        const bufCap = getShopBufferCapacity(
-          tgt,
-          meta.shopAutomation?.[tgt.id]?.stage1Level ?? 0,
-          meta.permUpgrades,
-          meta.shopAutomation?.[tgt.id]?.bufferLevel ?? 0,
-        );
-        el.prompt.classList.remove('locked');
-        setTextCached(el.promptText, `🛗 Befüllt Puffer von ${tgt.name}…`);
-        setTextCached(el.promptSub, `Laden-Puffer: ${formatAmountNumber(bufAmt)} / ${formatAmountNumber(bufCap)} HT`);
-        el.promptBarWrap.classList.remove('hidden');
-        setWidthPctCached(el.promptBar, bufCap > 0 ? (bufAmt / bufCap) * 100 : 0);
+        let totalBuf = 0;
+        let totalCap = 0;
+        for (const s of activeBandShops) {
+          totalBuf += run.shopBuffers?.[s.id] ?? 0;
+          totalCap += getShopBufferCapacity(
+            s,
+            meta.shopAutomation?.[s.id]?.stage1Level ?? 0,
+            meta.permUpgrades,
+            meta.shopAutomation?.[s.id]?.bufferLevel ?? 0,
+          );
+        }
+        const multi = activeBandShops.length >= 2;
+        const targetLabel = multi ? `${activeBandShops.length} Läden` : activeBandShops[0].name;
+        const allFull = totalCap > 0 && totalBuf >= totalCap - 0.01;
+        if (run.carriedCash <= 0.01) {
+          el.prompt.classList.remove('locked');
+          setTextCached(el.promptText, `🛗 Geld-Aufzug bereit → ${targetLabel} (${funnelRateTxt})`);
+          setTextCached(
+            el.promptSub,
+            multi
+              ? 'Mit Bargeld hier einwerfen → verteilt gleichmäßig auf alle Laden-Puffer!'
+              : 'Mit Bargeld hier einwerfen → füllt den Laden-Puffer!',
+          );
+          el.promptBarWrap.classList.add('hidden');
+        } else {
+          el.prompt.classList.remove('locked');
+          setTextCached(
+            el.promptText,
+            allFull
+              ? multi
+                ? '⚠️ Alle Laden-Puffer voll – dort kassieren oder Stufe 2 bauen!'
+                : `⚠️ Puffer bei ${activeBandShops[0].shortName} voll – dort kassieren!`
+              : `🛗 Verteilt auf ${targetLabel} (${funnelRateTxt})…`,
+          );
+          setTextCached(
+            el.promptSub,
+            `${multi ? 'Gesamt-Puffer' : 'Laden-Puffer'}: ${formatAmountNumber(totalBuf)} / ${formatAmountNumber(totalCap)} HT`,
+          );
+          el.promptBarWrap.classList.remove('hidden');
+          setWidthPctCached(el.promptBar, totalCap > 0 ? (totalBuf / totalCap) * 100 : 0);
+        }
       }
     } else if (activeZone.type === 'shop') {
       const { shop } = activeZone;

@@ -18,6 +18,7 @@ import {
 import {
   BOT_ROLES,
   FIRST_TIME_EVENTS,
+  FLASH_SALE_CASHBACK_BONUS,
   GOAL_AMOUNT,
   PERM_UPGRADES,
   SHOPS,
@@ -38,12 +39,15 @@ import {
   RESUME_UNLOCK_GRACE_MS,
   isTextEditingElement,
   resolveMenuKeyAction,
-  shouldPauseOnPointerUnlock,
+  resolvePointerUnlockAction,
+  shouldAllowPointerLock,
+  shouldShowVirtualCursor,
 } from './menuController.js';
 import { createNPCManager } from './npcs.js';
 import { createPlayerController } from './player.js';
 import { createGameState } from './state.js';
 import { createUIController } from './ui.js';
+import { createVirtualCursor } from './virtualCursor.js';
 import { SHOP_LAYOUTS, TRUCK_CRASH_IMPACT_T, WORLD_CONFIG, buildMallWorld } from './world.js';
 
 const INTRO_DURATION = 4.9;
@@ -143,6 +147,7 @@ let wasPointerLocked = false;
 let lastEscapeUnlockAt = 0;
 let lastPointerUnlockAt = 0;
 let lastPauseOpenedAt = 0;
+let lastUnlockCloseAt = 0;
 let ignoreUnlockPauseUntil = 0;
 let lastFallbackMouse = null;
 let lastMouseRelockAttemptAt = 0;
@@ -151,6 +156,16 @@ let relockSecondTimerId = null;
 let deferredLockTimerId = null;
 let slotSoundTimerId = null;
 let lastCapturingState = null;
+let wasIn3DLookMode = false;
+
+const virtualCursor = createVirtualCursor({
+  doc: document,
+  win: window,
+  getViewportSize: () => ({
+    width: window.visualViewport?.width || window.innerWidth || 1280,
+    height: window.visualViewport?.height || window.innerHeight || 720,
+  }),
+});
 
 let titleOrbitTime = 0;
 let nextGoldCaseSpawnIn = 12;
@@ -244,18 +259,11 @@ function applyGraphicsQuality() {
 }
 
 function syncCaptureMode() {
-  const modalOpen =
-    ui.isSettingsOpen() ||
-    ui.isHowtoOpen() ||
-    ui.isCreditsOpen() ||
-    ui.isFeedbackOpen() ||
-    ui.isCollectionOpen() ||
-    ui.isCrewRolesOpen() ||
-    ui.isEventModalOpen() ||
-    ui.isRelicDocOpen();
+  const openSubModal = ui.getOpenSubModal();
+  const isLocked = document.pointerLockElement === canvas;
   const capturing =
     gameState.phase === 'playing' &&
-    !modalOpen &&
+    !openSubModal &&
     !deviceProfile.useTouchControls &&
     !deviceProfile.needsLandscape;
   if (capturing !== lastCapturingState) {
@@ -265,6 +273,17 @@ function syncCaptureMode() {
   if (!capturing) {
     lastFallbackMouse = null;
   }
+
+  const showCursor = shouldShowVirtualCursor({
+    phase: gameState.phase,
+    openSubModal,
+    isPointerLocked: isLocked,
+    useTouchControls: deviceProfile.useTouchControls,
+    needsLandscape: deviceProfile.needsLandscape,
+  });
+  virtualCursor.setActive(showCursor, { center: showCursor && wasIn3DLookMode });
+  wasIn3DLookMode = capturing;
+
   ui.updateTouchControlsVisibility();
 }
 
@@ -294,8 +313,15 @@ function clearRelockTimers() {
 
 function requestPointerLockSafe({ allowDeferredRetry = true } = {}) {
   syncCaptureMode();
-  if (deviceProfile.useTouchControls || deviceProfile.needsLandscape) return;
-  if (gameState.phase !== 'playing' || isAnyPlayBlockingModalOpen()) return;
+  if (
+    !shouldAllowPointerLock({
+      phase: gameState.phase,
+      useTouchControls: deviceProfile.useTouchControls,
+      needsLandscape: deviceProfile.needsLandscape,
+    })
+  ) {
+    return;
+  }
   if (document.pointerLockElement === canvas) {
     clearRelockTimers();
     return;
@@ -304,10 +330,11 @@ function requestPointerLockSafe({ allowDeferredRetry = true } = {}) {
 
   const attempt = () => {
     if (
-      gameState.phase !== 'playing' ||
-      isAnyPlayBlockingModalOpen() ||
-      deviceProfile.useTouchControls ||
-      deviceProfile.needsLandscape ||
+      !shouldAllowPointerLock({
+        phase: gameState.phase,
+        useTouchControls: deviceProfile.useTouchControls,
+        needsLandscape: deviceProfile.needsLandscape,
+      }) ||
       document.pointerLockElement === canvas
     ) {
       return;
@@ -422,7 +449,6 @@ function maybeTriggerFirstTimeEvent(eventId, opts = {}) {
 
   gameState.markEventSeen(eventId);
   player.clearKeys();
-  exitPointerLockSafe();
   ui.openEventModal(def, opts);
   syncCaptureMode();
   markStaticSceneDirty();
@@ -452,12 +478,12 @@ function handleShopUnlocks(newlyUnlocked) {
 function handleVictoryTriggered() {
   flushSpendPopup(true);
   player.clearKeys();
-  exitPointerLockSafe();
   audio.playVictoryFanfare();
   npcs.triggerAllCheer(3.0);
   world.updateTruckCashVisual(0);
   gameState.setPhase('victory');
   ui.syncPhase();
+  syncCaptureMode();
 }
 
 const bustedLookFrom = new THREE.Vector3();
@@ -483,7 +509,6 @@ function handleRunExpired() {
   audio.playPoliceSiren();
   player.clearKeys();
   player.setHandVisible(false);
-  exitPointerLockSafe();
 
   // Startet die kurze, überspringbare Polizei-Zugriffs-Sequenz (~1,85 s) vor der Abrechnung
   camera.getWorldDirection(bustedDirScratch);
@@ -564,6 +589,7 @@ function handleViewportResize() {
     composer.setSize(w, h);
     bloomPass.setSize(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
   }
+  virtualCursor.handleResize();
   refreshDeviceProfile();
   syncMobileFullscreenUI();
 }
@@ -650,6 +676,7 @@ function returnToMainMenu() {
   world.setTruckCrashProgress(1);
   gameState.setPhase('title');
   ui.syncPhase();
+  syncCaptureMode();
 }
 
 function openUpgradesModal() {
@@ -667,8 +694,8 @@ function openUpgradesModal() {
   gameState.save();
   gameState.setSkilltreeContext('terminal');
   gameState.setPhase('upgrades');
-  exitPointerLockSafe();
   ui.syncPhase();
+  syncCaptureMode();
 }
 
 function closeUpgradesModal({ fromKeyboard = false } = {}) {
@@ -680,8 +707,8 @@ function openSlotmachineModal() {
   if (gameState.phase !== 'playing') return;
   player.clearKeys();
   gameState.setPhase('slotmachine');
-  exitPointerLockSafe();
   ui.syncPhase();
+  syncCaptureMode();
 }
 
 function closeSlotmachineModal({ fromKeyboard = false } = {}) {
@@ -698,8 +725,8 @@ function openSecretDealModal() {
   player.clearKeys();
   gameState.save();
   gameState.setPhase('secretDeal');
-  exitPointerLockSafe();
   ui.syncPhase();
+  syncCaptureMode();
 }
 
 function closeSecretDealModal({ fromKeyboard = false } = {}) {
@@ -716,10 +743,10 @@ function handleSignSecretDeal() {
   }
   flushSpendPopup(true);
   player.clearKeys();
-  exitPointerLockSafe();
   audio.playSecretEndingFanfare();
   npcs.triggerAllCheer(4.0);
   ui.syncPhase();
+  syncCaptureMode();
   ui.showToast('📜 Geheimes Ending freigeschaltet: +25 % Ausgabetempo in allen Runs!', '#b8892e');
 }
 
@@ -727,7 +754,6 @@ function openCollectionModal() {
   if (gameState.phase === 'playing') {
     player.clearKeys();
     gameState.save();
-    exitPointerLockSafe();
   }
   ui.openCollection();
   syncCaptureMode();
@@ -791,8 +817,8 @@ function handleSpinSlotmachine(betFraction) {
 function showUpgradeBoughtToast(upgradeId, newLevel, boughtCount = 1) {
   const def = PERM_UPGRADES[upgradeId];
   if (!def) return;
-  if (upgradeId === 'conveyorEG') {
-    ui.showToast('Freigeschaltet: EG-Einwurf-Trichter (Tab „Laden-Logistik“)!', '#14422f');
+  if (upgradeId === 'conveyorEG' && newLevel === 1 && boughtCount === 1) {
+    ui.showToast('Freigeschaltet: EG-Einwurf-Trichter inkl. Kiosk-Band!', '#14422f');
   } else if (upgradeId === 'moneyElevator') {
     ui.showToast('Freigeschaltet: 1.-OG-Geld-Aufzug (OG in „Laden-Logistik“)!', '#14422f');
   } else if (upgradeId === 'fullAutomation') {
@@ -924,7 +950,7 @@ function handleAllBotRolesChange(nextRole) {
 
 function refreshDeviceProfile() {
   deviceProfile = readRuntimeDeviceProfile(gameState.meta.inputMode);
-  if (deviceProfile.needsLandscape) {
+  if (deviceProfile.needsLandscape || deviceProfile.useTouchControls) {
     player.clearKeys();
     exitPointerLockSafe();
   }
@@ -1239,8 +1265,8 @@ function triggerEarlyPrestige() {
   gameState.finishRunToPrestige('police');
   audio.playPoliceSiren();
   player.clearKeys();
-  exitPointerLockSafe();
   ui.syncPhase();
+  syncCaptureMode();
 }
 
 function continueEndless() {
@@ -1362,6 +1388,7 @@ const ui = createUIController({
   onCloseCollection: handleCloseCollection,
   onCloseEventModal: handleCloseEventModal,
   onCloseRelicDoc: handleCloseRelicDoc,
+  onModalStateChange: syncCaptureMode,
   onQuitApp: quitDesktopApp,
 });
 
@@ -1411,10 +1438,32 @@ syncMobileFullscreenUI();
 // =========================================================================
 window.addEventListener('pointerdown', (e) => {
   if (deviceProfile.useTouchControls || e.pointerType === 'touch') return;
-  if (gameState.phase === 'playing' && document.pointerLockElement !== canvas) {
+  if (
+    gameState.phase === 'playing' &&
+    !isAnyPlayBlockingModalOpen() &&
+    document.pointerLockElement !== canvas
+  ) {
     audio.unlock();
     requestPointerLockSafe({ allowDeferredRetry: false });
   }
+});
+
+// Beim ersten Klick in Nicht-Pause-Menüs (z. B. Hauptmenü) Button-Aktion durchlassen & sofort PointerLock einrasten
+window.addEventListener('click', (e) => {
+  if (!e.isTrusted || deviceProfile.useTouchControls || deviceProfile.needsLandscape) return;
+  if (document.pointerLockElement === canvas) return;
+  if (
+    !shouldAllowPointerLock({
+      phase: gameState.phase,
+      useTouchControls: deviceProfile.useTouchControls,
+      needsLandscape: deviceProfile.needsLandscape,
+    })
+  ) {
+    return;
+  }
+  audio.unlock();
+  virtualCursor.setPosition(e.clientX, e.clientY);
+  requestPointerLockSafe({ allowDeferredRetry: false });
 });
 
 document.addEventListener('pointerlockchange', () => {
@@ -1433,27 +1482,63 @@ document.addEventListener('pointerlockchange', () => {
     lastEscapeUnlockAt = nowMs;
   }
   player.clearKeys();
-  const shouldPause = shouldPauseOnPointerUnlock({
+  const unlockAction = resolvePointerUnlockAction({
     phase: gameState.phase,
+    openSubModal: ui.getOpenSubModal(),
+    skilltreeContext: gameState.skilltreeContext,
     wasPointerLocked,
     wasProgrammatic,
+    hasFocus: typeof document.hasFocus === 'function' ? document.hasFocus() : true,
+    isHidden: Boolean(document.hidden),
     nowMs,
     ignoreUnlockPauseUntil,
   });
   wasPointerLocked = false;
   suppressPauseOnUnlock = false;
-  if (shouldPause) {
-    lastPauseOpenedAt = nowMs;
-    gameState.save();
-    gameState.setPhase('paused');
-    ui.syncPhase();
+
+  switch (unlockAction.type) {
+    case 'openPause':
+      lastPauseOpenedAt = nowMs;
+      gameState.save();
+      gameState.setPhase('paused');
+      ui.syncPhase();
+      break;
+    case 'closeSubModal':
+      lastUnlockCloseAt = nowMs;
+      ignoreUnlockPauseUntil = nowMs + RESUME_UNLOCK_GRACE_MS;
+      ui.closeSubModal(unlockAction.modal);
+      break;
+    case 'closeUpgrades':
+      lastUnlockCloseAt = nowMs;
+      closeUpgradesModal({ fromKeyboard: true });
+      break;
+    case 'closeSlotmachine':
+      lastUnlockCloseAt = nowMs;
+      closeSlotmachineModal({ fromKeyboard: true });
+      break;
+    case 'closeSecretDeal':
+      lastUnlockCloseAt = nowMs;
+      closeSecretDealModal({ fromKeyboard: true });
+      break;
+    case 'returnToMainMenu':
+      lastUnlockCloseAt = nowMs;
+      returnToMainMenu();
+      break;
+    default:
+      break;
   }
   syncCaptureMode();
 });
 
 document.addEventListener('pointerlockerror', () => {
   syncCaptureMode();
-  if (gameState.phase === 'playing' && !isAnyPlayBlockingModalOpen()) {
+  if (
+    shouldAllowPointerLock({
+      phase: gameState.phase,
+      useTouchControls: deviceProfile.useTouchControls,
+      needsLandscape: deviceProfile.needsLandscape,
+    })
+  ) {
     requestPointerLockSafe({ allowDeferredRetry: true });
   }
 });
@@ -1464,12 +1549,20 @@ document.addEventListener('mouseleave', () => {
 
 window.addEventListener('focus', () => {
   lastFallbackMouse = null;
-  if (gameState.phase === 'playing' && document.pointerLockElement !== canvas) {
+  if (
+    shouldAllowPointerLock({
+      phase: gameState.phase,
+      useTouchControls: deviceProfile.useTouchControls,
+      needsLandscape: deviceProfile.needsLandscape,
+    }) &&
+    document.pointerLockElement !== canvas
+  ) {
     requestPointerLockSafe();
   }
 });
 
 document.addEventListener('mousemove', (e) => {
+  if (virtualCursor.isActive()) return;
   if (gameState.phase !== 'playing') return;
   if (deviceProfile.useTouchControls || deviceProfile.needsLandscape) return;
   if (isAnyPlayBlockingModalOpen()) {
@@ -1545,6 +1638,7 @@ window.addEventListener('keydown', (e) => {
     isTextInputFocused: isTextEditingElement(document.activeElement),
     nowMs: performance.now(),
     lastPauseOpenedAt,
+    lastUnlockCloseAt,
   });
 
   if (action.preventDefault) {
@@ -1724,6 +1818,30 @@ function handleBotSpendCallback(shopId, amount, originVec, emitParticles, popupA
   if (res.triggeredVictory) {
     handleVictoryTriggered();
   }
+}
+
+function handleBotBufferSpendCallback(shopId, maxAmount, originVec, emitParticles, popupAmount) {
+  const res = gameState.spendBotBufferAtShop(shopId, maxAmount);
+  if (res.spent <= 0) return 0;
+  recordSpend(res.spent);
+  if (emitParticles && SHOP_LAYOUTS[shopId]) {
+    npcs.triggerShopCheer(shopId);
+    world.cashParticles.spawn(
+      originVec,
+      SHOP_LAYOUTS[shopId].counterTarget,
+      getEffectiveBillTier(gameState.meta.permUpgrades),
+      1,
+    );
+    if (popupAmount > 0) {
+      scratchPopupPos.set(originVec.x, originVec.y + 1.0, originVec.z);
+      ui.spawnFloatingText(scratchPopupPos, `+${formatAmountNumber(popupAmount)}`, null, false, true);
+    }
+  }
+  handleShopUnlocks(res.newlyUnlocked);
+  if (res.triggeredVictory) {
+    handleVictoryTriggered();
+  }
+  return res.spent;
 }
 
 function handleBotBubbleCallback(worldPos, text, color) {
@@ -1998,7 +2116,6 @@ function tick(now = performance.now()) {
           '#b8892e',
         );
         player.clearKeys();
-        exitPointerLockSafe();
         ui.openRelicDoc(relicRes.relic, { fromCollection: false, isFirstFind: true });
         syncCaptureMode();
         markStaticSceneDirty();
@@ -2054,7 +2171,7 @@ function tick(now = performance.now()) {
           if (saleRes.ok) {
             world.setFlashSaleShop(saleShop.id);
             audio.playFlashSale();
-            const bonusPct = Math.round(saleRes.cashbackBonus * 100);
+            const bonusPct = Math.round((saleRes.cashbackBonus ?? FLASH_SALE_CASHBACK_BONUS) * 100);
             ui.showToast(
               `⚡ VIP-FLASH-SALE bei ${saleShop.name} (${saleShop.floorLabel})! ${saleRes.duration} s lang ${saleRes.multiplier}× Tempo & +${bonusPct} % Cashback!`,
               '#b8892e',
@@ -2196,7 +2313,10 @@ function tick(now = performance.now()) {
         meta: gameState.meta,
         botNames: gameState.meta.botNames,
         botRoles: gameState.meta.botRoles,
+        shopBuffers: gameState.run.shopBuffers,
+        shopAutomation: gameState.meta.shopAutomation,
         onBotSpend: handleBotSpendCallback,
+        onBotBufferSpend: handleBotBufferSpendCallback,
         onBotBubble: handleBotBubbleCallback,
         onThomasBreak: handleThomasBreakCallback,
       });

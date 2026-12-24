@@ -4,7 +4,10 @@ import {
   RESUME_UNLOCK_GRACE_MS,
   isTextEditingElement,
   resolveMenuKeyAction,
+  resolvePointerUnlockAction,
+  shouldAllowPointerLock,
   shouldPauseOnPointerUnlock,
+  shouldShowVirtualCursor,
 } from '../src/menuController.js';
 
 describe('menuController – deterministische Menü-Navigation & Keybindings', () => {
@@ -179,5 +182,133 @@ describe('menuController – deterministische Menü-Navigation & Keybindings', (
     expect(
       resolveMenuKeyAction({ code: 'KeyU', phase: 'paused', openSubModal: 'crewRoles' }).type,
     ).toBe('noop');
+  });
+
+  it('erlaubt PointerLock in Spiel und In-Game-Menüs, gibt ihn in Haupt- & Pause-Menü frei und steuert den virtuellen In-Game-Cursor', () => {
+    for (const phase of ['intro', 'playing', 'upgrades', 'slotmachine', 'secretDeal', 'busted', 'prestige', 'victory', 'secretEnding']) {
+      expect(shouldAllowPointerLock({ phase })).toBe(true);
+    }
+    expect(shouldAllowPointerLock({ phase: 'title' })).toBe(false);
+    expect(shouldAllowPointerLock({ phase: 'paused' })).toBe(false);
+    expect(shouldAllowPointerLock({ phase: 'playing', useTouchControls: true })).toBe(false);
+    expect(shouldAllowPointerLock({ phase: 'title', needsLandscape: true })).toBe(false);
+
+    // Virtueller Cursor: nur sichtbar bei aktivem PointerLock außerhalb von Haupt-, Pause-Menü & freiem 3D-Look
+    expect(shouldShowVirtualCursor({ phase: 'playing', isPointerLocked: true })).toBe(false);
+    expect(shouldShowVirtualCursor({ phase: 'paused', isPointerLocked: true })).toBe(false);
+    expect(shouldShowVirtualCursor({ phase: 'title', isPointerLocked: false })).toBe(false);
+    expect(shouldShowVirtualCursor({ phase: 'title', isPointerLocked: true })).toBe(false);
+    expect(shouldShowVirtualCursor({ phase: 'upgrades', isPointerLocked: true })).toBe(true);
+    expect(shouldShowVirtualCursor({ phase: 'prestige', isPointerLocked: true })).toBe(true);
+    expect(shouldShowVirtualCursor({ phase: 'playing', openSubModal: 'collection', isPointerLocked: true })).toBe(true);
+    expect(shouldShowVirtualCursor({ phase: 'upgrades', isPointerLocked: true, useTouchControls: true })).toBe(false);
+
+    // shouldPauseOnPointerUnlock pausiert nicht, solange ein Sub-Modal offen ist
+    expect(
+      shouldPauseOnPointerUnlock({
+        phase: 'playing',
+        openSubModal: 'collection',
+        wasPointerLocked: true,
+        wasProgrammatic: false,
+        nowMs: 2000,
+        ignoreUnlockPauseUntil: 0,
+      }),
+    ).toBe(false);
+  });
+
+  it('löst unerwartete PointerLock-Unlocks sauber je nach Menü-Ebene auf und schützt vor Doppel-Escape', () => {
+    expect(
+      resolvePointerUnlockAction({
+        phase: 'playing',
+        wasPointerLocked: true,
+        wasProgrammatic: false,
+        nowMs: 2000,
+      }),
+    ).toEqual({ type: 'openPause' });
+
+    expect(
+      resolvePointerUnlockAction({
+        phase: 'playing',
+        openSubModal: 'relicDoc',
+        wasPointerLocked: true,
+        wasProgrammatic: false,
+      }),
+    ).toEqual({ type: 'closeSubModal', modal: 'relicDoc' });
+
+    expect(
+      resolvePointerUnlockAction({
+        phase: 'upgrades',
+        wasPointerLocked: true,
+        wasProgrammatic: false,
+      }),
+    ).toEqual({ type: 'closeUpgrades' });
+
+    expect(
+      resolvePointerUnlockAction({
+        phase: 'slotmachine',
+        wasPointerLocked: true,
+        wasProgrammatic: false,
+      }),
+    ).toEqual({ type: 'closeSlotmachine' });
+
+    expect(
+      resolvePointerUnlockAction({
+        phase: 'secretDeal',
+        wasPointerLocked: true,
+        wasProgrammatic: false,
+      }),
+    ).toEqual({ type: 'closeSecretDeal' });
+
+    expect(
+      resolvePointerUnlockAction({
+        phase: 'prestige',
+        skilltreeContext: 'title',
+        wasPointerLocked: true,
+        wasProgrammatic: false,
+      }),
+    ).toEqual({ type: 'returnToMainMenu' });
+
+    // Fokusverlust / Tab-Wechsel / programmatischer Unlock schließen kein Menü
+    expect(
+      resolvePointerUnlockAction({
+        phase: 'upgrades',
+        wasPointerLocked: true,
+        wasProgrammatic: false,
+        hasFocus: false,
+      }),
+    ).toEqual({ type: 'noop' });
+    expect(
+      resolvePointerUnlockAction({
+        phase: 'upgrades',
+        wasPointerLocked: true,
+        wasProgrammatic: false,
+        isHidden: true,
+      }),
+    ).toEqual({ type: 'noop' });
+    expect(
+      resolvePointerUnlockAction({
+        phase: 'playing',
+        wasPointerLocked: true,
+        wasProgrammatic: true,
+      }),
+    ).toEqual({ type: 'noop' });
+
+    // Doppel-Escape kurz nach Unlock-Close wird unterdrückt
+    expect(
+      resolveMenuKeyAction({
+        code: 'Escape',
+        phase: 'playing',
+        nowMs: 1080,
+        lastUnlockCloseAt: 1000,
+      }),
+    ).toMatchObject({ type: 'noop', preventDefault: true });
+    expect(
+      resolveMenuKeyAction({
+        code: 'Escape',
+        phase: 'playing',
+        nowMs: 1000 + PAUSE_ESC_DEBOUNCE_MS + 10,
+        lastUnlockCloseAt: 1000,
+      }),
+    ).toMatchObject({ type: 'openPause', preventDefault: true });
   });
 });
