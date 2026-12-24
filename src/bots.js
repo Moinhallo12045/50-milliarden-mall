@@ -11,13 +11,16 @@ import {
   DEFAULT_BOT_NAMES,
   DEFAULT_BOT_ROLES,
   LOCKED_FIRST_BOT_NAME,
+  SHOPS,
   getBillStyle,
   getBotStats,
   getEscalatorSpeed,
+  getShopBufferCapacity,
   getThomasBreakCooldownRange,
   getThomasBreakDuration,
   getTotalBotCount,
   hasCrewControl,
+  isShopUnlocked,
   selectBotTargetShop,
   selectCashierTargetShop,
 } from './economy.js';
@@ -271,6 +274,54 @@ function buildRouteBetweenShops(fromShop, toShop, laneJitter) {
   return points;
 }
 
+export function buildRouteToFunnel(laneJitter, fromPos = null) {
+  const points = [];
+  if (fromPos && fromPos.z < -1.8 && Math.abs(fromPos.x) > 2.2) {
+    const aisleX = (fromPos.x >= 0 ? 8.8 : -8.8) + laneJitter * 0.45;
+    points.push({ x: aisleX, z: 0.6, mode: 'ground' });
+  }
+  points.push({
+    x: WORLD_CONFIG.beltUnloadZone.x + laneJitter * 0.75,
+    z: WORLD_CONFIG.beltUnloadZone.z + 1.35 + Math.abs(laneJitter) * 0.25,
+    mode: 'ground',
+  });
+  return points;
+}
+
+export function buildRouteFromFunnelToTruck(laneJitter, fromPos = null) {
+  const points = [];
+  if (fromPos && fromPos.z < -1.8 && Math.abs(fromPos.x) > 2.2) {
+    const aisleX = (fromPos.x >= 0 ? 8.8 : -8.8) + laneJitter * 0.45;
+    points.push({ x: aisleX, z: 0.6, mode: 'ground' });
+  }
+  points.push({
+    x: WORLD_CONFIG.pickupZone.x + laneJitter * 0.6,
+    z: WORLD_CONFIG.pickupZone.z + laneJitter * 0.5,
+    mode: 'ground',
+  });
+  return points;
+}
+
+export function hasAvailableFunnelBuffer(permUpgrades, runSpent, shopBuffers, shopAutomation) {
+  if ((permUpgrades?.conveyorEG ?? 0) < 1) return false;
+  if (shopBuffers == null || shopAutomation == null) return true;
+  const hasOG = (permUpgrades?.moneyElevator ?? 0) >= 1;
+  const fullAutoInfra = hasOG && (permUpgrades?.fullAutomation ?? 0) >= 1;
+  for (const shop of SHOPS) {
+    if (!isShopUnlocked(shop, runSpent)) continue;
+    if (shop.floor === 2 && !hasOG) continue;
+    const entry = shopAutomation?.[shop.id];
+    const s1 = entry?.stage1Level ?? 0;
+    if (s1 < 1) continue;
+    if (fullAutoInfra && (entry?.stage2Level ?? 0) >= 1 && (entry?.stage3Level ?? 0) >= 1) continue;
+    const bufLv = entry?.bufferLevel ?? 0;
+    const cap = getShopBufferCapacity(shop, s1, permUpgrades, bufLv);
+    const cur = shopBuffers?.[shop.id] ?? 0;
+    if (cur < cap - 0.01) return true;
+  }
+  return false;
+}
+
 export function createBotManager(scene) {
   const bots = [];
   const scratchOrigin = new THREE.Vector3();
@@ -433,6 +484,7 @@ export function createBotManager(scene) {
       shopAutomation = null,
       onBotSpend,
       onBotBufferSpend = null,
+      onBotFunnelFeed = null,
       onBotBubble,
       onThomasBreak,
     },
@@ -456,6 +508,12 @@ export function createBotManager(scene) {
     }
 
     const crewControlActive = hasCrewControl(permUpgrades);
+    const funnelHasSpace = hasAvailableFunnelBuffer(
+      permUpgrades,
+      runSpent,
+      shopBuffers,
+      shopAutomation,
+    );
     for (const bot of bots) {
       let roleId = crewControlActive ? (botRoles[bot.id] ?? 'allrounder') : 'allrounder';
       if (roleId === 'funnelFeeder' && (permUpgrades?.conveyorEG ?? 0) < 1) roleId = 'allrounder';
@@ -474,13 +532,19 @@ export function createBotManager(scene) {
         (bot.state === 'toShop' ||
           bot.state === 'toTruck' ||
           bot.state === 'spending' ||
-          bot.state === 'cashiering')
+          bot.state === 'cashiering' ||
+          bot.state === 'toFunnel' ||
+          bot.state === 'feedingFunnel')
       ) {
         if (bot.thomasBreakTimer > 0) {
           bot.thomasBreakTimer = Math.max(0, bot.thomasBreakTimer - dt);
           relaxCharacterLimbs(
             bot.mesh,
-            bot.state === 'toShop' || bot.state === 'spending' || bot.state === 'cashiering',
+            bot.state === 'toShop' ||
+              bot.state === 'spending' ||
+              bot.state === 'cashiering' ||
+              bot.state === 'toFunnel' ||
+              bot.state === 'feedingFunnel',
           );
           continue;
         }
@@ -518,7 +582,12 @@ export function createBotManager(scene) {
 
       // Laden-Kassierer: bleiben an Läden mit gefülltem Band-Puffer & verkaufen ohne Van-Wege
       if (roleId === 'shopCashier') {
-        if (bot.state === 'pickingUp' || bot.state === 'toTruck') {
+        if (
+          bot.state === 'pickingUp' ||
+          bot.state === 'toTruck' ||
+          bot.state === 'toFunnel' ||
+          bot.state === 'feedingFunnel'
+        ) {
           bot.carriedCash = 0;
           bot.mesh.userData.cashStack.visible = false;
           bot.mesh.userData.cashStack.count = 0;
@@ -537,13 +606,18 @@ export function createBotManager(scene) {
         }
       }
 
-      // Trichter-Zubringer bleiben am Geldtransporter und speisen den Trichter automatisch (siehe state.js)
-      if (roleId === 'funnelFeeder' && bot.state === 'pickingUp') {
-        relaxCharacterLimbs(bot.mesh, false);
-        bot.carriedCash = 0;
-        bot.mesh.userData.cashStack.visible = false;
-        bot.mesh.userData.cashStack.count = 0;
-        continue;
+      // Sofortiger Rollenwechsel auf Trichter-Füller im EG
+      if (roleId === 'funnelFeeder' && bot.state === 'toShop' && bot.mesh.position.y < 0.5) {
+        bot.targetShop = null;
+        if (bot.carriedCash > 0.01) {
+          bot.waypoints = buildRouteToFunnel(bot.laneJitter, bot.mesh.position);
+          bot.wpIndex = 0;
+          bot.state = 'toFunnel';
+        } else {
+          bot.waypoints = buildRouteFromFunnelToTruck(bot.laneJitter, bot.mesh.position);
+          bot.wpIndex = 0;
+          bot.state = 'toTruck';
+        }
       }
 
       if (bot.state === 'pickingUp') {
@@ -563,25 +637,115 @@ export function createBotManager(scene) {
         bot.mesh.userData.cashStack.count = bundleCount;
 
         if (bot.carriedCash >= stats.maxCapacity - 0.01) {
-          bot.targetShop = preferredShop;
-          const route = buildRouteToShop(bot.targetShop, bot.laneJitter);
-          // Thomas trödelt auf EG-Touren mit 25 % Chance kurz zur Spezi-Kiste / Richtung Brunnen
-          if (isThomas && bot.targetShop.floor === 1 && Math.random() < 0.25) {
-            const detourPt =
-              Math.random() < 0.5
-                ? { x: 8.6, z: -3.2, mode: 'ground' }
-                : { x: 0.4, z: -26.2, mode: 'ground' };
-            route.unshift(detourPt);
-            if (onBotBubble) {
-              const detourLine =
-                THOMAS_DETOUR_LINES[Math.floor(Math.random() * THOMAS_DETOUR_LINES.length)];
-              scratchBubble.set(bot.mesh.position.x, bot.mesh.position.y + 2.55, bot.mesh.position.z);
-              onBotBubble(scratchBubble, `Thomas: ${detourLine}`, null);
+          if (roleId === 'funnelFeeder') {
+            bot.targetShop = null;
+            bot.waypoints = buildRouteToFunnel(bot.laneJitter);
+            bot.wpIndex = 0;
+            bot.state = 'toFunnel';
+          } else {
+            bot.targetShop = preferredShop;
+            const route = buildRouteToShop(bot.targetShop, bot.laneJitter);
+            // Thomas trödelt auf EG-Touren mit 25 % Chance kurz zur Spezi-Kiste / Richtung Brunnen
+            if (isThomas && bot.targetShop.floor === 1 && Math.random() < 0.25) {
+              const detourPt =
+                Math.random() < 0.5
+                  ? { x: 8.6, z: -3.2, mode: 'ground' }
+                  : { x: 0.4, z: -26.2, mode: 'ground' };
+              route.unshift(detourPt);
+              if (onBotBubble) {
+                const detourLine =
+                  THOMAS_DETOUR_LINES[Math.floor(Math.random() * THOMAS_DETOUR_LINES.length)];
+                scratchBubble.set(bot.mesh.position.x, bot.mesh.position.y + 2.55, bot.mesh.position.z);
+                onBotBubble(scratchBubble, `Thomas: ${detourLine}`, null);
+              }
+            }
+            bot.waypoints = route;
+            bot.wpIndex = 0;
+            bot.state = 'toShop';
+          }
+        }
+      } else if (bot.state === 'toFunnel') {
+        if (roleId !== 'funnelFeeder') {
+          if (bot.carriedCash > 0.01) {
+            bot.targetShop = preferredShop;
+            bot.waypoints = buildRouteToShop(preferredShop, bot.laneJitter);
+            bot.wpIndex = 0;
+            bot.state = 'toShop';
+          } else {
+            bot.waypoints = buildRouteFromFunnelToTruck(bot.laneJitter);
+            bot.wpIndex = 0;
+            bot.state = 'toTruck';
+          }
+          continue;
+        }
+        bot.mesh.userData.cashStack.visible = bot.carriedCash > 0.1;
+        const walkSpeedFactor = isThomas ? 0.88 : 1.0;
+        const arrived = moveAlongWaypoints(
+          bot,
+          stats.moveSpeed * walkSpeedFactor,
+          dt,
+          bot.carriedCash > 0.1,
+          escalatorSpeed,
+        );
+        if (arrived) {
+          bot.state = 'feedingFunnel';
+          bot.particleAccum = 0;
+        }
+      } else if (bot.state === 'feedingFunnel') {
+        if (roleId !== 'funnelFeeder') {
+          if (bot.carriedCash > 0.01) {
+            bot.targetShop = preferredShop;
+            bot.waypoints = buildRouteToShop(preferredShop, bot.laneJitter);
+            bot.wpIndex = 0;
+            bot.state = 'toShop';
+          } else {
+            bot.waypoints = buildRouteFromFunnelToTruck(bot.laneJitter);
+            bot.wpIndex = 0;
+            bot.state = 'toTruck';
+          }
+          continue;
+        }
+        bot.mesh.rotation.y = Math.atan2(
+          WORLD_CONFIG.beltUnloadZone.x - bot.mesh.position.x,
+          WORLD_CONFIG.beltUnloadZone.z - bot.mesh.position.z,
+        );
+        if (funnelHasSpace) {
+          relaxCharacterLimbs(bot.mesh, true);
+          const visualFeedRate = Math.max(stats.maxCapacity / 1.4, stats.spendRate * 0.65);
+          bot.carriedCash = Math.max(0, bot.carriedCash - visualFeedRate * dt);
+          bot.particleAccum += dt;
+          if (bot.particleAccum >= 0.22) {
+            bot.particleAccum = 0;
+            if (onBotFunnelFeed) {
+              scratchOrigin.set(
+                bot.mesh.position.x,
+                bot.mesh.position.y + 1.25,
+                bot.mesh.position.z,
+              );
+              onBotFunnelFeed(scratchOrigin);
             }
           }
-          bot.waypoints = route;
-          bot.wpIndex = 0;
-          bot.state = 'toShop';
+          const ratio = stats.maxCapacity > 0 ? bot.carriedCash / stats.maxCapacity : 0;
+          const bundleCount =
+            bot.carriedCash > 0.1 ? Math.max(1, Math.min(8, Math.ceil(ratio * 8))) : 0;
+          bot.mesh.userData.cashStack.visible = bundleCount > 0;
+          bot.mesh.userData.cashStack.count = bundleCount;
+
+          if (bot.carriedCash <= 0.01) {
+            bot.carriedCash = 0;
+            bot.mesh.userData.cashStack.visible = false;
+            bot.mesh.userData.cashStack.count = 0;
+            bot.waypoints = buildRouteFromFunnelToTruck(bot.laneJitter);
+            bot.wpIndex = 0;
+            bot.state = 'toTruck';
+          }
+        } else {
+          relaxCharacterLimbs(bot.mesh, bot.carriedCash > 0.1);
+          const ratio = stats.maxCapacity > 0 ? bot.carriedCash / stats.maxCapacity : 0;
+          const bundleCount =
+            bot.carriedCash > 0.1 ? Math.max(1, Math.min(8, Math.ceil(ratio * 8))) : 0;
+          bot.mesh.userData.cashStack.visible = bundleCount > 0;
+          bot.mesh.userData.cashStack.count = bundleCount;
         }
       } else if (bot.state === 'toShop') {
         bot.mesh.userData.cashStack.visible = roleId !== 'shopCashier' || bot.carriedCash > 0.1;

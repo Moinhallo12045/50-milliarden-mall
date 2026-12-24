@@ -1113,7 +1113,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
    */
   function feedFunnelFromVan(dt, buffs, stats) {
     const perm = state.meta.permUpgrades;
-    if ((perm.conveyorEG ?? 0) < 1) return;
+    if ((perm.conveyorEG ?? 0) < 1) return 0;
     let feederBots = 0;
     if (hasCrewControl(perm)) {
       const total = getTotalBotCount(perm);
@@ -1122,7 +1122,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       }
     }
     const share = getFunnelFeederShare(perm, feederBots);
-    if (share <= 0) return;
+    if (share <= 0) return 0;
     const hasOG = (perm.moneyElevator ?? 0) >= 1;
     const fullAutoInfra = hasOG && (perm.fullAutomation ?? 0) >= 1;
     const targets = [];
@@ -1141,9 +1141,10 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
         targets.push({ shop, free, cap });
       }
     }
-    if (targets.length === 0) return;
+    if (targets.length === 0) return 0;
     const rate = getFunnelUnloadRate(perm) * share;
-    distributeEvenlyToShopBuffers(targets, rate * dt);
+    const { totalTransferred } = distributeEvenlyToShopBuffers(targets, rate * dt);
+    return totalTransferred;
   }
 
   /**
@@ -1156,6 +1157,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
         spent: 0,
         machineSpent: 0,
         fullAutoSpent: 0,
+        funnelFed: 0,
         activeShopIds: [],
         targetShop: null,
         newlyUnlocked: [],
@@ -1174,7 +1176,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     const tierRamp = Math.min(1, 0.15 + 0.85 * (state.run.tierRampTimer / stats.tierRampSec));
     const rampFactor = Math.min(startRamp, tierRamp);
 
-    feedFunnelFromVan(dt, buffs, stats);
+    const funnelFed = feedFunnelFromVan(dt, buffs, stats);
 
     let totalMachineSpent = 0;
     let totalFullAutoSpent = 0;
@@ -1236,6 +1238,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       spent: totalMachineSpent + totalFullAutoSpent,
       machineSpent: totalMachineSpent,
       fullAutoSpent: totalFullAutoSpent,
+      funnelFed,
       activeShopIds,
       targetShop: lastShop,
       newlyUnlocked: allUnlocked,

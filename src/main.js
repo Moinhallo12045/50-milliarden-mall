@@ -1844,6 +1844,16 @@ function handleBotBufferSpendCallback(shopId, maxAmount, originVec, emitParticle
   return res.spent;
 }
 
+function handleBotFunnelFeedCallback(originVec) {
+  world.cashParticles.spawn(
+    originVec,
+    automation.getBeltTargetPos(),
+    getEffectiveBillTier(gameState.meta.permUpgrades),
+    1,
+  );
+  automation.notifyManualFeed();
+}
+
 function handleBotBubbleCallback(worldPos, text, color) {
   ui.spawnFloatingText(worldPos, text, color, true);
 }
@@ -2317,6 +2327,7 @@ function tick(now = performance.now()) {
         shopAutomation: gameState.meta.shopAutomation,
         onBotSpend: handleBotSpendCallback,
         onBotBufferSpend: handleBotBufferSpendCallback,
+        onBotFunnelFeed: handleBotFunnelFeedCallback,
         onBotBubble: handleBotBubbleCallback,
         onThomasBreak: handleThomasBreakCallback,
       });
@@ -2332,6 +2343,9 @@ function tick(now = performance.now()) {
         gameState.meta,
       );
       const autoRes = gameState.spendAutomationCash(dt);
+      if (autoRes.funnelFed > 0) {
+        automation.notifyManualFeed();
+      }
       recordSpend(autoRes.spent);
       automation.update(dt, {
         stats: autoStats,

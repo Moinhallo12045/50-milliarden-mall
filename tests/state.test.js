@@ -385,9 +385,10 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
     gs.run.shopBuffers.kiosk = 0;
     gs.run.shopBuffers.sneaker = 0;
     gs.run.shopBuffers.supercar = 0;
-    gs.spendAutomationCash(1.0);
+    const feederRes = gs.spendAutomationCash(1.0);
     const expectedFeederTotal =
       getFunnelUnloadRate(gs.meta.permUpgrades) * getFunnelFeederShare(gs.meta.permUpgrades, 0);
+    expect(feederRes.funnelFed).toBeCloseTo(expectedFeederTotal, 4);
     expect(gs.run.shopBuffers.kiosk).toBe(0); // Kiosk hat aktive Stufe 3 -> übersprungen
     expect(gs.run.shopBuffers.sneaker).toBeCloseTo(expectedFeederTotal / 2, 4);
     expect(gs.run.shopBuffers.supercar).toBeCloseTo(expectedFeederTotal / 2, 4);
@@ -952,12 +953,16 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
     reloaded.meta.shopAutomation.kiosk.stage1Level = 1;
     reloaded.run.shopBuffers.kiosk = 0;
     expect(reloaded.setBotRole(0, 'funnelFeeder')).toBe(true);
-    reloaded.spendAutomationCash(1.0);
-    expect(reloaded.run.shopBuffers.kiosk).toBeCloseTo(
+    const botFeederRes = reloaded.spendAutomationCash(1.0);
+    const expectedBotFeed =
       getFunnelUnloadRate(reloaded.meta.permUpgrades) *
-        getFunnelFeederShare(reloaded.meta.permUpgrades, 1),
-      4,
-    );
+      getFunnelFeederShare(reloaded.meta.permUpgrades, 1);
+    expect(botFeederRes.funnelFed).toBeCloseTo(expectedBotFeed, 4);
+    expect(reloaded.run.shopBuffers.kiosk).toBeCloseTo(expectedBotFeed, 4);
+
+    // Wenn kein Puffer mehr frei ist, liefert funnelFed 0 zurück
+    reloaded.run.shopBuffers.kiosk = 1e15;
+    expect(reloaded.spendAutomationCash(1.0).funnelFed).toBe(0);
 
     reloaded.wipeSlot(1);
     expect(reloaded.meta.botRoles[0]).toBe('allrounder');

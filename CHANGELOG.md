@@ -2,6 +2,12 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.13.3 – 2026-12-24
+
+### Bugfix: Trichter-Füller-Bots aktiv unterwegs
+- **Pendeln zwischen Transporter und Einwurf-Trichter:** Thomas und weitere Bots in der Crew-Rolle **Trichter-Füller** laufen jetzt aktiv vom Geldtransporter zum Einwurf-Trichter, werfen sichtbare Geldbündel ein und holen danach Nachschub – statt reglos am Transporter stehen zu bleiben. Ist kein Laden-Puffer frei, warten sie mit dem Geld vor dem Trichter.
+- **Sichtbarer Bandfluss:** Sowohl der Einwurf durch Bots als auch der automatische Trichter-Zubringer aktivieren jetzt den laufenden Geldkisten-Fluss und das Statuslicht am Trichter.
+
 ## 3.13.2 – 2026-12-24
 
 ### Bugfix: Skilltree-Hover mit In-Game-Cursor
