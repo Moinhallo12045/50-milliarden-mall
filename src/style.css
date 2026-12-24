@@ -176,7 +176,7 @@ body.virtual-cursor-active * {
 }
 
 /* Hover-Spiegelung für den virtuellen In-Game-Cursor */
-button.vc-hover:not(:disabled),
+button.vc-hover:not(:disabled):not(.skill-node),
 .btn.vc-hover:not(:disabled),
 .icon-btn.vc-hover:not(:disabled),
 .modal-tab-btn.vc-hover:not(:disabled),
@@ -190,11 +190,6 @@ button.vc-hover:not(:disabled),
   filter: brightness(1.08);
   transform: translateY(-1px);
   box-shadow: 0 0 0 2px rgba(229, 185, 92, 0.65), 0 6px 16px rgba(0, 0, 0, 0.22);
-}
-
-.skill-node.vc-hover {
-  filter: brightness(1.1);
-  box-shadow: 0 0 0 2px rgba(229, 185, 92, 0.85), 0 8px 20px rgba(0, 0, 0, 0.35);
 }
 
 #game-canvas {
@@ -2019,6 +2014,7 @@ kbd {
 }
 
 .skill-node:hover,
+.skill-node.vc-hover,
 .skill-node.selected {
   transform: translate(-50%, -50%) scale(1.06);
   border-color: var(--branch-color, var(--emerald));

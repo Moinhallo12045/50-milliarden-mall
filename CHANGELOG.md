@@ -2,6 +2,11 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.13.2 – 2026-12-24
+
+### Bugfix: Skilltree-Hover mit In-Game-Cursor
+- **Knoten bleiben an Ort und Stelle:** Die allgemeine `.vc-hover`-Regel überschrieb `transform: translate(-50%, -50%)` bei den Skilltree-Knoten, sodass diese beim Hovern mit dem In-Game-Cursor wegsprangen. `.skill-node` ist jetzt ausgenommen und nutzt sauber `translate(-50%, -50%) scale(1.06)`.
+
 ## 3.13.1 – 2026-12-24
 
 ### Unabhängiges, levelbares Trichter-Abgabetempo
