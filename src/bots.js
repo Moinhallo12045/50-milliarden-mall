@@ -7,6 +7,7 @@ import {
   disposeCharacterInstance,
   relaxCharacterLimbs,
 } from './characterRig.js';
+import { createContactShadowTexture } from './graphicsAssets.js';
 import {
   DEFAULT_BOT_NAMES,
   DEFAULT_BOT_ROLES,
@@ -15,6 +16,7 @@ import {
   getBillStyle,
   getBotStats,
   getEscalatorSpeed,
+  getFunnelBufferCapacity,
   getShopBufferCapacity,
   getThomasBreakCooldownRange,
   getThomasBreakDuration,
@@ -24,7 +26,186 @@ import {
   selectBotTargetShop,
   selectCashierTargetShop,
 } from './economy.js';
+import { resolveBoxCollision } from './player.js';
 import { SHOP_LAYOUTS, WORLD_CONFIG, getRampY } from './world.js';
+
+const BOT_COLLISION_RADIUS = 0.36;
+const BOT_PATH_CLEARANCE = 0.4;
+
+export const BOT_ESCALATOR_BOXES = [
+  // Linker Rolltreppen-Kasten
+  {
+    minX: WORLD_CONFIG.leftRampX.min - 0.42,
+    maxX: WORLD_CONFIG.leftRampX.max + 0.42,
+    minZ: WORLD_CONFIG.rampEndZ - 0.45,
+    maxZ: WORLD_CONFIG.rampStartZ + 1.35,
+  },
+  // Rechter Rolltreppen-Kasten
+  {
+    minX: WORLD_CONFIG.rightRampX.min - 0.42,
+    maxX: WORLD_CONFIG.rightRampX.max + 0.42,
+    minZ: WORLD_CONFIG.rampEndZ - 0.45,
+    maxZ: WORLD_CONFIG.rampStartZ + 1.35,
+  },
+  // Aufzugsschacht zwischen den Rolltreppen (11 cm Puffer zu den Rolltreppenboxen nach Radius-Expansion!)
+  {
+    minX: -1.35,
+    maxX: 1.35,
+    minZ: -21.2,
+    maxZ: -18.0,
+  },
+];
+
+export function segmentIntersectsBox2D(ax, az, bx, bz, box) {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = bx - ax;
+  const dz = bz - az;
+  const checks = [
+    [-dx, ax - box.minX],
+    [dx, box.maxX - ax],
+    [-dz, az - box.minZ],
+    [dz, box.maxZ - az],
+  ];
+  for (let i = 0; i < 4; i++) {
+    const [p, q] = checks[i];
+    if (Math.abs(p) < 1e-8) {
+      if (q < 0) return false;
+    } else {
+      const r = q / p;
+      if (p < 0) {
+        if (r > t1) return false;
+        if (r > t0) t0 = r;
+      } else {
+        if (r < t0) return false;
+        if (r < t1) t1 = r;
+      }
+    }
+  }
+  return t0 <= t1;
+}
+
+function segmentHitsBotObstacle(ax, az, bx, bz, padding = BOT_PATH_CLEARANCE) {
+  for (let i = 0; i < BOT_ESCALATOR_BOXES.length; i++) {
+    const b = BOT_ESCALATOR_BOXES[i];
+    const inflated =
+      padding > 0
+        ? {
+            minX: b.minX - padding,
+            maxX: b.maxX + padding,
+            minZ: b.minZ - padding,
+            maxZ: b.maxZ + padding,
+          }
+        : b;
+    if (segmentIntersectsBox2D(ax, az, bx, bz, inflated)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isPolylineSafe(pts) {
+  for (let i = 0; i < pts.length - 1; i++) {
+    if (segmentHitsBotObstacle(pts[i].x, pts[i].z, pts[i + 1].x, pts[i + 1].z)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function polylineLength(pts) {
+  let total = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    total += Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z);
+  }
+  return total;
+}
+
+export function appendSafeGroundPath(points, fromPos, targetPos, laneJitter = 0) {
+  const start = fromPos ?? (points.length > 0 ? points[points.length - 1] : null);
+  const goal = { x: targetPos.x, z: targetPos.z, mode: 'ground' };
+  if (!start || !segmentHitsBotObstacle(start.x, start.z, goal.x, goal.z)) {
+    points.push(goal);
+    return points;
+  }
+
+  const eastX = 8.8 + laneJitter * 0.35;
+  const westX = -8.8 + laneJitter * 0.35;
+  const frontZ = 0.6;
+  const backZ = -23.6;
+
+  const candidates = [
+    // Kürzeste 1-Ecke-Wege über Ost-/Westgang & Vorderfoyer
+    [start, { x: eastX, z: frontZ, mode: 'ground' }, goal],
+    [start, { x: westX, z: frontZ, mode: 'ground' }, goal],
+    [start, { x: eastX, z: backZ, mode: 'ground' }, goal],
+    [start, { x: westX, z: backZ, mode: 'ground' }, goal],
+    // Direkt über Vorderfoyer
+    [start, { x: start.x, z: frontZ, mode: 'ground' }, { x: goal.x, z: frontZ, mode: 'ground' }, goal],
+    [start, { x: start.x, z: backZ, mode: 'ground' }, { x: goal.x, z: backZ, mode: 'ground' }, goal],
+    [start, { x: eastX, z: start.z, mode: 'ground' }, { x: eastX, z: frontZ, mode: 'ground' }, goal],
+    [start, { x: eastX, z: start.z, mode: 'ground' }, { x: eastX, z: backZ, mode: 'ground' }, goal],
+    [start, { x: eastX, z: start.z, mode: 'ground' }, { x: eastX, z: goal.z, mode: 'ground' }, goal],
+    [start, { x: westX, z: start.z, mode: 'ground' }, { x: westX, z: frontZ, mode: 'ground' }, goal],
+    [start, { x: westX, z: start.z, mode: 'ground' }, { x: westX, z: backZ, mode: 'ground' }, goal],
+    [start, { x: westX, z: start.z, mode: 'ground' }, { x: westX, z: goal.z, mode: 'ground' }, goal],
+    [
+      start,
+      { x: eastX, z: start.z, mode: 'ground' },
+      { x: eastX, z: frontZ, mode: 'ground' },
+      { x: westX, z: frontZ, mode: 'ground' },
+      { x: westX, z: goal.z, mode: 'ground' },
+      goal,
+    ],
+    [
+      start,
+      { x: westX, z: start.z, mode: 'ground' },
+      { x: westX, z: frontZ, mode: 'ground' },
+      { x: eastX, z: frontZ, mode: 'ground' },
+      { x: eastX, z: goal.z, mode: 'ground' },
+      goal,
+    ],
+    [
+      start,
+      { x: eastX, z: start.z, mode: 'ground' },
+      { x: eastX, z: backZ, mode: 'ground' },
+      { x: westX, z: backZ, mode: 'ground' },
+      { x: westX, z: goal.z, mode: 'ground' },
+      goal,
+    ],
+    [
+      start,
+      { x: westX, z: start.z, mode: 'ground' },
+      { x: westX, z: backZ, mode: 'ground' },
+      { x: eastX, z: backZ, mode: 'ground' },
+      { x: eastX, z: goal.z, mode: 'ground' },
+      goal,
+    ],
+  ];
+
+  let best = null;
+  let bestLen = Infinity;
+  for (let i = 0; i < candidates.length; i++) {
+    const c = candidates[i];
+    if (!isPolylineSafe(c)) continue;
+    const len = polylineLength(c);
+    if (len < bestLen) {
+      bestLen = len;
+      best = c;
+    }
+  }
+
+  if (best) {
+    for (let i = 1; i < best.length; i++) {
+      points.push(best[i]);
+    }
+  } else {
+    points.push({ x: start.x >= 0 ? eastX : westX, z: frontZ, mode: 'ground' });
+    points.push({ x: goal.x >= 0 ? eastX : westX, z: frontZ, mode: 'ground' });
+    points.push(goal);
+  }
+  return points;
+}
 
 const BOT_COLORS = [
   '#f43f5e',
@@ -42,12 +223,17 @@ const BOT_COLORS = [
 ];
 
 const THOMAS_BREAK_LINES = [
-  'Kurz Spezi-Pause… 🥤',
-  'Moment, bin kurz AFK 😴',
+  'Kurz in den Pausenraum… 🥤',
+  'Ab auf die Couch im Pausenraum! 😴',
+  'Erstmal ’ne kalte Spezi holen… 🥤',
   'Thomas braucht ’ne Pause!',
-  'Erstmal ’nen Schluck Göttertrunk… 🥤',
-  'Wo war nochmal der Laden? 🤔',
-  'Uff, kurz durchatmen… 😅',
+  'Bin kurz im Pausenraum! 🥤',
+];
+
+const THOMAS_RESUME_LINES = [
+  'Spezi leer, weiter geht’s… 🥤',
+  'Okay, bin wieder am Start! 💪',
+  'War gemütlich, zurück an die Arbeit!',
 ];
 
 const THOMAS_DETOUR_LINES = [
@@ -107,22 +293,30 @@ function createNametagSprite(name, accentColor) {
   return sprite;
 }
 
-function buildRouteToShop(shop, laneJitter) {
+export function buildRouteToShop(shop, laneJitter, fromPos = null) {
   const layout = SHOP_LAYOUTS[shop.id];
   const points = [];
+  const start = fromPos ?? { x: WORLD_CONFIG.pickupZone.x, z: WORLD_CONFIG.pickupZone.z };
 
   if (layout.floor === 1) {
     const aisleX = layout.side === 'left' ? -8.8 + laneJitter * 0.45 : 8.8 + laneJitter * 0.45;
-    points.push({ x: aisleX, z: 0.6, mode: 'ground' });
-    points.push({
+    const target = {
       x: layout.zoneX + laneJitter * 0.4,
       z: layout.zoneZ + laneJitter * 0.35,
       mode: 'ground',
-    });
+    };
+    const approach = { x: aisleX, z: start.z > -1.8 ? 0.6 : start.z, mode: 'ground' };
+    if (segmentHitsBotObstacle(start.x, start.z, target.x, target.z)) {
+      appendSafeGroundPath(points, start, approach, laneJitter);
+      appendSafeGroundPath(points, approach, target, laneJitter);
+    } else {
+      points.push(target);
+    }
   } else {
     const rampCenterX = (WORLD_CONFIG.rightRampX.min + WORLD_CONFIG.rightRampX.max) / 2;
     const rampX = rampCenterX + laneJitter * 0.25;
-    points.push({ x: rampX, z: -1.4, mode: 'ground' });
+    const rampEntry = { x: rampX, z: -1.4, mode: 'ground' };
+    appendSafeGroundPath(points, start, rampEntry, laneJitter);
     points.push({ x: rampX, z: WORLD_CONFIG.rampStartZ, mode: 'rampUp' });
     points.push({ x: rampX, z: WORLD_CONFIG.rampEndZ, mode: 'rampUp' });
     points.push({ x: rampX, z: -23.2, mode: 'upper' });
@@ -155,17 +349,18 @@ function buildRouteToShop(shop, laneJitter) {
   return points;
 }
 
-function buildRouteToTruck(shop, laneJitter) {
+export function buildRouteToTruck(shop, laneJitter, fromPos = null) {
   const layout = SHOP_LAYOUTS[shop.id];
+  const truckTarget = {
+    x: WORLD_CONFIG.pickupZone.x + laneJitter * 0.6,
+    z: WORLD_CONFIG.pickupZone.z + laneJitter * 0.5,
+    mode: 'ground',
+  };
   if (layout.floor === 1) {
-    const toShop = buildRouteToShop(shop, laneJitter);
-    const reversed = [...toShop].reverse().slice(1);
-    reversed.push({
-      x: WORLD_CONFIG.pickupZone.x + laneJitter * 0.6,
-      z: WORLD_CONFIG.pickupZone.z + laneJitter * 0.5,
-      mode: 'ground',
-    });
-    return reversed;
+    const start = fromPos ?? { x: layout.zoneX, z: layout.zoneZ };
+    const points = [];
+    appendSafeGroundPath(points, start, truckTarget, laneJitter);
+    return points;
   }
 
   const rampCenterX = (WORLD_CONFIG.leftRampX.min + WORLD_CONFIG.leftRampX.max) / 2;
@@ -183,43 +378,36 @@ function buildRouteToTruck(shop, laneJitter) {
   points.push({ x: rampX, z: -23.2, mode: 'upper' });
   points.push({ x: rampX, z: WORLD_CONFIG.rampEndZ, mode: 'rampDown' });
   points.push({ x: rampX, z: WORLD_CONFIG.rampStartZ, mode: 'rampDown' });
-  points.push({ x: rampX, z: -1.4, mode: 'ground' });
-  points.push({
-    x: WORLD_CONFIG.pickupZone.x + laneJitter * 0.6,
-    z: WORLD_CONFIG.pickupZone.z + laneJitter * 0.5,
-    mode: 'ground',
-  });
+  const rampExit = { x: rampX, z: -1.4, mode: 'rampDown' };
+  points.push(rampExit);
+  appendSafeGroundPath(points, rampExit, truckTarget, laneJitter);
   return points;
 }
 
-function buildRouteBetweenShops(fromShop, toShop, laneJitter) {
+export function buildRouteBetweenShops(fromShop, toShop, laneJitter, fromPos = null) {
   if (!fromShop || fromShop.id === toShop.id) {
-    return buildRouteToShop(toShop, laneJitter);
+    return buildRouteToShop(toShop, laneJitter, fromPos);
   }
   const fromLayout = SHOP_LAYOUTS[fromShop.id];
   const toLayout = SHOP_LAYOUTS[toShop.id];
   if (!fromLayout || !toLayout) {
-    return buildRouteToShop(toShop, laneJitter);
+    return buildRouteToShop(toShop, laneJitter, fromPos);
   }
 
   // Etagenwechsel EG -> OG über rechte Rolltreppe
   if (fromLayout.floor === 1 && toLayout.floor === 2) {
-    return buildRouteToShop(toShop, laneJitter);
+    return buildRouteToShop(toShop, laneJitter, fromPos ?? { x: fromLayout.zoneX, z: fromLayout.zoneZ });
   }
 
   const points = [];
   if (fromLayout.floor === 1 && toLayout.floor === 1) {
-    const fromAisleX = fromLayout.side === 'left' ? -8.8 + laneJitter * 0.45 : 8.8 + laneJitter * 0.45;
-    const toAisleX = toLayout.side === 'left' ? -8.8 + laneJitter * 0.45 : 8.8 + laneJitter * 0.45;
-    if (fromLayout.side !== toLayout.side) {
-      points.push({ x: fromAisleX, z: 0.6, mode: 'ground' });
-      points.push({ x: toAisleX, z: 0.6, mode: 'ground' });
-    }
-    points.push({
+    const start = fromPos ?? { x: fromLayout.zoneX, z: fromLayout.zoneZ };
+    const target = {
       x: toLayout.zoneX + laneJitter * 0.4,
       z: toLayout.zoneZ + laneJitter * 0.35,
       mode: 'ground',
-    });
+    };
+    appendSafeGroundPath(points, start, target, laneJitter);
     return points;
   }
 
@@ -263,50 +451,76 @@ function buildRouteBetweenShops(fromShop, toShop, laneJitter) {
   points.push({ x: rampX, z: -23.2, mode: 'upper' });
   points.push({ x: rampX, z: WORLD_CONFIG.rampEndZ, mode: 'rampDown' });
   points.push({ x: rampX, z: WORLD_CONFIG.rampStartZ, mode: 'rampDown' });
-  points.push({ x: rampX, z: -1.4, mode: 'ground' });
-  const toAisleX = toLayout.side === 'left' ? -8.8 + laneJitter * 0.45 : 8.8 + laneJitter * 0.45;
-  points.push({ x: toAisleX, z: 0.6, mode: 'ground' });
-  points.push({
+  const rampExit = { x: rampX, z: -1.4, mode: 'rampDown' };
+  points.push(rampExit);
+  const target = {
     x: toLayout.zoneX + laneJitter * 0.4,
     z: toLayout.zoneZ + laneJitter * 0.35,
     mode: 'ground',
-  });
+  };
+  appendSafeGroundPath(points, rampExit, target, laneJitter);
+  return points;
+}
+
+export function buildRouteToBreakRoom(fromPos, laneJitter = 0) {
+  const br = WORLD_CONFIG.thomasBreakRoom;
+  const points = [];
+  const start = fromPos ?? { x: WORLD_CONFIG.pickupZone.x, z: WORLD_CONFIG.pickupZone.z };
+  const approach = { x: br.doorApproach.x, z: br.doorApproach.z, mode: 'ground' };
+  appendSafeGroundPath(points, start, approach, laneJitter);
+  points.push({ x: br.seatPos.x, z: br.seatPos.z, mode: 'ground' });
+  return points;
+}
+
+export function buildRouteFromBreakRoom(targetPos, laneJitter = 0) {
+  const br = WORLD_CONFIG.thomasBreakRoom;
+  const approach = { x: br.doorApproach.x, z: br.doorApproach.z, mode: 'ground' };
+  const points = [approach];
+  if (targetPos) {
+    appendSafeGroundPath(points, approach, targetPos, laneJitter);
+  }
   return points;
 }
 
 export function buildRouteToFunnel(laneJitter, fromPos = null) {
   const points = [];
-  if (fromPos && fromPos.z < -1.8 && Math.abs(fromPos.x) > 2.2) {
-    const aisleX = (fromPos.x >= 0 ? 8.8 : -8.8) + laneJitter * 0.45;
-    points.push({ x: aisleX, z: 0.6, mode: 'ground' });
-  }
-  points.push({
+  const start = fromPos ?? { x: WORLD_CONFIG.pickupZone.x, z: WORLD_CONFIG.pickupZone.z };
+  const target = {
     x: WORLD_CONFIG.beltUnloadZone.x + laneJitter * 0.75,
     z: WORLD_CONFIG.beltUnloadZone.z + 1.35 + Math.abs(laneJitter) * 0.25,
     mode: 'ground',
-  });
+  };
+  appendSafeGroundPath(points, start, target, laneJitter);
   return points;
 }
 
 export function buildRouteFromFunnelToTruck(laneJitter, fromPos = null) {
   const points = [];
-  if (fromPos && fromPos.z < -1.8 && Math.abs(fromPos.x) > 2.2) {
-    const aisleX = (fromPos.x >= 0 ? 8.8 : -8.8) + laneJitter * 0.45;
-    points.push({ x: aisleX, z: 0.6, mode: 'ground' });
-  }
-  points.push({
+  const start = fromPos ?? {
+    x: WORLD_CONFIG.beltUnloadZone.x,
+    z: WORLD_CONFIG.beltUnloadZone.z + 1.35,
+  };
+  const target = {
     x: WORLD_CONFIG.pickupZone.x + laneJitter * 0.6,
     z: WORLD_CONFIG.pickupZone.z + laneJitter * 0.5,
     mode: 'ground',
-  });
+  };
+  appendSafeGroundPath(points, start, target, laneJitter);
   return points;
 }
 
-export function hasAvailableFunnelBuffer(permUpgrades, runSpent, shopBuffers, shopAutomation) {
+export function hasAvailableFunnelBuffer(
+  permUpgrades,
+  runSpent,
+  shopBuffers,
+  shopAutomation,
+  funnelBuffer = null,
+) {
   if ((permUpgrades?.conveyorEG ?? 0) < 1) return false;
   if (shopBuffers == null || shopAutomation == null) return true;
   const hasOG = (permUpgrades?.moneyElevator ?? 0) >= 1;
   const fullAutoInfra = hasOG && (permUpgrades?.fullAutomation ?? 0) >= 1;
+  let hasEligibleShop = false;
   for (const shop of SHOPS) {
     if (!isShopUnlocked(shop, runSpent)) continue;
     if (shop.floor === 2 && !hasOG) continue;
@@ -314,10 +528,14 @@ export function hasAvailableFunnelBuffer(permUpgrades, runSpent, shopBuffers, sh
     const s1 = entry?.stage1Level ?? 0;
     if (s1 < 1) continue;
     if (fullAutoInfra && (entry?.stage2Level ?? 0) >= 1 && (entry?.stage3Level ?? 0) >= 1) continue;
+    hasEligibleShop = true;
     const bufLv = entry?.bufferLevel ?? 0;
     const cap = getShopBufferCapacity(shop, s1, permUpgrades, bufLv);
     const cur = shopBuffers?.[shop.id] ?? 0;
     if (cur < cap - 0.01) return true;
+  }
+  if (hasEligibleShop && funnelBuffer !== null) {
+    return funnelBuffer < getFunnelBufferCapacity(permUpgrades) - 0.01;
   }
   return false;
 }
@@ -327,6 +545,37 @@ export function createBotManager(scene) {
   const scratchOrigin = new THREE.Vector3();
   const scratchBubble = new THREE.Vector3();
   let lastBillColor = '';
+
+  const shadowGeo = new THREE.PlaneGeometry(0.92, 0.92);
+  shadowGeo.rotateX(-Math.PI / 2);
+  const shadowMat = new THREE.MeshBasicMaterial({
+    map: createContactShadowTexture(),
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
+  });
+  const MAX_BOT_SHADOWS = 16;
+  const botShadowsInst = new THREE.InstancedMesh(shadowGeo, shadowMat, MAX_BOT_SHADOWS);
+  botShadowsInst.userData.noAO = true;
+  botShadowsInst.frustumCulled = false;
+  botShadowsInst.count = 0;
+  const shadowMatrix = new THREE.Matrix4();
+
+  function syncBotShadows() {
+    let idx = 0;
+    for (let i = 0; i < bots.length && idx < MAX_BOT_SHADOWS; i++) {
+      const m = bots[i].mesh;
+      if (m.visible) {
+        shadowMatrix.makeTranslation(m.position.x, m.position.y + 0.024, m.position.z);
+        botShadowsInst.setMatrixAt(idx++, shadowMatrix);
+      }
+    }
+    botShadowsInst.count = idx;
+    if (idx > 0) {
+      if (!botShadowsInst.parent) scene.add(botShadowsInst);
+      botShadowsInst.instanceMatrix.needsUpdate = true;
+    }
+  }
 
   function syncCount(targetCount, botNames = DEFAULT_BOT_NAMES) {
     const countChanged = bots.length !== targetCount;
@@ -367,10 +616,11 @@ export function createBotManager(scene) {
         walkPhase: idx * 1.3,
         particleAccum: 0,
         popupSpent: 0,
-        // Thomas-Unzuverlässigkeits-Zustand (häufigere/längere Spezi-Pausen & kurze Trödel-Phasen)
+        // Thomas-Unzuverlässigkeits-Zustand (häufigere/längere Spezi-Pausen & Pausenraum-Besuche)
         thomasBreakTimer: 0,
         thomasBreakCooldown: 6.5 + Math.random() * 4.5,
         thomasPickupDelay: idx === 0 ? 0.8 : 0,
+        thomasResumeState: null,
       });
     }
 
@@ -389,6 +639,7 @@ export function createBotManager(scene) {
     if (countChanged) {
       lastBillColor = '';
       syncNames(botNames);
+      syncBotShadows();
     }
   }
 
@@ -427,6 +678,7 @@ export function createBotManager(scene) {
       bot.thomasBreakTimer = 0;
       bot.thomasBreakCooldown = 6.5 + Math.random() * 4.5;
       bot.thomasPickupDelay = i === 0 ? 0.8 : 0;
+      bot.thomasResumeState = null;
       bot.mesh.userData.cashStack.visible = false;
     }
   }
@@ -461,6 +713,10 @@ export function createBotManager(scene) {
       if (pos.z < WORLD_CONFIG.rampStartZ && pos.z > WORLD_CONFIG.rampEndZ && pos.y > 0.05) {
         pos.y = getRampY(pos.z);
       } else {
+        // Sicherheitsnetz: Bots können niemals durch die Rolltreppen-Kästen oder den Aufzug laufen!
+        for (let i = 0; i < BOT_ESCALATOR_BOXES.length; i++) {
+          resolveBoxCollision(pos, BOT_ESCALATOR_BOXES[i], BOT_COLLISION_RADIUS);
+        }
         pos.y = 0;
       }
     }
@@ -482,18 +738,23 @@ export function createBotManager(scene) {
       botRoles = DEFAULT_BOT_ROLES,
       shopBuffers = null,
       shopAutomation = null,
+      funnelBuffer = null,
       onBotSpend,
       onBotBufferSpend = null,
       onBotFunnelFeed = null,
       onBotBubble,
       onThomasBreak,
+      shouldStop = null,
     },
   ) {
     const targetCount = getTotalBotCount(permUpgrades);
     if (bots.length !== targetCount) {
       syncCount(targetCount, botNames);
     }
-    if (bots.length === 0) return;
+    if (bots.length === 0) {
+      botShadowsInst.count = 0;
+      return;
+    }
 
     const activeFlashSaleShopId =
       buffs && buffs.flashSaleTimer > 0 && buffs.flashSaleShopId ? buffs.flashSaleShopId : null;
@@ -513,8 +774,46 @@ export function createBotManager(scene) {
       runSpent,
       shopBuffers,
       shopAutomation,
+      funnelBuffer,
     );
+    const isBotOnRamp = (bot) => {
+      const wp = bot.waypoints[bot.wpIndex];
+      if (wp && (wp.mode === 'rampUp' || wp.mode === 'rampDown')) return true;
+      return bot.mesh.position.y > 0.05 && bot.mesh.position.y < WORLD_CONFIG.floor2Y - 0.1;
+    };
+    const isBotInBreakRoom = (bot) =>
+      Boolean(WORLD_CONFIG.thomasBreakRoom) &&
+      bot.mesh.position.x > WORLD_CONFIG.thomasBreakRoom.wallX - 0.25 &&
+      bot.mesh.position.y < 0.5;
+    const buildSafeShopRouteFromBot = (bot, target) => {
+      if (isBotInBreakRoom(bot)) {
+        const targetLayout = SHOP_LAYOUTS[target.id];
+        if (targetLayout.floor === 1) {
+          return buildRouteFromBreakRoom(
+            { x: targetLayout.zoneX + bot.laneJitter * 0.4, z: targetLayout.zoneZ },
+            bot.laneJitter,
+          );
+        }
+        const r = buildRouteToShop(target, bot.laneJitter, WORLD_CONFIG.thomasBreakRoom.doorApproach);
+        r.unshift({
+          x: WORLD_CONFIG.thomasBreakRoom.doorApproach.x,
+          z: WORLD_CONFIG.thomasBreakRoom.doorApproach.z,
+          mode: 'ground',
+        });
+        return r;
+      }
+      if (bot.mesh.position.y >= WORLD_CONFIG.floor2Y - 0.5) {
+        const fromShop =
+          bot.targetShop && SHOP_LAYOUTS[bot.targetShop.id]?.floor === 2
+            ? bot.targetShop
+            : { id: bot.mesh.position.x < 0 ? 'island' : 'supercar' };
+        return buildRouteBetweenShops(fromShop, target, bot.laneJitter, bot.mesh.position);
+      }
+      return buildRouteBetweenShops(null, target, bot.laneJitter, bot.mesh.position);
+    };
+
     for (const bot of bots) {
+      if (shouldStop?.()) break;
       let roleId = crewControlActive ? (botRoles[bot.id] ?? 'allrounder') : 'allrounder';
       if (roleId === 'funnelFeeder' && (permUpgrades?.conveyorEG ?? 0) < 1) roleId = 'allrounder';
       const preferredShop = selectBotTargetShop(roleId, runSpent, activeFlashSaleShopId);
@@ -524,9 +823,79 @@ export function createBotManager(scene) {
         bot.mesh.userData.cashStack.material = bundleMats;
       }
 
-      // Thomas (Bot #1) arbeitet deutlich unzuverlässiger: häufigere & längere Spezi-Pausen,
-      // leichtes Vertrödeln am Van und gelegentliche kleine Umwege!
+      // Thomas (Bot #1) arbeitet deutlich unzuverlässiger: läuft bei Pausen im EG aktiv in
+      // seinen verglasten Pausenraum (und entspannt kurz vor Ort, falls er gerade im 1. OG ist)!
       const isThomas = bot.id === 0 || bot.name.trim().toLowerCase() === 'thomas';
+      if (isThomas && bot.state === 'toBreakRoom') {
+        const arrived = moveAlongWaypoints(
+          bot,
+          stats.moveSpeed * 0.92,
+          dt,
+          bot.carriedCash > 0.1,
+          escalatorSpeed,
+        );
+        if (arrived) {
+          bot.state = 'inBreakRoom';
+          bot.thomasBreakTimer = thomasBreakDur * (0.85 + Math.random() * 0.35);
+          bot.mesh.rotation.y = -Math.PI * 0.45;
+          if (onThomasBreak) {
+            onThomasBreak(bot.mesh.position);
+          }
+        }
+        continue;
+      }
+      if (isThomas && bot.state === 'inBreakRoom') {
+        bot.thomasBreakTimer = Math.max(0, bot.thomasBreakTimer - dt);
+        relaxCharacterLimbs(bot.mesh, bot.carriedCash > 0.1, dt);
+        if (bot.thomasBreakTimer <= 0) {
+          if (onBotBubble) {
+            const line =
+              THOMAS_RESUME_LINES[Math.floor(Math.random() * THOMAS_RESUME_LINES.length)];
+            scratchBubble.set(bot.mesh.position.x, bot.mesh.position.y + 2.55, bot.mesh.position.z);
+            onBotBubble(scratchBubble, `Thomas: ${line}`, null);
+          }
+          const resume = bot.thomasResumeState || 'toTruck';
+          bot.thomasResumeState = null;
+          if (resume === 'toFunnel' && roleId === 'funnelFeeder' && bot.carriedCash > 0.01) {
+            bot.waypoints = buildRouteFromBreakRoom(
+              {
+                x: WORLD_CONFIG.beltUnloadZone.x + bot.laneJitter * 0.75,
+                z: WORLD_CONFIG.beltUnloadZone.z + 1.35,
+              },
+              bot.laneJitter,
+            );
+            bot.wpIndex = 0;
+            bot.state = 'toFunnel';
+          } else if (roleId === 'shopCashier') {
+            const target = selectCashierTargetShop(
+              runSpent,
+              shopBuffers,
+              shopAutomation,
+              activeFlashSaleShopId,
+            );
+            bot.targetShop = target;
+            bot.waypoints = buildSafeShopRouteFromBot(bot, target);
+            bot.wpIndex = 0;
+            bot.state = 'toShop';
+          } else if (resume === 'toShop' && bot.targetShop && bot.carriedCash > 0.01) {
+            bot.waypoints = buildSafeShopRouteFromBot(bot, bot.targetShop);
+            bot.wpIndex = 0;
+            bot.state = 'toShop';
+          } else {
+            bot.waypoints = buildRouteFromBreakRoom(
+              {
+                x: WORLD_CONFIG.pickupZone.x + bot.laneJitter * 0.6,
+                z: WORLD_CONFIG.pickupZone.z + bot.laneJitter * 0.5,
+              },
+              bot.laneJitter,
+            );
+            bot.wpIndex = 0;
+            bot.state = 'toTruck';
+          }
+        }
+        continue;
+      }
+
       if (
         isThomas &&
         (bot.state === 'toShop' ||
@@ -545,22 +914,36 @@ export function createBotManager(scene) {
               bot.state === 'cashiering' ||
               bot.state === 'toFunnel' ||
               bot.state === 'feedingFunnel',
+            dt,
           );
           continue;
         }
         bot.thomasBreakCooldown -= dt;
         if (bot.thomasBreakCooldown <= 0) {
-          bot.thomasBreakTimer = thomasBreakDur * (0.85 + Math.random() * 0.35);
           bot.thomasBreakCooldown =
             thomasCdRange.min + Math.random() * (thomasCdRange.max - thomasCdRange.min);
-          if (onThomasBreak) {
-            onThomasBreak(bot.mesh.position);
-          }
           if (onBotBubble) {
             const line =
               THOMAS_BREAK_LINES[Math.floor(Math.random() * THOMAS_BREAK_LINES.length)];
             scratchBubble.set(bot.mesh.position.x, bot.mesh.position.y + 2.55, bot.mesh.position.z);
             onBotBubble(scratchBubble, `Thomas: ${line}`, null);
+          }
+          // Im EG (außerhalb von Rolltreppen) läuft Thomas aktiv in seinen verglasten Pausenraum!
+          if (bot.mesh.position.y < 0.05 && !isBotOnRamp(bot) && !isBotInBreakRoom(bot)) {
+            bot.thomasResumeState =
+              bot.state === 'feedingFunnel' || bot.state === 'toFunnel'
+                ? 'toFunnel'
+                : bot.state === 'spending' || bot.state === 'toShop' || bot.state === 'cashiering'
+                  ? 'toShop'
+                  : 'toTruck';
+            bot.waypoints = buildRouteToBreakRoom(bot.mesh.position, bot.laneJitter);
+            bot.wpIndex = 0;
+            bot.state = 'toBreakRoom';
+          } else {
+            bot.thomasBreakTimer = thomasBreakDur * (0.85 + Math.random() * 0.35);
+            if (onThomasBreak) {
+              onThomasBreak(bot.mesh.position);
+            }
           }
           continue;
         }
@@ -572,16 +955,17 @@ export function createBotManager(scene) {
         activeFlashSaleShopId &&
         bot.state === 'toShop' &&
         bot.targetShop?.id !== activeFlashSaleShopId &&
-        bot.mesh.position.y < 0.5 &&
+        bot.mesh.position.y < 0.05 &&
+        !isBotOnRamp(bot) &&
         preferredShop.floor === 1
       ) {
         bot.targetShop = preferredShop;
-        bot.waypoints = buildRouteToShop(preferredShop, bot.laneJitter);
+        bot.waypoints = buildSafeShopRouteFromBot(bot, preferredShop);
         bot.wpIndex = 0;
       }
 
       // Laden-Kassierer: bleiben an Läden mit gefülltem Band-Puffer & verkaufen ohne Van-Wege
-      if (roleId === 'shopCashier') {
+      if (roleId === 'shopCashier' && !isBotOnRamp(bot)) {
         if (
           bot.state === 'pickingUp' ||
           bot.state === 'toTruck' ||
@@ -598,7 +982,7 @@ export function createBotManager(scene) {
             activeFlashSaleShopId,
           );
           bot.targetShop = target;
-          bot.waypoints = buildRouteBetweenShops(null, target, bot.laneJitter);
+          bot.waypoints = buildSafeShopRouteFromBot(bot, target);
           bot.wpIndex = 0;
           bot.state = 'toShop';
         } else if (bot.state === 'spending') {
@@ -606,22 +990,38 @@ export function createBotManager(scene) {
         }
       }
 
-      // Sofortiger Rollenwechsel auf Trichter-Füller im EG
-      if (roleId === 'funnelFeeder' && bot.state === 'toShop' && bot.mesh.position.y < 0.5) {
+      // Sofortiger Rollenwechsel auf Trichter-Füller im EG (außerhalb von Rolltreppen)
+      if (roleId === 'funnelFeeder' && bot.state === 'toShop' && bot.mesh.position.y < 0.05 && !isBotOnRamp(bot)) {
         bot.targetShop = null;
         if (bot.carriedCash > 0.01) {
-          bot.waypoints = buildRouteToFunnel(bot.laneJitter, bot.mesh.position);
+          bot.waypoints = isBotInBreakRoom(bot)
+            ? buildRouteFromBreakRoom(
+                {
+                  x: WORLD_CONFIG.beltUnloadZone.x + bot.laneJitter * 0.75,
+                  z: WORLD_CONFIG.beltUnloadZone.z + 1.35,
+                },
+                bot.laneJitter,
+              )
+            : buildRouteToFunnel(bot.laneJitter, bot.mesh.position);
           bot.wpIndex = 0;
           bot.state = 'toFunnel';
         } else {
-          bot.waypoints = buildRouteFromFunnelToTruck(bot.laneJitter, bot.mesh.position);
+          bot.waypoints = isBotInBreakRoom(bot)
+            ? buildRouteFromBreakRoom(
+                {
+                  x: WORLD_CONFIG.pickupZone.x + bot.laneJitter * 0.6,
+                  z: WORLD_CONFIG.pickupZone.z + bot.laneJitter * 0.5,
+                },
+                bot.laneJitter,
+              )
+            : buildRouteFromFunnelToTruck(bot.laneJitter, bot.mesh.position);
           bot.wpIndex = 0;
           bot.state = 'toTruck';
         }
       }
 
       if (bot.state === 'pickingUp') {
-        relaxCharacterLimbs(bot.mesh, bot.carriedCash > 0.1);
+        relaxCharacterLimbs(bot.mesh, bot.carriedCash > 0.1, dt);
         if (isThomas && bot.thomasPickupDelay > 0) {
           bot.thomasPickupDelay = Math.max(0, bot.thomasPickupDelay - dt);
           continue;
@@ -644,14 +1044,23 @@ export function createBotManager(scene) {
             bot.state = 'toFunnel';
           } else {
             bot.targetShop = preferredShop;
-            const route = buildRouteToShop(bot.targetShop, bot.laneJitter);
-            // Thomas trödelt auf EG-Touren mit 25 % Chance kurz zur Spezi-Kiste / Richtung Brunnen
+            let route = buildRouteToShop(bot.targetShop, bot.laneJitter, bot.mesh.position);
+            // Thomas trödelt auf EG-Touren mit 25 % Chance kurz vor der Spezi-Kiste / seinem Pausenraum (kollisionsfrei geroutet!)
             if (isThomas && bot.targetShop.floor === 1 && Math.random() < 0.25) {
               const detourPt =
                 Math.random() < 0.5
                   ? { x: 8.6, z: -3.2, mode: 'ground' }
-                  : { x: 0.4, z: -26.2, mode: 'ground' };
-              route.unshift(detourPt);
+                  : { x: 8.8, z: -19.0, mode: 'ground' };
+              const targetLayout = SHOP_LAYOUTS[bot.targetShop.id];
+              const shopGoal = {
+                x: targetLayout.zoneX + bot.laneJitter * 0.4,
+                z: targetLayout.zoneZ + bot.laneJitter * 0.35,
+                mode: 'ground',
+              };
+              const safeDetourRoute = [];
+              appendSafeGroundPath(safeDetourRoute, bot.mesh.position, detourPt, bot.laneJitter);
+              appendSafeGroundPath(safeDetourRoute, detourPt, shopGoal, bot.laneJitter);
+              route = safeDetourRoute;
               if (onBotBubble) {
                 const detourLine =
                   THOMAS_DETOUR_LINES[Math.floor(Math.random() * THOMAS_DETOUR_LINES.length)];
@@ -668,11 +1077,11 @@ export function createBotManager(scene) {
         if (roleId !== 'funnelFeeder') {
           if (bot.carriedCash > 0.01) {
             bot.targetShop = preferredShop;
-            bot.waypoints = buildRouteToShop(preferredShop, bot.laneJitter);
+            bot.waypoints = buildRouteToShop(preferredShop, bot.laneJitter, bot.mesh.position);
             bot.wpIndex = 0;
             bot.state = 'toShop';
           } else {
-            bot.waypoints = buildRouteFromFunnelToTruck(bot.laneJitter);
+            bot.waypoints = buildRouteFromFunnelToTruck(bot.laneJitter, bot.mesh.position);
             bot.wpIndex = 0;
             bot.state = 'toTruck';
           }
@@ -695,11 +1104,11 @@ export function createBotManager(scene) {
         if (roleId !== 'funnelFeeder') {
           if (bot.carriedCash > 0.01) {
             bot.targetShop = preferredShop;
-            bot.waypoints = buildRouteToShop(preferredShop, bot.laneJitter);
+            bot.waypoints = buildRouteToShop(preferredShop, bot.laneJitter, bot.mesh.position);
             bot.wpIndex = 0;
             bot.state = 'toShop';
           } else {
-            bot.waypoints = buildRouteFromFunnelToTruck(bot.laneJitter);
+            bot.waypoints = buildRouteFromFunnelToTruck(bot.laneJitter, bot.mesh.position);
             bot.wpIndex = 0;
             bot.state = 'toTruck';
           }
@@ -710,7 +1119,7 @@ export function createBotManager(scene) {
           WORLD_CONFIG.beltUnloadZone.z - bot.mesh.position.z,
         );
         if (funnelHasSpace) {
-          relaxCharacterLimbs(bot.mesh, true);
+          relaxCharacterLimbs(bot.mesh, true, dt);
           const visualFeedRate = Math.max(stats.maxCapacity / 1.4, stats.spendRate * 0.65);
           bot.carriedCash = Math.max(0, bot.carriedCash - visualFeedRate * dt);
           bot.particleAccum += dt;
@@ -740,7 +1149,7 @@ export function createBotManager(scene) {
             bot.state = 'toTruck';
           }
         } else {
-          relaxCharacterLimbs(bot.mesh, bot.carriedCash > 0.1);
+          relaxCharacterLimbs(bot.mesh, bot.carriedCash > 0.1, dt);
           const ratio = stats.maxCapacity > 0 ? bot.carriedCash / stats.maxCapacity : 0;
           const bundleCount =
             bot.carriedCash > 0.1 ? Math.max(1, Math.min(8, Math.ceil(ratio * 8))) : 0;
@@ -768,7 +1177,7 @@ export function createBotManager(scene) {
           continue;
         }
         if (bot.carriedCash > 0.01 && bot.targetShop) {
-          relaxCharacterLimbs(bot.mesh, true);
+          relaxCharacterLimbs(bot.mesh, true, dt);
           const spent = Math.min(bot.carriedCash, stats.spendRate * dt);
           if (spent > 0) {
             bot.carriedCash -= spent;
@@ -788,7 +1197,7 @@ export function createBotManager(scene) {
         }
         const curBuf = bot.targetShop ? (shopBuffers?.[bot.targetShop.id] ?? 0) : 0;
         if (curBuf > 0.01 && onBotBufferSpend) {
-          relaxCharacterLimbs(bot.mesh, true);
+          relaxCharacterLimbs(bot.mesh, true, dt);
           bot.mesh.userData.cashStack.visible = true;
           bot.mesh.userData.cashStack.count = 2;
           const maxSpend = stats.spendRate * dt;
@@ -816,18 +1225,23 @@ export function createBotManager(scene) {
             nextTarget.id !== bot.targetShop?.id &&
             (shopBuffers?.[nextTarget.id] ?? 0) > 0.01
           ) {
-            bot.waypoints = buildRouteBetweenShops(bot.targetShop, nextTarget, bot.laneJitter);
+            bot.waypoints = buildRouteBetweenShops(
+              bot.targetShop,
+              nextTarget,
+              bot.laneJitter,
+              bot.mesh.position,
+            );
             bot.targetShop = nextTarget;
             bot.wpIndex = 0;
             bot.state = 'toShop';
           } else {
-            relaxCharacterLimbs(bot.mesh, false);
+            relaxCharacterLimbs(bot.mesh, false, dt);
             bot.mesh.userData.cashStack.visible = false;
             bot.mesh.userData.cashStack.count = 0;
           }
         }
       } else if (bot.state === 'spending') {
-        relaxCharacterLimbs(bot.mesh, bot.carriedCash > 0.1);
+        relaxCharacterLimbs(bot.mesh, bot.carriedCash > 0.1, dt);
         const spent = Math.min(bot.carriedCash, stats.spendRate * dt);
         if (spent > 0 && bot.targetShop) {
           bot.carriedCash -= spent;
@@ -880,6 +1294,7 @@ export function createBotManager(scene) {
         }
       }
     }
+    syncBotShadows();
   }
 
   return {

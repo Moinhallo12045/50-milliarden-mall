@@ -1,12 +1,24 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  BOT_ESCALATOR_BOXES,
+  buildRouteBetweenShops,
   buildRouteFromFunnelToTruck,
+  buildRouteToBreakRoom,
   buildRouteToFunnel,
+  buildRouteToShop,
+  buildRouteToTruck,
   createBotManager,
   hasAvailableFunnelBuffer,
+  segmentIntersectsBox2D,
 } from '../src/bots.js';
-import { DEFAULT_BOT_NAMES, PERM_UPGRADE_IDS, SHOPS, getShopBufferCapacity } from '../src/economy.js';
+import {
+  DEFAULT_BOT_NAMES,
+  PERM_UPGRADE_IDS,
+  SHOPS,
+  getFunnelBufferCapacity,
+  getShopBufferCapacity,
+} from '../src/economy.js';
 import { SHOP_LAYOUTS, WORLD_CONFIG } from '../src/world.js';
 
 function createMockCanvasContext() {
@@ -80,15 +92,17 @@ describe('Trichter-Füller-Routen & Puffer-Prüfung', () => {
     expect(direct[0].z).toBeCloseTo(WORLD_CONFIG.beltUnloadZone.z + 1.35, 4);
 
     const fromRightAisle = buildRouteToFunnel(0, { x: 10.4, z: -8.0 });
-    expect(fromRightAisle).toHaveLength(2);
-    expect(fromRightAisle[0]).toMatchObject({ x: 8.8, z: 0.6, mode: 'ground' });
-    expect(fromRightAisle[1].z).toBeCloseTo(WORLD_CONFIG.beltUnloadZone.z + 1.35, 4);
+    expect(fromRightAisle.length).toBeGreaterThanOrEqual(2);
+    expect(fromRightAisle[0]).toMatchObject({ z: 0.6, mode: 'ground' });
+    expect(fromRightAisle[fromRightAisle.length - 1].z).toBeCloseTo(
+      WORLD_CONFIG.beltUnloadZone.z + 1.35,
+      4,
+    );
 
     const fromLeftAisleToTruck = buildRouteFromFunnelToTruck(0, { x: -10.4, z: -18.0 });
-    expect(fromLeftAisleToTruck).toHaveLength(2);
-    expect(fromRightAisle[0].mode).toBe('ground');
-    expect(fromLeftAisleToTruck[0]).toMatchObject({ x: -8.8, z: 0.6, mode: 'ground' });
-    expect(fromLeftAisleToTruck[1]).toMatchObject({
+    expect(fromLeftAisleToTruck.length).toBeGreaterThanOrEqual(2);
+    expect(fromLeftAisleToTruck[0]).toMatchObject({ z: 0.6, mode: 'ground' });
+    expect(fromLeftAisleToTruck[fromLeftAisleToTruck.length - 1]).toMatchObject({
       x: WORLD_CONFIG.pickupZone.x,
       z: WORLD_CONFIG.pickupZone.z,
       mode: 'ground',
@@ -105,6 +119,12 @@ describe('Trichter-Füller-Routen & Puffer-Prüfung', () => {
     const kioskShop = SHOPS.find((s) => s.id === 'kiosk');
     const kioskCap = getShopBufferCapacity(kioskShop, 1, permEG, 0);
     expect(hasAvailableFunnelBuffer(permEG, 0, { kiosk: kioskCap }, kioskAuto)).toBe(false);
+
+    // Mit 5. Argument funnelBuffer darf trotz vollem Laden-Puffer noch in den Trichter geworfen werden, bis der Trichter voll ist
+    const funnelCap = getFunnelBufferCapacity(permEG);
+    expect(hasAvailableFunnelBuffer(permEG, 0, { kiosk: kioskCap }, kioskAuto, 0)).toBe(true);
+    expect(hasAvailableFunnelBuffer(permEG, 0, { kiosk: kioskCap }, kioskAuto, funnelCap - 50)).toBe(true);
+    expect(hasAvailableFunnelBuffer(permEG, 0, { kiosk: kioskCap }, kioskAuto, funnelCap)).toBe(false);
 
     // Stufe 3 Vollautomatik schließt den Laden aus, sofern fullAutomation + moneyElevator aktiv sind
     const permFullAuto = makeBasePerm({ conveyorEG: 1, moneyElevator: 1, fullAutomation: 1 });
@@ -235,5 +255,77 @@ describe('createBotManager – Thomas in der Trichter-Füller-Rolle', () => {
       botObj.position.z - kioskLayout.zoneZ,
     );
     expect(distAfter).toBeLessThan(distStart);
+  });
+});
+
+describe('Bot-Navigation um Rolltreppen-Kästen & Thomas’ Pausenraum', () => {
+  function assertGroundSegmentsClear(start, route) {
+    let prev = start;
+    for (const wp of route) {
+      if (wp.mode === 'ground' && prev.mode !== 'rampUp' && prev.mode !== 'rampDown') {
+        for (const box of BOT_ESCALATOR_BOXES) {
+          const inflated = {
+            minX: box.minX - 0.36,
+            maxX: box.maxX + 0.36,
+            minZ: box.minZ - 0.36,
+            maxZ: box.maxZ + 0.36,
+          };
+          expect(segmentIntersectsBox2D(prev.x, prev.z, wp.x, wp.z, inflated)).toBe(false);
+        }
+      }
+      prev = wp;
+    }
+  }
+
+  it('umgeht Rolltreppen-Kästen & Aufzug auf allen EG-Routen inkl. Umlenkungen & Pausenraum', () => {
+    const kiosk = SHOPS.find((s) => s.id === 'kiosk');
+    const sneaker = SHOPS.find((s) => s.id === 'sneaker');
+    const elec = SHOPS.find((s) => s.id === 'electronics');
+    const gucci = SHOPS.find((s) => s.id === 'gucci');
+
+    const crossStarts = [
+      { x: 10.4, z: -18.0 },
+      { x: -10.4, z: -18.0 },
+      { x: 10.4, z: -30.0 },
+      { x: -10.4, z: -42.0 },
+      { x: 0, z: -3.0 },
+    ];
+
+    for (const start of crossStarts) {
+      for (const shop of [kiosk, sneaker, elec, gucci]) {
+        assertGroundSegmentsClear(start, buildRouteToShop(shop, 0, start));
+      }
+      assertGroundSegmentsClear(start, buildRouteToBreakRoom(start, 0));
+      assertGroundSegmentsClear(start, buildRouteToFunnel(0, start));
+      assertGroundSegmentsClear(start, buildRouteFromFunnelToTruck(0, start));
+    }
+
+    assertGroundSegmentsClear(
+      { x: SHOP_LAYOUTS.kiosk.zoneX, z: SHOP_LAYOUTS.kiosk.zoneZ },
+      buildRouteBetweenShops(kiosk, gucci, 0, { x: SHOP_LAYOUTS.kiosk.zoneX, z: SHOP_LAYOUTS.kiosk.zoneZ }),
+    );
+    assertGroundSegmentsClear(
+      { x: SHOP_LAYOUTS.sneaker.zoneX, z: SHOP_LAYOUTS.sneaker.zoneZ },
+      buildRouteBetweenShops(sneaker, elec, 0, { x: SHOP_LAYOUTS.sneaker.zoneX, z: SHOP_LAYOUTS.sneaker.zoneZ }),
+    );
+    assertGroundSegmentsClear(
+      { x: SHOP_LAYOUTS.elec?.zoneX ?? SHOP_LAYOUTS.electronics.zoneX, z: SHOP_LAYOUTS.electronics.zoneZ },
+      buildRouteToTruck(elec, 0, { x: SHOP_LAYOUTS.electronics.zoneX, z: SHOP_LAYOUTS.electronics.zoneZ }),
+    );
+  });
+
+  it('verhindert Aufzug-/Rolltreppen-Box-Überlappungen und nutzt rampDown bis zum Ausstieg der linken Rolltreppe', () => {
+    const [leftEsc, rightEsc, elevator] = BOT_ESCALATOR_BOXES;
+    const radius = 0.36;
+    // Kein Überlappungs-Deadlock zwischen Aufzug und linker/rechter Rolltreppe nach Radius-Expansion
+    expect(leftEsc.maxX + radius).toBeLessThan(elevator.minX - radius);
+    expect(elevator.maxX + radius).toBeLessThan(rightEsc.minX - radius);
+
+    // Vom OG runter zum Transporter: rampExit bleibt im Modus 'rampDown' (kein 1,7-m-Box-Teleport)
+    const supercar = SHOPS.find((s) => s.id === 'supercar');
+    const routeDown = buildRouteToTruck(supercar, 0);
+    const rampExitWp = routeDown.find((wp) => Math.abs(wp.z - WORLD_CONFIG.rampStartZ) < 0.05);
+    expect(rampExitWp).toBeTruthy();
+    expect(rampExitWp.mode).toBe('rampDown');
   });
 });

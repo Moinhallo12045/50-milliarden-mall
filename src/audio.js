@@ -1,6 +1,8 @@
 export function createAudioEngine(initialMuted = false, initialVolume = 0.75) {
   let ctx = null;
   let masterGain = null;
+  let cachedNoiseBuffer = null;
+  let cachedNoiseSampleRate = 0;
   let muted = Boolean(initialMuted);
   const parsedInitialVol = Number(initialVolume);
   let volume = Math.min(1, Math.max(0, Number.isFinite(parsedInitialVol) ? parsedInitialVol : 0.75));
@@ -12,25 +14,55 @@ export function createAudioEngine(initialMuted = false, initialVolume = 0.75) {
   const PENTATONIC = [1.0, 1.125, 1.25, 1.5, 1.667, 2.0];
 
   function applyGain() {
-    if (!masterGain || !ctx) return;
+    if (!masterGain || !ctx || ctx.state === 'closed') return;
     const target = muted ? 0 : volume;
-    masterGain.gain.setTargetAtTime(target, ctx.currentTime, 0.02);
+    const now = ctx.currentTime;
+    masterGain.gain.cancelScheduledValues?.(now);
+    masterGain.gain.setTargetAtTime(target, now, 0.02);
   }
 
   function ensureContext() {
     if (typeof window === 'undefined') return null;
+    if (ctx && ctx.state === 'closed') {
+      ctx = null;
+      masterGain = null;
+      cachedNoiseBuffer = null;
+      cachedNoiseSampleRate = 0;
+    }
     if (!ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
-      ctx = new AudioCtx();
-      masterGain = ctx.createGain();
-      masterGain.gain.value = muted ? 0 : volume;
-      masterGain.connect(ctx.destination);
+      try {
+        ctx = new AudioCtx();
+        masterGain = ctx.createGain();
+        masterGain.gain.value = muted ? 0 : volume;
+        masterGain.connect(ctx.destination);
+      } catch {
+        ctx = null;
+        masterGain = null;
+        return null;
+      }
     }
-    if (ctx.state === 'suspended') {
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
       ctx.resume().catch(() => {});
     }
     return ctx;
+  }
+
+  function getSharedNoiseBuffer(audio) {
+    if (cachedNoiseBuffer && cachedNoiseSampleRate === audio.sampleRate) {
+      return cachedNoiseBuffer;
+    }
+    const sampleRate = audio.sampleRate;
+    const length = Math.max(1, Math.floor(sampleRate * 0.6));
+    const buffer = audio.createBuffer(1, length, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    cachedNoiseBuffer = buffer;
+    cachedNoiseSampleRate = sampleRate;
+    return buffer;
   }
 
   function playTone({
@@ -44,7 +76,7 @@ export function createAudioEngine(initialMuted = false, initialVolume = 0.75) {
   }) {
     if (muted || volume <= 0.001) return;
     const audio = ensureContext();
-    if (!audio || !masterGain) return;
+    if (!audio || !masterGain || audio.state !== 'running') return;
 
     const now = audio.currentTime + delay;
     const osc = audio.createOscillator();
@@ -62,6 +94,10 @@ export function createAudioEngine(initialMuted = false, initialVolume = 0.75) {
 
     osc.connect(amp);
     amp.connect(masterGain);
+    osc.onended = () => {
+      osc.disconnect();
+      amp.disconnect();
+    };
 
     osc.start(now);
     osc.stop(now + duration + 0.02);
@@ -70,17 +106,11 @@ export function createAudioEngine(initialMuted = false, initialVolume = 0.75) {
   function playNoiseBurst(duration = 0.35, gain = 0.14, delay = 0, centerFreq = 1800) {
     if (muted || volume <= 0.001) return;
     const audio = ensureContext();
-    if (!audio || !masterGain) return;
+    if (!audio || !masterGain || audio.state !== 'running') return;
 
-    const sampleRate = audio.sampleRate;
-    const length = Math.max(1, Math.floor(sampleRate * duration));
-    const buffer = audio.createBuffer(1, length, sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < length; i++) {
-      data[i] = (Math.random() * 2 - 1) * (1 - i / length);
-    }
     const source = audio.createBufferSource();
-    source.buffer = buffer;
+    source.buffer = getSharedNoiseBuffer(audio);
+    source.loop = duration > 0.58;
 
     const filter = audio.createBiquadFilter();
     filter.type = 'bandpass';
@@ -94,7 +124,13 @@ export function createAudioEngine(initialMuted = false, initialVolume = 0.75) {
     source.connect(filter);
     filter.connect(amp);
     amp.connect(masterGain);
+    source.onended = () => {
+      source.disconnect();
+      filter.disconnect();
+      amp.disconnect();
+    };
     source.start(now);
+    source.stop(now + duration + 0.02);
   }
 
   function playCashPickup(fillRatio = 0.5) {

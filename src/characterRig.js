@@ -1,101 +1,123 @@
 import * as THREE from 'three';
-import { getSharedCashBundleMaterials } from './cashVisuals.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { createCashBundleBoxGeometry, getSharedCashBundleMaterials } from './cashVisuals.js';
+import { mergeColoredParts, prepareGeometryForMerge } from './meshBatcher.js';
 import { drawTintedUELogo, onUELogoReady } from './ueLogo.js';
 
 /**
- * Authentische Kollektionen angelehnt an den offiziellen ueclothing.de-Store!
+ * Echte Kollektionen & Drops angelehnt an den offiziellen ueclothing.de-Store!
+ * Kontrastreiche Colorways & große Front-/Backprints für klare Lesbarkeit im Spiel.
  */
 export const UE_MERCH_DROPS = [
   {
-    id: '868-black',
-    base: '#18181b',
+    id: 'season1-868',
+    designType: '868',
+    base: '#141417',
     ink: '#f8fafc',
-    accent: '#d4a843',
-    backText: '86830',
-    subText: 'UE CLOTHING',
-    isHoodie: true,
-    pants: '#1c1917',
-  },
-  {
-    id: '19deg-marine',
-    base: '#1e3557',
-    ink: '#f5f0e6',
-    accent: '#93c5fd',
-    backText: '19 DEGREES',
-    subText: 'SEASON DROP',
-    isHoodie: true,
-    pants: '#1e293b',
-  },
-  {
-    id: '19deg-forest',
-    base: '#1c4532',
-    ink: '#f7f3e8',
-    accent: '#d4a843',
-    backText: '19 DEGREES',
-    subText: 'FOREST ED.',
-    isHoodie: false,
-    pants: '#1c1917',
-  },
-  {
-    id: 'uenlimited-blue',
-    base: '#4b6b88',
-    ink: '#f8fafc',
-    accent: '#cbd5e1',
-    backText: 'UENLIMITED',
-    subText: 'SEASON 09',
-    isHoodie: true,
-    pants: '#1e293b',
-  },
-  {
-    id: 'ue-racing',
-    base: '#eab308',
-    ink: '#18181b',
-    accent: '#dc2626',
-    backText: 'UE RACING',
-    subText: 'TEAM 868',
-    isHoodie: false,
-    stripe: '#18181b',
-    pants: '#18181b',
-  },
-  {
-    id: 'mother-earth',
-    base: '#b87d84',
-    ink: '#fdf8f6',
-    accent: '#fde68a',
-    backText: 'MOTHER EARTH',
-    subText: 'UE CLOTHING',
-    isHoodie: true,
-    pants: '#292524',
-  },
-  {
-    id: 'write-future',
-    base: '#2d3138',
-    ink: '#f5f0e6',
-    accent: '#d4a843',
-    backText: 'WRITE FUTURE',
-    subText: 'COLLECTIVE',
+    accent: '#f5c542',
+    backText: '868',
+    subText: '86830 • SCHWABMÜNCHEN',
     isHoodie: true,
     pants: '#171717',
   },
   {
-    id: 'uetopia-cream',
-    base: '#ebe3d2',
-    ink: '#18181b',
+    id: 'essential-white',
+    designType: 'essential',
+    base: '#f4f5f7',
+    ink: '#111827',
     accent: '#14422f',
-    backText: 'UETOPIA',
-    subText: 'SEASON 08',
-    isHoodie: false,
+    backText: 'ESSENTIAL',
+    subText: 'SEASON // 02',
+    isHoodie: true,
+    pants: '#1e293b',
+  },
+  {
+    id: 'mother-earth',
+    designType: 'motherearth',
+    base: '#d88c9a',
+    ink: '#fff8f0',
+    accent: '#14422f',
+    backText: 'MOTHER EARTH',
+    subText: 'UE CLOTHING',
+    isHoodie: true,
     pants: '#27272a',
   },
   {
-    id: 'sunset-spezi',
-    base: '#1c1330',
-    ink: '#fef08a',
-    accent: '#f97316',
-    backText: 'GÖTTERTRUNK',
-    subText: '868 EDITION',
+    id: 'season2-colors',
+    designType: 'colors',
+    base: '#18191f',
+    ink: '#f8fafc',
+    accent: '#facc15',
+    backText: 'COLORS',
+    subText: 'SEASON 02',
     isHoodie: true,
-    sunsetStripe: true,
+    pants: '#1e293b',
+  },
+  {
+    id: 'season12-racing',
+    designType: 'racing',
+    base: '#facc15',
+    ink: '#111827',
+    accent: '#dc2626',
+    backText: 'UE RACING TEAM',
+    subText: '868',
+    isHoodie: false,
+    pants: '#18181b',
+  },
+  {
+    id: 'season8-uetopia',
+    designType: 'uetopia',
+    base: '#efe6d5',
+    ink: '#14422f',
+    accent: '#d4a843',
+    backText: 'UETOPIA',
+    subText: 'SEASON 08',
+    isHoodie: true,
+    pants: '#27272a',
+  },
+  {
+    id: 'season9-uenlimited',
+    designType: 'uenlimited',
+    base: '#4a6b8a',
+    ink: '#f8fafc',
+    accent: '#e2e8f0',
+    backText: 'UENLIMITED',
+    subText: 'SEASON 09',
+    isHoodie: true,
+    isZipper: true,
+    pants: '#1e293b',
+  },
+  {
+    id: 'special-19degrees',
+    designType: '19degrees',
+    base: '#1d3c6a',
+    ink: '#f8fafc',
+    accent: '#7dd3fc',
+    backText: '19 DEGREES',
+    subText: 'SPECIAL DROP',
+    isHoodie: true,
+    pants: '#1e293b',
+  },
+  {
+    id: 'season14-uevolution',
+    designType: 'uevolution',
+    base: '#1b4d38',
+    ink: '#faf6ec',
+    accent: '#ecc96b',
+    backText: 'UEVOLUTION',
+    subText: 'EST. 2019',
+    isHoodie: true,
+    pants: '#1c1917',
+  },
+  {
+    id: 'write-the-future',
+    designType: 'future',
+    base: '#d95d2b',
+    ink: '#fff7ed',
+    accent: '#18181b',
+    backText: 'WRITE THE FUTURE',
+    subText: 'UE STUDIO',
+    isHoodie: true,
     pants: '#18181b',
   },
 ];
@@ -105,10 +127,30 @@ export const UE_MERCH_DROPS = [
 // =========================================================================
 const merchTextureCache = new Map();
 const merchTorsoMatCache = new Map();
+const uniformTextureCache = new Map();
+const uniformTorsoMatCache = new Map();
 const standardMatCache = new Map();
+const bodyStaticGeoCache = new Map();
+const headMergedGeoCache = new Map();
+const lowerLegGeoCache = new Map();
+const lowerArmGeoCache = new Map();
 let cachedCapFrontTexture = null;
 let sharedGeos = null;
 let sharedMats = null;
+
+function drawUELogoOrFallback(ctx, cx, cy, maxW, maxH, tintColor, alpha = 1) {
+  if (drawTintedUELogo(ctx, cx, cy, maxW, maxH, tintColor, alpha)) return true;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = tintColor;
+  const fontSize = Math.round(Math.min(maxH * 1.1, maxW * 0.72));
+  ctx.font = `900 italic ${fontSize}px system-ui, -apple-system, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('ue', cx, cy);
+  ctx.restore();
+  return false;
+}
 
 function getSharedStandardMat(color, roughness = 0.55) {
   const key = `${color}|${roughness}`;
@@ -131,7 +173,7 @@ function getBlackUECapFrontTexture() {
 
   function render() {
     ctx.clearRect(0, 0, 256, 128);
-    drawTintedUELogo(ctx, 128, 66, 178, 96, '#ffffff', 0.98);
+    drawUELogoOrFallback(ctx, 128, 66, 178, 96, '#ffffff', 0.98);
     tex.needsUpdate = true;
   }
 
@@ -145,52 +187,363 @@ function getMerchTorsoTexture(drop) {
   const key = drop.id;
   if (merchTextureCache.has(key)) return merchTextureCache.get(key);
 
+  const W = 1024;
+  const H = 512;
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 256;
+  canvas.width = W;
+  canvas.height = H;
   const ctx = canvas.getContext('2d');
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
 
-  function render() {
-    ctx.fillStyle = drop.base;
-    ctx.fillRect(0, 0, 512, 256);
-
-    if (drop.stripe) {
-      ctx.fillStyle = drop.stripe;
-      ctx.fillRect(0, 96, 512, 28);
-      ctx.fillStyle = drop.accent;
-      ctx.fillRect(0, 124, 512, 8);
-    } else if (drop.sunsetStripe) {
-      const cols = ['#fde047', '#f97316', '#e11d48', '#db2777', '#7e22ce'];
-      cols.forEach((c, i) => {
-        ctx.fillStyle = c;
-        ctx.fillRect(0, 90 + i * 10, 512, 10);
-      });
-    }
-
-    drawTintedUELogo(ctx, 256, 102, 118, 66, drop.ink, 0.98);
-    ctx.fillStyle = drop.accent;
-    ctx.font = '800 16px system-ui, sans-serif';
+  function drawColorsWord(cx, cy, size) {
+    const letters = ['C', 'O', 'L', 'O', 'R', 'S'];
+    const palette = ['#f43f5e', '#fb923c', '#facc15', '#22c55e', '#38bdf8', '#a855f7'];
+    const spacing = size * 0.7;
+    ctx.font = `900 ${size}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(drop.subText || 'UE CLOTHING', 256, 152);
+    const startX = cx - ((letters.length - 1) * spacing) / 2;
+    for (let i = 0; i < letters.length; i++) {
+      ctx.fillStyle = palette[i % palette.length];
+      ctx.fillText(letters[i], startX + i * spacing, cy);
+    }
+  }
 
-    if (drop.isHoodie) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(198, 178, 116, 54);
-      ctx.fillStyle = drop.ink;
-      ctx.fillRect(242, 14, 4, 42);
-      ctx.fillRect(266, 14, 4, 42);
+  function render() {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = drop.base;
+    ctx.fillRect(0, 0, W, H);
+
+    // Feine Baumwoll-Webstruktur
+    ctx.fillStyle = 'rgba(255,255,255,0.028)';
+    for (let y = 0; y < H; y += 6) {
+      ctx.fillRect(0, y, W, 2);
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.04)';
+    for (let x = 0; x < W; x += 8) {
+      ctx.fillRect(x, 0, 2, H);
     }
 
-    for (const bx of [0, 512]) {
-      drawTintedUELogo(ctx, bx, 86, 126, 70, drop.ink, 0.92);
+    // Gerippter Bund am unteren Saum & Halsausschnitt-Naht
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.fillRect(0, H - 34, W, 34);
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    for (let rx = 0; rx < W; rx += 14) {
+      ctx.fillRect(rx, H - 34, 4, 34);
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(0, 0, W, 14);
+
+    // Vorderseite (x = 512) – extragroße, kontrastreiche Brustgrafik (y = 118..336, ±148 px)
+    const fx = 512;
+    if (drop.designType === '868') {
+      ctx.strokeStyle = drop.accent;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(fx - 146, 118, 292, 214);
+      ctx.fillStyle = 'rgba(245, 197, 66, 0.16)';
+      ctx.fillRect(fx - 141, 123, 282, 204);
+      drawUELogoOrFallback(ctx, fx, 184, 232, 118, drop.ink, 0.99);
+      ctx.fillStyle = drop.accent;
+      ctx.font = '900 78px Georgia, serif';
+      ctx.fillText('868', fx, 282);
+    } else if (drop.designType === 'essential') {
+      drawUELogoOrFallback(ctx, fx, 186, 286, 146, drop.ink, 0.99);
+      ctx.fillStyle = drop.accent;
+      ctx.fillRect(fx - 140, 272, 280, 48);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '900 36px system-ui, sans-serif';
+      ctx.fillText('ESSENTIAL', fx, 296);
+    } else if (drop.designType === 'motherearth') {
+      ctx.strokeStyle = drop.accent;
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.arc(fx, 198, 86, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(20, 66, 47, 0.25)';
+      ctx.fill();
+      ctx.strokeStyle = drop.ink;
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.ellipse(fx, 198, 122, 32, -0.25, 0, Math.PI * 2);
+      ctx.stroke();
+      drawUELogoOrFallback(ctx, fx, 198, 168, 88, drop.ink, 0.99);
+      ctx.fillStyle = drop.accent;
+      ctx.font = '900 34px system-ui, sans-serif';
+      ctx.fillText('MOTHER EARTH', fx, 316);
+    } else if (drop.designType === 'colors') {
+      const palette = ['#f43f5e', '#fb923c', '#facc15', '#22c55e', '#38bdf8', '#a855f7'];
+      for (let i = 0; i < palette.length; i++) {
+        ctx.fillStyle = palette[i];
+        ctx.fillRect(fx - 148 + i * 49.3, 304, 50, 24);
+      }
+      drawUELogoOrFallback(ctx, fx, 174, 260, 134, drop.ink, 0.99);
+      drawColorsWord(fx, 266, 72);
+    } else if (drop.designType === 'racing') {
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(0, 186, W, 94);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(0, 280, W, 26);
+      for (let i = 0; i < 12; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#f8fafc' : '#111827';
+        ctx.fillRect(fx - 144 + i * 24, 166, 24, 20);
+      }
+      drawUELogoOrFallback(ctx, fx, 118, 224, 96, drop.ink, 0.99);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '900 40px system-ui, sans-serif';
+      ctx.fillText('UE RACING TEAM', fx, 234);
+    } else if (drop.designType === 'uetopia') {
+      ctx.fillStyle = drop.accent;
+      ctx.beginPath();
+      ctx.arc(fx, 236, 92, Math.PI, 0);
+      ctx.fill();
       ctx.fillStyle = drop.ink;
-      ctx.font = '900 22px Georgia, serif';
+      ctx.fillRect(fx - 140, 238, 280, 12);
+      drawUELogoOrFallback(ctx, fx, 176, 214, 108, drop.ink, 0.99);
+      ctx.fillStyle = drop.ink;
+      ctx.font = '900 50px Georgia, serif';
+      ctx.fillText('UETOPIA', fx, 298);
+    } else if (drop.designType === 'uenlimited') {
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fillRect(fx - 148, 134, 124, 104);
+      ctx.fillRect(fx + 24, 134, 124, 104);
+      drawUELogoOrFallback(ctx, fx - 86, 186, 108, 66, drop.ink, 0.99);
+      ctx.fillStyle = drop.ink;
+      ctx.font = '900 58px Georgia, serif';
+      ctx.fillText('09', fx + 86, 186);
+      ctx.font = '900 28px system-ui, sans-serif';
+      ctx.fillStyle = drop.accent;
+      ctx.fillText('UENLIMITED', fx - 86, 274);
+      ctx.fillText('DROP 09', fx + 86, 274);
+    } else if (drop.designType === '19degrees') {
+      ctx.strokeStyle = drop.accent;
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.arc(fx, 212, 104, 0, Math.PI * 2);
+      ctx.stroke();
+      drawUELogoOrFallback(ctx, fx, 162, 172, 90, drop.ink, 0.98);
+      ctx.fillStyle = drop.accent;
+      ctx.font = '900 88px Georgia, serif';
+      ctx.fillText('19°', fx, 246);
+      ctx.fillStyle = drop.ink;
+      ctx.font = '900 32px system-ui, sans-serif';
+      ctx.fillText('DEGREES', fx, 326);
+    } else if (drop.designType === 'uevolution') {
+      ctx.strokeStyle = drop.accent;
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.moveTo(fx, 114);
+      ctx.lineTo(fx + 140, 224);
+      ctx.lineTo(fx, 334);
+      ctx.lineTo(fx - 140, 224);
+      ctx.closePath();
+      ctx.stroke();
+      drawUELogoOrFallback(ctx, fx, 198, 222, 116, drop.ink, 0.99);
+      ctx.fillStyle = drop.accent;
+      ctx.font = '900 36px Georgia, serif';
+      ctx.fillText('UEVOLUTION', fx, 278);
+    } else {
+      ctx.fillStyle = '#18181b';
+      ctx.fillRect(fx - 146, 126, 292, 206);
+      ctx.strokeStyle = '#fff7ed';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(fx - 136, 136, 272, 186);
+      drawUELogoOrFallback(ctx, fx, 192, 214, 108, '#fff7ed', 0.99);
+      ctx.fillStyle = '#facc15';
+      ctx.font = '900 30px system-ui, sans-serif';
+      ctx.fillText('WRITE THE FUTURE', fx, 282);
+    }
+
+    // Hoodie-Details: kurze Kordeln (überdecken niemals das Brustdesign!) + Kängurutasche / Full-Zip
+    if (drop.isHoodie) {
+      if (drop.isZipper) {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(fx - 6, 14, 12, H - 48);
+        ctx.fillStyle = '#1e293b';
+        for (let zy = 20; zy < H - 42; zy += 12) {
+          ctx.fillRect(fx - 4, zy, 8, 4);
+        }
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(fx - 8, 122, 16, 26);
+        ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+        ctx.lineWidth = 5;
+        ctx.strokeRect(fx - 122, 358, 108, 96);
+        ctx.strokeRect(fx + 14, 358, 108, 96);
+      } else {
+        ctx.strokeStyle = drop.base === '#f4f5f7' || drop.base === '#efe6d5' ? 'rgba(0,0,0,0.18)' : 'rgba(255,255,255,0.22)';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(fx - 114, 358, 228, 96);
+        ctx.fillStyle = 'rgba(0,0,0,0.08)';
+        ctx.fillRect(fx - 112, 360, 224, 92);
+      }
+      for (const kx of [fx - 26, fx + 26]) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.beginPath();
+        ctx.arc(kx, 22, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = drop.ink;
+        ctx.fillRect(kx - 4, 22, 8, 66);
+      }
+    }
+
+    // Rückseite (nahtlos bei x = 0 & x = 1024) – extragroß in y = 152..418 direkt unter der Kapuze!
+    for (const bx of [0, W]) {
+      ctx.save();
       ctx.textAlign = 'center';
-      ctx.fillText(drop.backText, bx, 142);
+      ctx.textBaseline = 'middle';
+      if (drop.designType === '868') {
+        ctx.strokeStyle = drop.accent;
+        ctx.lineWidth = 12;
+        ctx.strokeRect(bx - 148, 152, 296, 268);
+        ctx.strokeStyle = drop.ink;
+        ctx.lineWidth = 5;
+        ctx.strokeRect(bx - 134, 166, 268, 240);
+        drawUELogoOrFallback(ctx, bx, 224, 232, 114, drop.ink, 0.99);
+        ctx.fillStyle = drop.accent;
+        ctx.font = '900 132px Georgia, serif';
+        ctx.fillText('868', bx, 324);
+        ctx.fillStyle = drop.ink;
+        ctx.font = '900 24px system-ui, sans-serif';
+        ctx.fillText('SCHWABMÜNCHEN', bx, 392);
+      } else if (drop.designType === 'essential') {
+        ctx.fillStyle = drop.accent;
+        ctx.fillRect(bx - 148, 158, 296, 258);
+        drawUELogoOrFallback(ctx, bx, 256, 264, 140, '#f8fafc', 0.99);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '900 42px system-ui, sans-serif';
+        ctx.fillText('ESSENTIAL 02', bx, 372);
+      } else if (drop.designType === 'motherearth') {
+        ctx.fillStyle = drop.accent;
+        ctx.beginPath();
+        ctx.arc(bx, 272, 120, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#7dd3fc';
+        ctx.beginPath();
+        ctx.arc(bx, 272, 102, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#22c55e';
+        ctx.beginPath();
+        ctx.ellipse(bx - 28, 248, 36, 28, 0.3, 0, Math.PI * 2);
+        ctx.ellipse(bx + 32, 296, 32, 26, -0.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = drop.ink;
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.ellipse(bx, 272, 144, 38, -0.22, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = drop.ink;
+        ctx.font = '900 40px system-ui, sans-serif';
+        ctx.fillText('MOTHER EARTH', bx, 408);
+      } else if (drop.designType === 'colors') {
+        const palette = ['#f43f5e', '#fb923c', '#facc15', '#22c55e', '#38bdf8', '#a855f7'];
+        for (let i = 0; i < palette.length; i++) {
+          ctx.fillStyle = palette[i];
+          ctx.fillRect(bx - 148, 158 + i * 28, 296, 24);
+        }
+        ctx.fillStyle = 'rgba(24,25,31,0.86)';
+        ctx.fillRect(bx - 142, 206, 284, 86);
+        drawColorsWord(bx, 249, 74);
+        drawUELogoOrFallback(ctx, bx, 376, 236, 114, drop.ink, 0.99);
+      } else if (drop.designType === 'racing') {
+        ctx.fillStyle = drop.ink;
+        ctx.fillRect(bx - 148, 156, 296, 262);
+        ctx.fillStyle = drop.accent;
+        ctx.fillRect(bx - 148, 156, 296, 28);
+        ctx.fillRect(bx - 148, 390, 296, 28);
+        ctx.fillStyle = '#facc15';
+        ctx.font = '900 138px system-ui, sans-serif';
+        ctx.fillText('868', bx, 268);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '900 34px system-ui, sans-serif';
+        ctx.fillText('UE RACING TEAM', bx, 356);
+      } else if (drop.designType === 'uetopia') {
+        ctx.fillStyle = drop.accent;
+        ctx.beginPath();
+        ctx.arc(bx, 304, 126, Math.PI, 0);
+        ctx.fill();
+        ctx.fillStyle = drop.ink;
+        ctx.fillRect(bx - 148, 304, 296, 12);
+        ctx.fillRect(bx - 122, 326, 244, 9);
+        ctx.strokeStyle = drop.ink;
+        ctx.lineWidth = 9;
+        for (const px of [bx - 76, bx + 76]) {
+          ctx.beginPath();
+          ctx.moveTo(px, 304);
+          ctx.quadraticCurveTo(px + (px < bx ? -18 : 18), 238, px, 206);
+          ctx.stroke();
+          for (const a of [-1.2, -0.5, 0.5, 1.2]) {
+            ctx.beginPath();
+            ctx.moveTo(px, 206);
+            ctx.lineTo(px + Math.sin(a) * 34, 206 + Math.cos(a) * 18);
+            ctx.stroke();
+          }
+        }
+        ctx.fillStyle = drop.ink;
+        ctx.font = '900 60px Georgia, serif';
+        ctx.fillText('UETOPIA', bx, 378);
+        ctx.font = '900 24px system-ui, sans-serif';
+        ctx.fillText('SEASON 08', bx, 418);
+      } else if (drop.designType === 'uenlimited') {
+        ctx.strokeStyle = drop.accent;
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.arc(bx, 274, 114, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(bx - 140, 274);
+        ctx.lineTo(bx + 140, 274);
+        ctx.moveTo(bx, 152);
+        ctx.lineTo(bx, 396);
+        ctx.stroke();
+        drawUELogoOrFallback(ctx, bx, 274, 224, 114, drop.ink, 0.99);
+        ctx.fillStyle = drop.ink;
+        ctx.font = '900 40px Georgia, serif';
+        ctx.fillText('UENLIMITED', bx, 410);
+      } else if (drop.designType === '19degrees') {
+        ctx.strokeStyle = drop.accent;
+        ctx.lineWidth = 12;
+        ctx.beginPath();
+        ctx.arc(bx, 278, 118, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.2)';
+        ctx.fill();
+        ctx.fillStyle = drop.ink;
+        ctx.font = '900 116px Georgia, serif';
+        ctx.fillText('19°', bx, 282);
+        ctx.fillStyle = drop.accent;
+        ctx.font = '900 34px system-ui, sans-serif';
+        ctx.fillText('19 DEGREES', bx, 410);
+      } else if (drop.designType === 'uevolution') {
+        ctx.fillStyle = drop.accent;
+        ctx.beginPath();
+        ctx.moveTo(bx, 152);
+        ctx.lineTo(bx + 144, 278);
+        ctx.lineTo(bx, 404);
+        ctx.lineTo(bx - 144, 278);
+        ctx.closePath();
+        ctx.fill();
+        drawUELogoOrFallback(ctx, bx, 278, 220, 114, drop.base, 0.99);
+        ctx.fillStyle = drop.ink;
+        ctx.font = '900 42px Georgia, serif';
+        ctx.fillText('UEVOLUTION', bx, 420);
+      } else {
+        ctx.fillStyle = drop.accent;
+        ctx.fillRect(bx - 148, 156, 296, 260);
+        ctx.strokeStyle = drop.ink;
+        ctx.lineWidth = 10;
+        ctx.strokeRect(bx - 134, 170, 268, 232);
+        ctx.fillStyle = '#facc15';
+        ctx.font = '900 50px system-ui, sans-serif';
+        ctx.fillText('WRITE', bx, 224);
+        ctx.fillStyle = drop.ink;
+        ctx.fillText('THE', bx, 280);
+        ctx.fillStyle = '#facc15';
+        ctx.fillText('FUTURE', bx, 336);
+        drawUELogoOrFallback(ctx, bx, 386, 152, 70, drop.ink, 0.98);
+      }
+      ctx.restore();
     }
 
     tex.needsUpdate = true;
@@ -216,52 +569,369 @@ function getMerchTorsoMaterial(drop) {
   return mat;
 }
 
+const UNIFORM_SPECS = {
+  kiosk: { shirt: '#0284c7', pants: '#1e293b', shoe: '#f8fafc', visorCap: '#f8fafc', longSleeve: false },
+  sneaker: { shirt: '#18181b', pants: '#111827', shoe: '#fb923c', sunglasses: true, longSleeve: false },
+  electronics: { shirt: '#0f172a', pants: '#1e293b', shoe: '#e2e8f0', headset: true, longSleeve: false },
+  gucci: { shirt: '#09090b', pants: '#09090b', shoe: '#111827', longSleeve: true },
+  supercar: { shirt: '#b91c1c', pants: '#111827', shoe: '#111827', longSleeve: true },
+  island: { shirt: '#0d9488', pants: '#fde68a', shoe: '#78350f', strawHat: true, sunglasses: true, longSleeve: false },
+  space: { shirt: '#f1f5f9', pants: '#e2e8f0', shoe: '#94a3b8', longSleeve: true },
+};
+
+function getUniformTorsoTexture(role) {
+  if (uniformTextureCache.has(role)) return uniformTextureCache.get(role);
+  const W = 512;
+  const H = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+
+  function render() {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const fx = W / 2;
+
+    if (role === 'kiosk') {
+      // Himmelblaues Polo + dunkelblaue Schürze mit Trägern & Namensschild
+      ctx.fillStyle = '#0ea5e9';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#0c4a6e';
+      ctx.fillRect(fx - 76, 86, 152, H - 86);
+      ctx.fillRect(fx - 64, 18, 18, 72);
+      ctx.fillRect(fx + 46, 18, 18, 72);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(fx - 48, 112, 54, 24);
+      drawUELogoOrFallback(ctx, fx - 21, 124, 38, 18, '#0284c7', 0.98);
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(fx - 64, 178, 128, 42);
+      for (const bx of [0, W]) {
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '900 32px system-ui, sans-serif';
+        ctx.fillText('KIOSK', bx, 126);
+        drawUELogoOrFallback(ctx, bx, 176, 74, 38, '#f8fafc', 0.95);
+      }
+    } else if (role === 'sneaker') {
+      // Schwarze Staff-Weste über weißem Shirt + knalloranges Lanyard
+      ctx.fillStyle = '#18181b';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(fx - 34, 0, 68, H);
+      // Oranges Lanyard + Ausweis
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.moveTo(fx - 42, 0);
+      ctx.lineTo(fx, 128);
+      ctx.lineTo(fx + 42, 0);
+      ctx.lineTo(fx + 28, 0);
+      ctx.lineTo(fx, 102);
+      ctx.lineTo(fx - 28, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fb923c';
+      ctx.fillRect(fx - 22, 128, 44, 52);
+      ctx.fillStyle = '#18181b';
+      ctx.fillRect(fx - 16, 134, 32, 30);
+      drawUELogoOrFallback(ctx, fx, 149, 28, 16, '#fb923c', 1);
+      for (const bx of [0, W]) {
+        ctx.fillStyle = '#fb923c';
+        ctx.font = '900 28px system-ui, sans-serif';
+        ctx.fillText('SNEAKER', bx, 120);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '800 22px system-ui, sans-serif';
+        ctx.fillText('CREW', bx, 154);
+      }
+    } else if (role === 'electronics') {
+      // Tech-Polo + leuchtender Cyan-Streifen + Lanyard
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(0, 118, W, 14);
+      ctx.fillStyle = '#0ea5e9';
+      ctx.fillRect(fx - 26, 152, 52, 42);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '900 18px system-ui, sans-serif';
+      ctx.fillText('PRO', fx, 173);
+      drawUELogoOrFallback(ctx, fx - 54, 72, 60, 32, '#7dd3fc', 0.98);
+      for (const bx of [0, W]) {
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = '900 28px system-ui, sans-serif';
+        ctx.fillText('TECH PRO', bx, 168);
+      }
+    } else if (role === 'gucci') {
+      // Schwarzer Maß-Smoking mit Satin-Revers, weißem Hemd & goldener Krawatte
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(0, 0, W, H);
+      // Weißes Hemd-Dreieck
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(fx - 46, 0);
+      ctx.lineTo(fx + 46, 0);
+      ctx.lineTo(fx, 156);
+      ctx.closePath();
+      ctx.fill();
+      // Goldene Krawatte
+      ctx.fillStyle = '#d4a843';
+      ctx.beginPath();
+      ctx.moveTo(fx - 12, 16);
+      ctx.lineTo(fx + 12, 16);
+      ctx.lineTo(fx + 18, 128);
+      ctx.lineTo(fx, 158);
+      ctx.lineTo(fx - 18, 128);
+      ctx.closePath();
+      ctx.fill();
+      // Goldenes Einstecktuch
+      ctx.fillStyle = '#d4a843';
+      ctx.fillRect(fx + 44, 92, 32, 14);
+      // Satin-Revers-Kontur
+      ctx.strokeStyle = '#3f3f46';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(fx - 52, 0);
+      ctx.lineTo(fx, 158);
+      ctx.lineTo(fx + 52, 0);
+      ctx.stroke();
+      for (const bx of [0, W]) {
+        ctx.fillStyle = '#d4a843';
+        ctx.fillRect(bx - 56, 150, 112, 6);
+      }
+    } else if (role === 'supercar') {
+      // Rot-weiß-schwarzer Motorsport-Showroom-Blazer
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(0, 134, W, 38);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 126, W, 10);
+      ctx.fillRect(fx - 26, 0, 52, 126);
+      ctx.fillStyle = '#d4a843';
+      ctx.fillRect(fx - 8, 12, 16, 104);
+      drawUELogoOrFallback(ctx, fx - 54, 78, 56, 30, '#facc15', 0.98);
+      for (const bx of [0, W]) {
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '900 28px system-ui, sans-serif';
+        ctx.fillText('V12 VIP', bx, 102);
+      }
+    } else if (role === 'island') {
+      // Türkis-goldenes Tropical-Resort-Hemd mit Palmenblättern
+      ctx.fillStyle = '#0d9488';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#fef08a';
+      ctx.globalAlpha = 0.72;
+      for (const [lx, ly, r] of [
+        [80, 70, 26], [190, 180, 30], [320, 82, 28], [410, 190, 26], [250, 120, 20],
+      ]) {
+        ctx.beginPath();
+        ctx.ellipse(lx, ly, r, r * 0.42, 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      // Knopfleiste & Resort-Kragen
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(fx - 6, 0, 12, H);
+      ctx.fillStyle = '#d4a843';
+      for (let by = 46; by < H - 20; by += 42) {
+        ctx.beginPath();
+        ctx.arc(fx, by, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // Space EVA-Raumanzug mit Brust-Kontrollmodul & Status-LEDs
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(0, 178, W, 18);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(fx - 64, 58, 128, 106);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(fx - 52, 70, 104, 82);
+      // Farbige Status-LEDs & Schalter
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(fx - 40, 84, 22, 14);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(fx - 10, 84, 22, 14);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(fx + 20, 84, 22, 14);
+      ctx.fillStyle = '#e879f9';
+      ctx.fillRect(fx - 40, 114, 82, 22);
+      // Rotes Schulter-Akzentband
+      ctx.fillStyle = '#a855f7';
+      ctx.fillRect(0, 22, W, 14);
+    }
+
+    tex.needsUpdate = true;
+  }
+
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.offset.x = 0.5;
+  render();
+  onUELogoReady(render);
+  uniformTextureCache.set(role, tex);
+  return tex;
+}
+
+function getUniformTorsoMaterial(role) {
+  let mat = uniformTorsoMatCache.get(role);
+  if (!mat) {
+    mat = new THREE.MeshStandardMaterial({
+      map: getUniformTorsoTexture(role),
+      roughness: role === 'space' ? 0.25 : 0.5,
+      metalness: role === 'space' ? 0.35 : 0.05,
+    });
+    uniformTorsoMatCache.set(role, mat);
+  }
+  return mat;
+}
+
+function sculptHumanTubeGeo(geo, height, profileFn) {
+  const pos = geo.attributes.position;
+  const halfH = height * 0.5;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const r = Math.hypot(x, z);
+    if (r < 1e-5) continue;
+    const t = Math.max(0, Math.min(1, (y + halfH) / height));
+    const nx = x / r;
+    const nz = z / r;
+    const sx = Math.sign(nx) * Math.pow(Math.abs(nx), 0.78);
+    const sz = Math.sign(nz) * Math.pow(Math.abs(nz), 0.78);
+    const p = profileFn(t);
+    const outX = sx * r * p.scaleX;
+    const outZ = sz * r * p.depth + (nz > 0 && p.chestZ ? p.chestZ * nz : 0);
+    const outY = y - (p.shoulderDrop ? p.shoulderDrop * Math.abs(nx) : 0);
+    pos.setXYZ(i, outX, outY, outZ);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function getSharedGeos() {
   if (sharedGeos) return sharedGeos;
+  const hipJoint = new THREE.SphereGeometry(0.072, 8, 6);
+  const thigh = new THREE.CapsuleGeometry(0.074, 0.25, 3, 8);
+  const bagCuff = new THREE.BoxGeometry(0.315, 0.055, 0.162);
+  const bagHandle = new THREE.TorusGeometry(0.074, 0.015, 5, 10, Math.PI);
+
+  const upperLegParts = [
+    prepareGeometryForMerge(hipJoint, null, { stripUv: true }),
+    prepareGeometryForMerge(thigh, new THREE.Matrix4().makeTranslation(0, -0.185, 0), { stripUv: true }),
+  ];
+  const upperLeg = mergeGeometries(upperLegParts, false);
+  upperLegParts.forEach((g) => g.dispose());
+  upperLeg?.computeBoundingSphere();
+
+  const bagTrimParts = [
+    prepareGeometryForMerge(bagCuff, new THREE.Matrix4().makeTranslation(0, -0.055, 0), { stripUv: true }),
+    prepareGeometryForMerge(bagHandle, new THREE.Matrix4().makeTranslation(0, -0.03, 0), { stripUv: true }),
+  ];
+  const bagTrim = mergeGeometries(bagTrimParts, false);
+  bagTrimParts.forEach((g) => g.dispose());
+  bagTrim?.computeBoundingSphere();
+
+  hipJoint.dispose();
+  thigh.dispose();
+  bagCuff.dispose();
+  bagHandle.dispose();
+
+  // Anatomisch geformte Superellipsen statt runder Tonnen-Zylinder (Brust/Rücken flach, Taille schlank!)
+  const torso = sculptHumanTubeGeo(new THREE.CylinderGeometry(0.21, 0.175, 0.56, 12, 3), 0.56, (t) => {
+    // 0 = Saum, ~0.28 = schlanke Taille, ~0.7 = Brust, 1.0 = Schulterlinie
+    if (t < 0.28) {
+      const k = t / 0.28;
+      return { scaleX: 0.93 + (0.87 - 0.93) * k, depth: 0.55 + (0.52 - 0.55) * k };
+    }
+    if (t < 0.7) {
+      const k = (t - 0.28) / 0.42;
+      return {
+        scaleX: 0.87 + (1.02 - 0.87) * k,
+        depth: 0.52 + (0.58 - 0.52) * k,
+        chestZ: 0.012 * Math.sin(k * Math.PI * 0.85),
+      };
+    }
+    const k = (t - 0.7) / 0.3;
+    return {
+      scaleX: 1.02 + (1.06 - 1.02) * k,
+      depth: 0.58 + (0.52 - 0.58) * k,
+      chestZ: 0.008 * (1 - k),
+      shoulderDrop: 0.022 * k,
+    };
+  });
+
+  const pelvis = sculptHumanTubeGeo(new THREE.CylinderGeometry(0.165, 0.155, 0.19, 10, 1), 0.19, () => ({
+    scaleX: 0.98,
+    depth: 0.55,
+  }));
+
+  const hiVis = sculptHumanTubeGeo(new THREE.CylinderGeometry(0.218, 0.184, 0.15, 12, 2), 0.15, (t) => ({
+    scaleX: 0.94 + 0.06 * t,
+    depth: 0.57 + 0.03 * t,
+    chestZ: 0.012 * t,
+  }));
+
+  const trapezius = sculptHumanTubeGeo(new THREE.CylinderGeometry(0.085, 0.175, 0.08, 8, 1, true), 0.08, () => ({
+    scaleX: 1.05,
+    depth: 0.55,
+  }));
+
   sharedGeos = {
-    pelvis: new THREE.CylinderGeometry(0.185, 0.175, 0.19, 14),
-    torso: new THREE.CylinderGeometry(0.225, 0.195, 0.56, 18),
-    shoulderCap: new THREE.SphereGeometry(0.098, 10, 8),
-    collar: new THREE.TorusGeometry(0.092, 0.028, 6, 14),
-    hood: new THREE.SphereGeometry(0.145, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62),
-    patch: new THREE.PlaneGeometry(0.22, 0.13),
-    patchBg: new THREE.BoxGeometry(0.25, 0.16, 0.02),
-    hiVis: new THREE.CylinderGeometry(0.23, 0.21, 0.13, 14),
-    neck: new THREE.CylinderGeometry(0.064, 0.074, 0.11, 10),
-    helmet: new THREE.SphereGeometry(0.23, 14, 12),
+    pelvis,
+    torso,
+    trapezius,
+    shoulderCap: new THREE.SphereGeometry(0.092, 8, 6),
+    collar: new THREE.TorusGeometry(0.084, 0.024, 4, 8),
+    hood: new THREE.SphereGeometry(0.132, 7, 5, 0, Math.PI * 2, 0, Math.PI * 0.62),
+    patch: new THREE.PlaneGeometry(0.18, 0.1),
+    patchBg: new THREE.BoxGeometry(0.21, 0.125, 0.02),
+    evaPack: new THREE.BoxGeometry(0.29, 0.36, 0.14),
+    evaTank: new THREE.CylinderGeometry(0.055, 0.055, 0.3, 8),
+    sunglasses: new THREE.BoxGeometry(0.23, 0.055, 0.04),
+    headsetBand: new THREE.TorusGeometry(0.17, 0.014, 4, 12, Math.PI),
+    headsetCup: new THREE.BoxGeometry(0.04, 0.08, 0.07),
+    headsetMic: new THREE.BoxGeometry(0.016, 0.016, 0.14),
+    strawBrim: new THREE.CylinderGeometry(0.29, 0.31, 0.026, 14),
+    strawCrown: new THREE.CylinderGeometry(0.15, 0.165, 0.12, 12),
+    strawBand: new THREE.CylinderGeometry(0.168, 0.168, 0.032, 12),
+    hiVis,
+    neck: new THREE.CylinderGeometry(0.06, 0.068, 0.11, 8),
+    helmet: new THREE.SphereGeometry(0.218, 12, 9),
     visor: new THREE.SphereGeometry(
-      0.2,
-      14,
-      10,
+      0.19,
+      12,
+      8,
       -Math.PI * 0.35,
       Math.PI * 0.7,
       Math.PI * 0.28,
       Math.PI * 0.42,
     ),
-    head: new THREE.SphereGeometry(0.18, 14, 12),
-    eyeWhite: new THREE.SphereGeometry(0.026, 8, 6),
-    pupil: new THREE.SphereGeometry(0.015, 6, 6),
-    nose: new THREE.SphereGeometry(0.022, 6, 6),
-    capDome: new THREE.SphereGeometry(0.186, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.44),
-    policeBrim: new THREE.CylinderGeometry(0.185, 0.185, 0.02, 14, 1, false, -Math.PI * 0.42, Math.PI * 0.84),
-    ueVisor: new THREE.CylinderGeometry(0.18, 0.182, 0.018, 14, 1, false, -Math.PI * 0.4, Math.PI * 0.8),
-    topBtn: new THREE.SphereGeometry(0.02, 6, 6),
-    capLogo: new THREE.PlaneGeometry(0.135, 0.075),
-    backHair: new THREE.SphereGeometry(0.183, 12, 8, Math.PI * 1.05, Math.PI * 0.9, Math.PI * 0.35, Math.PI * 0.38),
-    hair: new THREE.SphereGeometry(0.188, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
-    hipJoint: new THREE.SphereGeometry(0.08, 10, 8),
-    thigh: new THREE.CapsuleGeometry(0.078, 0.25, 6, 10),
-    kneeJoint: new THREE.SphereGeometry(0.074, 10, 8),
-    shin: new THREE.CapsuleGeometry(0.068, 0.24, 6, 10),
-    shoe: new THREE.CapsuleGeometry(0.066, 0.125, 6, 10),
-    upperArm: new THREE.CapsuleGeometry(0.06, 0.18, 5, 10),
-    elbowJoint: new THREE.SphereGeometry(0.055, 8, 6),
-    forearm: new THREE.CapsuleGeometry(0.052, 0.17, 5, 10),
-    hand: new THREE.SphereGeometry(0.054, 8, 6),
+    head: new THREE.SphereGeometry(0.168, 12, 9),
+    eyeWhite: new THREE.SphereGeometry(0.024, 6, 5),
+    pupil: new THREE.SphereGeometry(0.014, 5, 4),
+    nose: new THREE.SphereGeometry(0.02, 5, 4),
+    capDome: new THREE.SphereGeometry(0.174, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.44),
+    policeBrim: new THREE.CylinderGeometry(0.173, 0.173, 0.018, 10, 1, false, -Math.PI * 0.42, Math.PI * 0.84),
+    ueVisor: new THREE.CylinderGeometry(0.168, 0.17, 0.016, 10, 1, false, -Math.PI * 0.4, Math.PI * 0.8),
+    topBtn: new THREE.SphereGeometry(0.018, 5, 4),
+    capLogo: new THREE.PlaneGeometry(0.125, 0.068),
+    backHair: new THREE.SphereGeometry(0.171, 10, 6, Math.PI * 1.05, Math.PI * 0.9, Math.PI * 0.35, Math.PI * 0.38),
+    hair: new THREE.SphereGeometry(0.176, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
+    upperLeg,
+    kneeJoint: new THREE.SphereGeometry(0.07, 8, 6),
+    shin: new THREE.CapsuleGeometry(0.064, 0.24, 3, 8),
+    shoe: new THREE.CapsuleGeometry(0.062, 0.12, 3, 8),
+    upperArm: new THREE.CapsuleGeometry(0.056, 0.18, 3, 8),
+    elbowJoint: new THREE.SphereGeometry(0.051, 7, 5),
+    forearm: new THREE.CapsuleGeometry(0.048, 0.17, 3, 8),
+    hand: new THREE.SphereGeometry(0.05, 7, 5),
     bagBody: new THREE.BoxGeometry(0.3, 0.36, 0.15),
-    bagCuff: new THREE.BoxGeometry(0.315, 0.055, 0.162),
-    bagHandle: new THREE.TorusGeometry(0.074, 0.015, 5, 12, Math.PI),
-    cashBundle: new THREE.BoxGeometry(0.26, 0.056, 0.145),
+    bagTrim,
+    cashBundle: createCashBundleBoxGeometry(0.26, 0.056, 0.145),
   };
   return sharedGeos;
 }
@@ -269,11 +939,11 @@ function getSharedGeos() {
 function getSharedMats() {
   if (sharedMats) return sharedMats;
   sharedMats = {
-    eyeWhite: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.2 }),
-    pupil: new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.15 }),
-    blackCap: new THREE.MeshStandardMaterial({ color: '#111214', roughness: 0.55 }),
-    policeCap: new THREE.MeshStandardMaterial({ color: '#172554', roughness: 0.4 }),
-    policeBrim: new THREE.MeshStandardMaterial({ color: '#09090b', roughness: 0.3 }),
+    vertexColor: new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      vertexColors: true,
+      roughness: 0.52,
+    }),
     hiVis: new THREE.MeshStandardMaterial({
       color: '#facc15',
       emissive: '#eab308',
@@ -288,7 +958,6 @@ function getSharedMats() {
       emissive: '#a16207',
       emissiveIntensity: 0.35,
     }),
-    patchBg: new THREE.MeshStandardMaterial({ color: '#14422f', roughness: 0.4 }),
     capLogo: new THREE.MeshBasicMaterial({
       map: getBlackUECapFrontTexture(),
       transparent: true,
@@ -303,6 +972,151 @@ function getSharedMats() {
   return sharedMats;
 }
 
+function getBodyStaticGeo(geos, { pantsColor, sleeveColor, skinColor, isHoodie, isAstronaut }) {
+  const key = `${pantsColor}|${sleeveColor}|${skinColor}|${isHoodie ? 1 : 0}|${isAstronaut ? 1 : 0}`;
+  let geo = bodyStaticGeoCache.get(key);
+  if (geo) return geo;
+  const parts = [
+    { geometry: geos.pelvis, color: pantsColor, position: [0, 0.8, 0] },
+    { geometry: geos.trapezius, color: sleeveColor, position: [0, 1.405, 0] },
+    { geometry: geos.shoulderCap, color: sleeveColor, position: [-0.215, 1.345, 0], scale: [1.05, 0.82, 0.68] },
+    { geometry: geos.shoulderCap, color: sleeveColor, position: [0.215, 1.345, 0], scale: [1.05, 0.82, 0.68] },
+    { geometry: geos.collar, color: sleeveColor, position: [0, 1.405, 0], rotation: [Math.PI / 2, 0, 0] },
+    { geometry: geos.neck, color: skinColor, position: [0, 1.455, 0] },
+  ];
+  if (isHoodie) {
+    parts.push({
+      geometry: geos.hood,
+      color: sleeveColor,
+      position: [0, 1.37, -0.105],
+      rotation: [-0.85, 0, 0],
+      scale: [1.08, 0.82, 0.92],
+    });
+  }
+  if (isAstronaut) {
+    parts.push(
+      { geometry: geos.patchBg, color: '#14422f', position: [0, 1.24, 0.122] },
+      { geometry: geos.evaPack, color: '#e2e8f0', position: [0, 1.18, -0.175] },
+      { geometry: geos.evaTank, color: '#d4a843', position: [-0.075, 1.18, -0.24] },
+      { geometry: geos.evaTank, color: '#d4a843', position: [0.075, 1.18, -0.24] },
+    );
+  }
+  geo = mergeColoredParts(parts);
+  bodyStaticGeoCache.set(key, geo);
+  return geo;
+}
+
+function getHeadMergedGeo(
+  geos,
+  { skinColor, hairColor, isPolice, wearUECap, visorCapColor = null, sunglasses = false, headset = false, strawHat = false },
+) {
+  const variant = isPolice
+    ? 'police'
+    : strawHat
+      ? 'straw'
+      : visorCapColor
+        ? `visor:${visorCapColor}`
+        : wearUECap
+          ? 'ue'
+          : 'hair';
+  const key = `${variant}|${skinColor}|${hairColor}|${sunglasses ? 1 : 0}|${headset ? 1 : 0}`;
+  let geo = headMergedGeoCache.get(key);
+  if (geo) return geo;
+  const parts = [
+    { geometry: geos.head, color: skinColor, scale: [0.92, 1.04, 0.96] },
+    { geometry: geos.eyeWhite, color: '#ffffff', position: [-0.058, 0.008, 0.148] },
+    { geometry: geos.eyeWhite, color: '#ffffff', position: [0.058, 0.008, 0.148] },
+    { geometry: geos.pupil, color: '#0f172a', position: [-0.058, 0.008, 0.164] },
+    { geometry: geos.pupil, color: '#0f172a', position: [0.058, 0.008, 0.164] },
+    { geometry: geos.nose, color: skinColor, position: [0, -0.025, 0.168] },
+  ];
+  if (isPolice) {
+    parts.push(
+      { geometry: geos.capDome, color: '#172554', position: [0, 0.068, 0], scale: [0.94, 1.0, 0.96] },
+      {
+        geometry: geos.policeBrim,
+        color: '#09090b',
+        position: [0, 0.088, 0.072],
+        rotation: [-0.14, 0, 0],
+        scale: [0.92, 1, 1.26],
+      },
+    );
+  } else if (strawHat) {
+    parts.push(
+      { geometry: geos.backHair, color: hairColor, scale: [0.93, 1.02, 0.96] },
+      { geometry: geos.strawBrim, color: '#fde68a', position: [0, 0.115, 0] },
+      { geometry: geos.strawCrown, color: '#fef08a', position: [0, 0.18, 0] },
+      { geometry: geos.strawBand, color: '#0d9488', position: [0, 0.135, 0] },
+    );
+  } else if (visorCapColor) {
+    parts.push(
+      { geometry: geos.hair, color: hairColor, position: [0, 0.035, -0.014], scale: [0.93, 1.02, 0.96] },
+      { geometry: geos.capDome, color: visorCapColor, position: [0, 0.066, 0], scale: [0.94, 1.0, 0.96] },
+      {
+        geometry: geos.ueVisor,
+        color: visorCapColor,
+        position: [0, 0.082, 0.08],
+        rotation: [-0.16, 0, 0],
+        scale: [0.93, 1, 1.32],
+      },
+    );
+  } else if (wearUECap) {
+    parts.push(
+      { geometry: geos.backHair, color: hairColor, scale: [0.93, 1.02, 0.96] },
+      { geometry: geos.capDome, color: '#111214', position: [0, 0.066, 0], scale: [0.94, 1.0, 0.96] },
+      {
+        geometry: geos.ueVisor,
+        color: '#111214',
+        position: [0, 0.082, 0.08],
+        rotation: [-0.16, 0, 0],
+        scale: [0.93, 1, 1.32],
+      },
+      { geometry: geos.topBtn, color: '#111214', position: [0, 0.242, 0] },
+    );
+  } else {
+    parts.push({ geometry: geos.hair, color: hairColor, position: [0, 0.035, -0.014], scale: [0.93, 1.02, 0.96] });
+  }
+  if (sunglasses) {
+    parts.push({ geometry: geos.sunglasses, color: '#09090b', position: [0, 0.01, 0.16] });
+  }
+  if (headset) {
+    parts.push(
+      { geometry: geos.headsetBand, color: '#1e293b', position: [0, 0.05, 0], rotation: [0, 0, 0] },
+      { geometry: geos.headsetCup, color: '#38bdf8', position: [-0.165, 0.01, 0] },
+      { geometry: geos.headsetMic, color: '#0f172a', position: [-0.14, -0.03, 0.08], rotation: [0, 0.35, 0] },
+    );
+  }
+  geo = mergeColoredParts(parts);
+  headMergedGeoCache.set(key, geo);
+  return geo;
+}
+
+function getLowerLegGeo(geos, { pantsColor, shoeColor }) {
+  const key = `${pantsColor}|${shoeColor}`;
+  let geo = lowerLegGeoCache.get(key);
+  if (geo) return geo;
+  geo = mergeColoredParts([
+    { geometry: geos.kneeJoint, color: pantsColor },
+    { geometry: geos.shin, color: pantsColor, position: [0, -0.175, 0] },
+    { geometry: geos.shoe, color: shoeColor, position: [0, -0.34, 0.055], rotation: [Math.PI / 2, 0, 0] },
+  ]);
+  lowerLegGeoCache.set(key, geo);
+  return geo;
+}
+
+function getLowerArmGeo(geos, { forearmColor, skinColor }) {
+  const key = `${forearmColor}|${skinColor}`;
+  let geo = lowerArmGeoCache.get(key);
+  if (geo) return geo;
+  geo = mergeColoredParts([
+    { geometry: geos.elbowJoint, color: forearmColor },
+    { geometry: geos.forearm, color: forearmColor, position: [0, -0.125, 0] },
+    { geometry: geos.hand, color: skinColor, position: [0, -0.25, 0] },
+  ]);
+  lowerArmGeoCache.set(key, geo);
+  return geo;
+}
+
 /**
  * Baut einen detaillierten 3D-Charakter mit geteilten Geometrien & Materialien:
  * - nahtlose Gelenkkugeln an Hüften, Knien & Ellbogen (KEINE Knie-Lücken!)
@@ -311,6 +1125,7 @@ function getSharedMats() {
  */
 export function buildStylizedCharacter({
   merchDrop = null,
+  uniformRole = null,
   shirtColor = '#18181b',
   pantsColor = null,
   skinColor = '#f1c27d',
@@ -331,57 +1146,43 @@ export function buildStylizedCharacter({
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  const activeDrop = isPolice || isAstronaut ? null : merchDrop;
-  const sleeveColor = activeDrop ? activeDrop.base : shirtColor;
-  const finalPantsColor = pantsColor || activeDrop?.pants || '#1c1917';
+  const uniformSpec = uniformRole ? UNIFORM_SPECS[uniformRole] || null : null;
+  const activeDrop = isPolice || isAstronaut || uniformSpec ? null : merchDrop;
+  const sleeveColor = uniformSpec ? uniformSpec.shirt : activeDrop ? activeDrop.base : shirtColor;
+  const finalPantsColor = uniformSpec ? uniformSpec.pants : pantsColor || activeDrop?.pants || '#1c1917';
+  const finalShoeColor = uniformSpec ? uniformSpec.shoe : shoeColor;
 
-  const torsoMat = activeDrop
-    ? getMerchTorsoMaterial(activeDrop)
-    : getSharedStandardMat(sleeveColor, 0.48);
+  const torsoMat = uniformSpec
+    ? getUniformTorsoMaterial(uniformRole)
+    : activeDrop
+      ? getMerchTorsoMaterial(activeDrop)
+      : getSharedStandardMat(sleeveColor, 0.48);
 
   const sleeveMat = getSharedStandardMat(sleeveColor, 0.52);
   const pantsMat = getSharedStandardMat(finalPantsColor, 0.65);
-  const skinMat = getSharedStandardMat(skinColor, 0.55);
-  const shoeMat = getSharedStandardMat(shoeColor, 0.38);
-  const hairMat = getSharedStandardMat(hairColor, 0.6);
 
-  // Becken / Hüfte
-  const pelvis = new THREE.Mesh(geos.pelvis, pantsMat);
-  pelvis.position.y = 0.8;
-  bodyGroup.add(pelvis);
+  // Statische Rumpfteile (Becken, Schultern, Kragen, Kapuze, Hals, Patch-Rahmen, EVA-Pack) als 1 Vertex-Color-Mesh
+  const bodyStatic = new THREE.Mesh(
+    getBodyStaticGeo(geos, {
+      pantsColor: finalPantsColor,
+      sleeveColor,
+      skinColor,
+      isHoodie: Boolean(activeDrop?.isHoodie),
+      isAstronaut,
+    }),
+    mats.vertexColor,
+  );
+  bodyGroup.add(bodyStatic);
 
-  // Oberkörper: Einzelmaterial statt 3er-Array -> spart 2 Draw Calls pro Charakter (~74 DCs gesamt)!
+  // Oberkörper: Einzelmaterial für Merch-/Uniform-Textur & Shadow-Casting
   const torso = new THREE.Mesh(geos.torso, torsoMat);
   torso.position.y = 1.13;
   bodyGroup.add(torso);
 
-  // Abgerundete Schultern
-  for (const sx of [-0.215, 0.215]) {
-    const cap = new THREE.Mesh(geos.shoulderCap, sleeveMat);
-    cap.position.set(sx, 1.34, 0);
-    bodyGroup.add(cap);
-  }
-
-  // Kragen & 3D-Hoodie-Kapuze
-  const collar = new THREE.Mesh(geos.collar, sleeveMat);
-  collar.rotation.x = Math.PI / 2;
-  collar.position.y = 1.405;
-  bodyGroup.add(collar);
-
-  if (activeDrop?.isHoodie) {
-    const hood = new THREE.Mesh(geos.hood, sleeveMat);
-    hood.position.set(0, 1.37, -0.145);
-    hood.rotation.x = -0.85;
-    hood.scale.set(1.12, 0.85, 1.0);
-    bodyGroup.add(hood);
-  }
-
   if (isAstronaut) {
     const patch = new THREE.Mesh(geos.patch, mats.astronautPatch);
-    patch.position.set(0, 1.22, 0.215);
-    const patchBg = new THREE.Mesh(geos.patchBg, mats.patchBg);
-    patchBg.position.set(0, 1.22, 0.202);
-    bodyGroup.add(patchBg, patch);
+    patch.position.set(0, 1.24, 0.134);
+    bodyGroup.add(patch);
   }
 
   if (isPolice) {
@@ -389,11 +1190,6 @@ export function buildStylizedCharacter({
     hiVis.position.y = 1.14;
     bodyGroup.add(hiVis);
   }
-
-  // Hals & Kopf
-  const neck = new THREE.Mesh(geos.neck, skinMat);
-  neck.position.y = 1.455;
-  bodyGroup.add(neck);
 
   const headPivot = new THREE.Group();
   headPivot.position.y = 1.635;
@@ -406,89 +1202,55 @@ export function buildStylizedCharacter({
     visor.position.z = 0.04;
     headPivot.add(helmet, visor);
   } else {
-    const head = new THREE.Mesh(geos.head, skinMat);
-    headPivot.add(head);
+    const headMesh = new THREE.Mesh(
+      getHeadMergedGeo(geos, {
+        skinColor,
+        hairColor,
+        isPolice,
+        wearUECap,
+        visorCapColor: uniformSpec?.visorCap || null,
+        sunglasses: Boolean(uniformSpec?.sunglasses),
+        headset: Boolean(uniformSpec?.headset),
+        strawHat: Boolean(uniformSpec?.strawHat),
+      }),
+      mats.vertexColor,
+    );
+    headPivot.add(headMesh);
 
-    for (const ex of [-0.064, 0.064]) {
-      const white = new THREE.Mesh(geos.eyeWhite, mats.eyeWhite);
-      white.position.set(ex, 0.008, 0.16);
-      const pupil = new THREE.Mesh(geos.pupil, mats.pupil);
-      pupil.position.set(ex, 0.008, 0.178);
-      headPivot.add(white, pupil);
-    }
-    const nose = new THREE.Mesh(geos.nose, skinMat);
-    nose.position.set(0, -0.028, 0.182);
-    headPivot.add(nose);
-
-    if (isPolice) {
-      const dome = new THREE.Mesh(geos.capDome, mats.policeCap);
-      dome.position.y = 0.068;
-      const brim = new THREE.Mesh(geos.policeBrim, mats.policeBrim);
-      brim.scale.set(0.95, 1, 1.3);
-      brim.position.set(0, 0.088, 0.075);
-      brim.rotation.x = -0.14;
-      headPivot.add(dome, brim);
-    } else if (wearUECap) {
-      const dome = new THREE.Mesh(geos.capDome, mats.blackCap);
-      dome.position.y = 0.066;
-
-      const visor = new THREE.Mesh(geos.ueVisor, mats.blackCap);
-      visor.scale.set(0.96, 1, 1.38);
-      visor.position.set(0, 0.082, 0.085);
-      visor.rotation.x = -0.16;
-
-      const topBtn = new THREE.Mesh(geos.topBtn, mats.blackCap);
-      topBtn.position.y = 0.252;
-
+    if (!isPolice && wearUECap && !uniformSpec?.visorCap && !uniformSpec?.strawHat) {
       const capLogo = new THREE.Mesh(geos.capLogo, mats.capLogo);
-      capLogo.position.set(0, 0.145, 0.175);
+      capLogo.position.set(0, 0.142, 0.162);
       capLogo.rotation.x = -0.22;
-
-      const backHair = new THREE.Mesh(geos.backHair, hairMat);
-      headPivot.add(backHair, dome, visor, topBtn, capLogo);
-    } else {
-      const hair = new THREE.Mesh(geos.hair, hairMat);
-      hair.position.set(0, 0.035, -0.015);
-      headPivot.add(hair);
+      headPivot.add(capLogo);
     }
   }
+
+  const lowerLegGeo = getLowerLegGeo(geos, { pantsColor: finalPantsColor, shoeColor: finalShoeColor });
 
   function buildLeg(sideX) {
     const hipPivot = new THREE.Group();
     hipPivot.position.set(sideX, 0.76, 0);
 
-    const hipJoint = new THREE.Mesh(geos.hipJoint, pantsMat);
-    hipPivot.add(hipJoint);
-
-    const thigh = new THREE.Mesh(geos.thigh, pantsMat);
-    thigh.position.y = -0.185;
-    hipPivot.add(thigh);
+    const upperLeg = new THREE.Mesh(geos.upperLeg, pantsMat);
+    hipPivot.add(upperLeg);
 
     const kneePivot = new THREE.Group();
     kneePivot.position.y = -0.365;
     hipPivot.add(kneePivot);
 
-    const kneeJoint = new THREE.Mesh(geos.kneeJoint, pantsMat);
-    kneePivot.add(kneeJoint);
-
-    const shin = new THREE.Mesh(geos.shin, pantsMat);
-    shin.position.y = -0.175;
-    kneePivot.add(shin);
-
-    const shoe = new THREE.Mesh(geos.shoe, shoeMat);
-    shoe.rotation.x = Math.PI / 2;
-    shoe.position.set(0, -0.34, 0.055);
-    kneePivot.add(shoe);
+    const lowerLeg = new THREE.Mesh(lowerLegGeo, mats.vertexColor);
+    kneePivot.add(lowerLeg);
 
     bodyGroup.add(hipPivot);
     return { hipPivot, kneePivot };
   }
 
-  const leftLeg = buildLeg(-0.11);
-  const rightLeg = buildLeg(0.11);
+  const leftLeg = buildLeg(-0.1);
+  const rightLeg = buildLeg(0.1);
 
-  const isLongSleeve = Boolean(activeDrop?.isHoodie || isAstronaut || isPolice);
-  const forearmMat = isLongSleeve ? sleeveMat : skinMat;
+  const isLongSleeve = Boolean(activeDrop?.isHoodie || isAstronaut || isPolice || uniformSpec?.longSleeve);
+  const forearmColor = isLongSleeve ? sleeveColor : skinColor;
+  const lowerArmGeo = getLowerArmGeo(geos, { forearmColor, skinColor });
 
   let bagGroup = null;
   let bagBodyMat = null;
@@ -505,16 +1267,8 @@ export function buildStylizedCharacter({
     elbowPivot.position.y = -0.275;
     shoulderPivot.add(elbowPivot);
 
-    const elbowJoint = new THREE.Mesh(geos.elbowJoint, forearmMat);
-    elbowPivot.add(elbowJoint);
-
-    const forearm = new THREE.Mesh(geos.forearm, forearmMat);
-    forearm.position.y = -0.125;
-    elbowPivot.add(forearm);
-
-    const hand = new THREE.Mesh(geos.hand, skinMat);
-    hand.position.y = -0.25;
-    elbowPivot.add(hand);
+    const lowerArm = new THREE.Mesh(lowerArmGeo, mats.vertexColor);
+    elbowPivot.add(lowerArm);
 
     if (attachBag) {
       bagGroup = new THREE.Group();
@@ -522,11 +1276,8 @@ export function buildStylizedCharacter({
       bagBodyMat = new THREE.MeshStandardMaterial({ color: bagColor, roughness: 0.4 });
       const bagBody = new THREE.Mesh(geos.bagBody, bagBodyMat);
       bagBody.position.y = -0.22;
-      const bagCuff = new THREE.Mesh(geos.bagCuff, mats.bagWhite);
-      bagCuff.position.y = -0.055;
-      const handle = new THREE.Mesh(geos.bagHandle, mats.bagWhite);
-      handle.position.y = -0.03;
-      bagGroup.add(bagBody, bagCuff, handle);
+      const bagTrim = new THREE.Mesh(geos.bagTrim, mats.bagWhite);
+      bagGroup.add(bagBody, bagTrim);
       bagGroup.visible = Boolean(hasBag);
       elbowPivot.add(bagGroup);
     }
@@ -535,8 +1286,8 @@ export function buildStylizedCharacter({
     return { shoulderPivot, elbowPivot };
   }
 
-  const leftArm = buildArm(-0.26, false);
-  const rightArm = buildArm(0.26, hasBag || allowDynamicBag);
+  const leftArm = buildArm(-0.245, false);
+  const rightArm = buildArm(0.245, hasBag || allowDynamicBag);
 
   let cashStack = null;
   if (carryCash) {
@@ -558,8 +1309,9 @@ export function buildStylizedCharacter({
       }
     }
     cashStack.instanceMatrix.needsUpdate = true;
+    cashStack.frustumCulled = false;
     cashStack.count = 0;
-    cashStack.position.set(0, 1.02, 0.38);
+    cashStack.position.set(0, 1.02, 0.3);
     cashStack.visible = false;
     bodyGroup.add(cashStack);
 
@@ -569,8 +1321,8 @@ export function buildStylizedCharacter({
     rightArm.elbowPivot.rotation.x = -0.75;
   }
 
-  // Nur Torso wirft Schatten (schlanke Shadow-Map!)
-  torso.castShadow = true;
+  // Alle Charaktere haben eigene InstancedMesh-Kontaktschatten unter den Füßen; Torso-Schatten spart 30+ Shadow-Caster
+  torso.castShadow = false;
   torso.receiveShadow = true;
 
   root.userData = {
@@ -602,6 +1354,10 @@ export function disposeCharacterInstance(root) {
   if (root.userData.bagBodyMat) {
     root.userData.bagBodyMat.dispose();
     root.userData.bagBodyMat = null;
+  }
+  if (root.userData.cashStack) {
+    root.userData.cashStack.dispose?.();
+    root.userData.cashStack = null;
   }
 }
 
@@ -643,14 +1399,15 @@ export function animateCharacterWalk(root, phase, holdingCashOrOpts = false, int
   }
 }
 
-export function relaxCharacterLimbs(root, holdingCashOrOpts = false) {
+export function relaxCharacterLimbs(root, holdingCashOrOpts = false, dt = 1 / 60) {
   const holdingCash =
     typeof holdingCashOrOpts === 'object' && holdingCashOrOpts !== null
       ? Boolean(holdingCashOrOpts.holdingCash)
       : Boolean(holdingCashOrOpts);
 
   const { bodyGroup, leftLeg, rightLeg, leftArm, rightArm } = root.userData;
-  const damp = 0.82;
+  const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 1 / 60;
+  const damp = Math.pow(0.82, safeDt * 60);
 
   leftLeg.hipPivot.rotation.x *= damp;
   rightLeg.hipPivot.rotation.x *= damp;

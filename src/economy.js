@@ -485,6 +485,63 @@ export const FIRST_TIME_EVENTS = {
     text: 'Du hast die 50 Milliarden geknackt! Im Endlos-Modus bleibt die Polizei draußen – gib weiter aus, sammle Cashback und brich deinen Rekord.',
     accent: 'brass',
   },
+  firstRunIntro: {
+    id: 'firstRunIntro',
+    icon: '🎯',
+    kicker: 'DEIN ERSTER RUN',
+    title: 'Ziel & Steuerung',
+    text: 'Sammle Bargeld am Geldtransporter, gib es vor Eintreffen der Polizei an Kassen und Bändern aus und investiere Cashback sowie Kronkorken im Skilltree.',
+    accent: 'emerald',
+  },
+  skilltreeTour: {
+    id: 'skilltreeTour',
+    icon: '🌳',
+    kicker: 'KURZE FÜHRUNG',
+    title: 'Skilltree-Rundgang',
+    text: 'Überblick über Währungen, den Skilltree-Campus, den Knoten-Inspektor sowie die Tabs für Laden-Logistik und Crew-Kontrolle.',
+    accent: 'brass',
+  },
+  automationUnlocked: {
+    id: 'automationUnlocked',
+    icon: '⚙️',
+    kicker: 'AUTOMATISIERUNG FREIGESCHALTET',
+    title: 'Deine Mall-Logistik läuft an!',
+    text: 'Im Erdgeschoss steht jetzt dein Einwurf-Trichter – das Kiosk-Band ist direkt angeschlossen. So baust du dein Fördernetz Schritt für Schritt aus:',
+    cards: [
+      {
+        num: '1',
+        title: 'Am Trichter einwerfen',
+        text: 'Bring Bargeld vom Geldtransporter zum Einwurf-Trichter im EG. Von dort fließt es automatisch in die Puffer aller angeschlossenen Läden.',
+      },
+      {
+        num: '2',
+        title: 'Laden-Logistik ausbauen',
+        text: 'Im Tab „Laden-Logistik“ schaltest du pro Laden Band, Puffer-Größe und eine eigene Kaufmaschine frei, die den Puffer selbstständig ausgibt.',
+      },
+      {
+        num: '3',
+        title: 'Aufzug & Vollautomatik',
+        text: 'Später verbindest du mit dem Geld-Aufzug das 1. OG und lässt die Van-Ansaugbrücke direkt vom Transporter in deine Kassen liefern.',
+      },
+    ],
+    accent: 'emerald',
+  },
+  moneyElevatorUnlocked: {
+    id: 'moneyElevatorUnlocked',
+    icon: '🛗',
+    kicker: '1.-OG-LOGISTIK FREIGESCHALTET',
+    title: 'Geld-Aufzug zum 1. OG aktiv!',
+    text: 'Dein Einwurf-Trichter fördert jetzt auch nach oben ins Obergeschoss. Öffne „Laden-Logistik → 1. OG“, um für Supercar, Privatinsel und Raumfahrt-Kiosk eigene Bänder, Puffer und Kaufmaschinen zu bauen.',
+    accent: 'emerald',
+  },
+  fullAutomationUnlocked: {
+    id: 'fullAutomationUnlocked',
+    icon: '🤖',
+    kicker: 'VOLLAUTOMATIK FREIGESCHALTET',
+    title: 'Van-Ansaugbrücke & Drohnen bereit!',
+    text: 'Die Ansaugbrücke am Geldtransporter ist aufgebaut. In „Laden-Logistik“ kannst du jetzt für jeden Laden mit Kaufmaschine Stufe 3 (Vollautomatik) freischalten – dann fließt Bargeld ohne eigenes Einwerfen direkt in die Kassen.',
+    accent: 'brass',
+  },
 };
 
 export const FIRST_TIME_EVENT_IDS = Object.keys(FIRST_TIME_EVENTS);
@@ -1092,7 +1149,7 @@ export const PERM_UPGRADES = {
     parentId: 'fullAutomation',
     x: 276,
     y: 456,
-    effectLabel: '+65 % Förder-Kapazität & +12 % Vollautomatik-Basisdurchsatz pro Level (max. Lv. 5)',
+    effectLabel: '+65 % Förder-Kapazität & +8,5 % Vollautomatik-Basisdurchsatz pro Level (max. Lv. 5)',
     baseCost: 10,
     factor: 2.3,
     maxLevel: 5,
@@ -1109,7 +1166,7 @@ export const PERM_UPGRADES = {
     parentId: 'logisticsCapacity',
     x: 100,
     y: 456,
-    effectLabel: 'Endgame-Meilenstein: +18 % Vollautomatik-Basis & halbiert Umschaltzeit pro Laden',
+    effectLabel: 'Endgame-Meilenstein: +14 % Vollautomatik-Basis & halbiert Umschaltzeit pro Laden',
     baseCost: 140,
     factor: 1.0,
     maxLevel: 1,
@@ -1767,6 +1824,21 @@ export function getFunnelUnloadRate(permUpgrades) {
   );
 }
 
+/**
+ * Automatisch skalierende Lagerkapazität des EG-Einwurf-Trichters.
+ * Speichert überschüssig abgeladenes Geld, wenn die Laden-Puffer voll sind oder
+ * schneller eingeworfen als weitergereicht wird.
+ */
+export function getFunnelBufferCapacity(permUpgrades) {
+  if ((permUpgrades?.conveyorEG ?? 0) < 1) return 0;
+  return Math.round(
+    Math.max(
+      getFunnelUnloadRate(permUpgrades) * 8 * getLogisticsCapacityMultiplier(permUpgrades),
+      getMaxCapacity(permUpgrades) * 2,
+    ),
+  );
+}
+
 export function getShopBuyMachineRate(shop, stage2Level, permUpgrades = null, buffs = null, meta = null) {
   if (!shop || stage2Level < 1) return 0;
   const lvMult = 1 + (stage2Level - 1) * 0.55;
@@ -1864,7 +1936,7 @@ export function getAutomationStats(
   const funnelUnloadRate = getFunnelUnloadRate(permUpgrades);
   const beltUnloadRate = beltsActive ? funnelUnloadRate : 0;
   const autoUnloadRate = elevatorActive ? funnelUnloadRate : 0;
-  const fullAutoActive = fullAutoInfra && stage3Count > 0;
+  const fullAutoActive = fullAutoInfra && highestFullAutoShop !== null;
   const throughputPerSec = totalFullAutoThroughput;
 
   const stageLabel =
@@ -1903,6 +1975,7 @@ export function getAutomationStats(
     throughputPerSec,
     totalMachineRate,
     funnelUnloadRate,
+    funnelBufferCap: getFunnelBufferCapacity(permUpgrades),
     beltUnloadRate,
     autoUnloadRate,
     tierRampSec,
@@ -2025,14 +2098,17 @@ export function computeCollectionProgress(meta) {
     },
   ];
 
-  const shopsDone = SHOPS.filter((s) => discoveredShops.includes(s.id)).length;
-  const billsDone = Math.min(BILL_TIERS.length, highestBillTier + 1);
+  // Start-Ausstattung (kostenloser Kiosk & 5er-Schein) zählt nicht als Fortschritt -> neuer Spielstand startet bei 0 %
+  const unlockableShops = SHOPS.filter((s) => s.unlockThreshold > 0);
+  const shopsDone = unlockableShops.filter((s) => discoveredShops.includes(s.id)).length;
+  const unlockableBillsTotal = Math.max(0, BILL_TIERS.length - 1);
+  const billsDone = Math.max(0, Math.min(unlockableBillsTotal, highestBillTier));
   const relicsDone = MALL_RELIC_IDS.filter((id) => foundRelics.includes(id)).length;
   const endingsDone = endings.filter((e) => e.done).length;
   const milestonesDone = milestones.filter((m) => m.done).length;
 
   const totalItems =
-    endings.length + MALL_RELICS.length + SHOPS.length + BILL_TIERS.length + milestones.length;
+    endings.length + MALL_RELICS.length + unlockableShops.length + unlockableBillsTotal + milestones.length;
   const completedItems = endingsDone + relicsDone + shopsDone + billsDone + milestonesDone;
   const percent = totalItems > 0 ? Math.round((completedItems / totalItems) * 100) : 0;
 
@@ -2049,9 +2125,9 @@ export function computeCollectionProgress(meta) {
       relicsDone,
       relicsTotal: MALL_RELICS.length,
       shopsDone,
-      shopsTotal: SHOPS.length,
+      shopsTotal: unlockableShops.length,
       billsDone,
-      billsTotal: BILL_TIERS.length,
+      billsTotal: unlockableBillsTotal,
       milestonesDone,
       milestonesTotal: milestones.length,
       completedItems,
@@ -2066,7 +2142,7 @@ export function computeCollectionProgress(meta) {
  */
 export function calculateMaxAffordableUpgrade(upgradeId, currentLevel, budget) {
   const def = PERM_UPGRADES[upgradeId];
-  if (!def || budget <= 0) return { count: 0, totalCost: 0 };
+  if (!def || !Number.isFinite(budget) || budget <= 0) return { count: 0, totalCost: 0 };
 
   let level = currentLevel;
   let remaining = budget;
@@ -2171,7 +2247,7 @@ export function formatInteger(value) {
 }
 
 export function formatTimer(seconds) {
-  const clamped = Math.max(0, seconds);
+  const clamped = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
   const mins = Math.floor(clamped / 60);
   const secs = Math.floor(clamped % 60);
   const tenths = Math.floor((clamped - Math.floor(clamped)) * 10);

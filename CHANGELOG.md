@@ -2,6 +2,20 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.14 – 2026-12-27
+
+### Grafik-Ausbau, Dach, Läden, Uniformen & Hitbox-Audit
+- **Grafik & Performance:** Prozedurale Marmor- und Travertin-PBR-Oberflächen, Luxus-Mall-Beleuchtung, atmosphärischer Himmel mit dezenten Sonnenstrahlen und Staubpartikeln, MSAA, Half-Res-GTAO und subtiler Bloom kombiniert mit statischem Mesh-Batching und schlanker Schatten-Pipeline.
+- **Geschlossenes Mall-Dach:** Durchgehende Deckenflächen mit gläsernem Stahl-Oberlicht, umlaufender Attika und verlängerten Kronleuchter-Aufhängungen.
+- **Eingangstüren & Transporter-Durchbruch:** Automatische Schiebetür mit Alu-Antriebskasten, Bewegungsmelder, `EINGANG`-Schild und gerahmten Glasflügeln rechts; links plastische Sicherheitsglas-Reste im Rahmen, V-förmig geknickter Querträger mit Kabeln, am Scharnier hängender Türflügel, zerbrochener Türflügel am Boden und dichteres Scherbenfeld mit Bremsspuren.
+- **Thomas’ Pausenraum:** Verglaster Pausenraum im Erdgeschoss (Ostwand) mit Couch, Tisch, Spezi-Kühlschrank, Kaffeebar, „Mitarbeiter des Monats“-Poster und aktiver Pausen-Routine für Thomas.
+- **Alle 7 Läden geschlossen & offen:** Geschlossene Läden zeigen ein nach oben aufrollendes Sicherheits-Rollgitter mit oberem Kasten, Boutique-Plakette, Status-LED und gedimmtem Innenlicht, das beim Öffnen hochfährt und aufhellt. Geöffnete Läden erhalten neue Auslagen, Vitrinen, 8K-Canvas-Screens, Showroom-Spec-Tafel, Concierge-Desk sowie Mission-Control-Konsolen und Launch-Gantry.
+- **Verkäufer, Hoodies & Auto-Kasse:** Sieben individuelle Verkäufer-Uniformen mit passenden Accessoires, kontrastreiche `ue clothing`-Drops mit klaren Front- und Backprints unterhalb der Kapuze sowie neu gestaltete Auto-Kasse-Kiosks (Stufe 2/3) mit Touchscreen, Schein-Einzug, Scan-Kammer und Drohnen-Landeplattform.
+- **Hitbox-Audit & Versionsanzeige:** Rolltreppen (inkl. Bot-Routing) und alle Deko- sowie Raumobjekte im EG und 1. OG (Brunnen, Terminal, 4 Palmenkübel, 4 Bänke, Spezi-Automaten/-Kisten, Geheimkammer-Möbel und die Glaswände sowie Möbel von Thomas’ Pausenraum) kollidieren präzise bei frei erreichbaren Zonen und Akten. Die aktuelle Version steht jetzt direkt im Hauptmenü.
+- **Anti-Exploit beim Run-Abbruch:** Beim Verlassen eines laufenden Runs ins Hauptmenü (sowie beim Neuladen/Schließen ohne regulären Abschluss) werden verdientes Cashback, gekaufte Upgrades, Akten und Slot-Änderungen des abgebrochenen Runs auf den Stand vor Run-Start zurückgerollt.
+- **Erst-Erklärungen für die Automatisierung:** Beim ersten Freischalten von **EG-Einwurf-Trichter** (3-Schritte-Übersicht), **1.-OG-Geld-Aufzug** und **Van-Ansaugbrücke / Vollautomatik** erscheint sofort im Skilltree eine kompakte Einführung mit direktem Sprung zum Tab „Laden-Logistik“ (pro Save-Slot einmalig gespeichert).
+- **Cursor-, Kollisions- & Stabilitäts-Feinschliff:** Zuverlässige Klicks und Hover-Übergänge mit dem In-Game-Cursor im Skilltree, lückenlose 1.-OG-Balustraden- und Bot-Navigation, verlustfreie Endlos-Abrechnung sowie deutlich kompaktere Desktop-App-Pakete und ein gehärteter 2-Wege-Feedback-Dienst.
+
 ## 3.13.3 – 2026-12-24
 
 ### Bugfix: Trichter-Füller-Bots aktiv unterwegs

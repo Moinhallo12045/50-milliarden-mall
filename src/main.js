@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { createLuxuryMallEnvironment } from './graphicsAssets.js';
 import './style.css';
 import { createAudioEngine } from './audio.js';
+import { createFramePacer } from './framePacer.js';
 import { createAutomationSystem } from './automation.js';
 import { createBotManager } from './bots.js';
 import {
@@ -64,58 +66,122 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 // Ausbalancierte Belichtung für sattes, blendfreies Kaufhaus-Tageslicht
-renderer.toneMappingExposure = 0.88;
+renderer.toneMappingExposure = 0.86;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
 
 const scene = new THREE.Scene();
-
-const pmrem = new THREE.PMREMGenerator(renderer);
-const roomEnv = new RoomEnvironment();
-scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
-scene.environmentIntensity = 0.52;
-roomEnv.dispose();
-pmrem.dispose();
+scene.environment = createLuxuryMallEnvironment(renderer);
+scene.environmentIntensity = 0.56;
 
 const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 185);
 scene.add(camera);
 
-// Lazy Post-Processing: EffectComposer & Bloom-RenderTargets werden NUR bei Grafik „Hoch“ allokiert!
+// Lazy Post-Processing: 4× MSAA EffectComposer, Half-Res GTAO & Bloom NUR bei Grafik „Ultra“!
 let composer = null;
+let composerRenderTarget = null;
+let gtaoPass = null;
 let bloomPass = null;
+let outputPass = null;
+
+function isTransparentForAO(object) {
+  const mat = object.material;
+  if (!mat) return false;
+  if (Array.isArray(mat)) {
+    return mat.some((m) => m && (m.transparent || m.depthWrite === false));
+  }
+  return Boolean(mat.transparent || mat.depthWrite === false);
+}
 
 function ensureComposer(dprCap) {
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, dprCap);
+  const w = Math.max(1, window.innerWidth);
+  const h = Math.max(1, window.innerHeight);
+  const halfW = Math.max(1, Math.floor(w * 0.5));
+  const halfH = Math.max(1, Math.floor(h * 0.5));
+
   if (!composer) {
-    composer = new EffectComposer(renderer);
-    const renderPass = new RenderPass(scene, camera);
-    bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(
-        Math.max(1, Math.floor(window.innerWidth * 0.5)),
-        Math.max(1, Math.floor(window.innerHeight * 0.5)),
-      ),
-      0.2,
-      0.42,
-      0.92,
+    composerRenderTarget = new THREE.WebGLRenderTarget(
+      Math.max(1, Math.floor(w * pixelRatio)),
+      Math.max(1, Math.floor(h * pixelRatio)),
+      { type: THREE.HalfFloatType, samples: 4 },
     );
-    const outputPass = new OutputPass();
+    composer = new EffectComposer(renderer, composerRenderTarget);
+    const renderPass = new RenderPass(scene, camera);
+
+    gtaoPass = new GTAOPass(scene, camera, halfW, halfH);
+    gtaoPass.output = GTAOPass.OUTPUT.Default;
+    gtaoPass.blendIntensity = 0.48;
+    gtaoPass.updateGtaoMaterial({
+      radius: 0.72,
+      distanceExponent: 1.8,
+      thickness: 1.2,
+      scale: 1.15,
+      samples: 8,
+      distanceFallOff: 0.9,
+    });
+    gtaoPass.updatePdMaterial({
+      lumaPhi: 10,
+      depthPhi: 2,
+      normalPhi: 3,
+      radius: 6,
+      samples: 8,
+    });
+    gtaoPass.overrideVisibility = function overrideVisibilityNoHalos() {
+      const cache = this._visibilityCache;
+      this.scene.traverse((object) => {
+        cache.set(object, object.visible);
+        if (
+          object.isPoints ||
+          object.isLine ||
+          object.isSprite ||
+          object.userData?.noAO ||
+          object === camera ||
+          (object.isMesh && isTransparentForAO(object))
+        ) {
+          object.visible = false;
+        }
+      });
+    };
+
+    bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(halfW, halfH),
+      0.18,
+      0.42,
+      0.95,
+    );
+    outputPass = new OutputPass();
     composer.addPass(renderPass);
+    composer.addPass(gtaoPass);
     composer.addPass(bloomPass);
     composer.addPass(outputPass);
   }
-  composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
-  composer.setSize(window.innerWidth, window.innerHeight);
-  bloomPass.setSize(
-    Math.max(1, Math.floor(window.innerWidth * 0.5)),
-    Math.max(1, Math.floor(window.innerHeight * 0.5)),
-  );
+  composer.setPixelRatio(pixelRatio);
+  composer.setSize(w, h);
+  gtaoPass.setSize(halfW, halfH);
+  bloomPass.setSize(halfW, halfH);
 }
 
 function disposeComposer() {
+  if (gtaoPass) {
+    gtaoPass.gtaoMaterial?.dispose();
+    gtaoPass.blendMaterial?.dispose();
+    gtaoPass.dispose();
+    gtaoPass = null;
+  }
   if (bloomPass) {
     bloomPass.dispose();
     bloomPass = null;
+  }
+  if (outputPass) {
+    outputPass.dispose?.();
+    outputPass = null;
+  }
+  if (composerRenderTarget) {
+    composerRenderTarget.dispose();
+    composerRenderTarget = null;
   }
   if (composer) {
     composer.dispose();
@@ -126,6 +192,7 @@ function disposeComposer() {
 const gameState = createGameState();
 const audio = createAudioEngine(gameState.meta.muted, gameState.meta.volume);
 const world = buildMallWorld(scene);
+world.syncPermUpgrades(gameState.meta.permUpgrades);
 const automation = createAutomationSystem(scene);
 automation.carveGroundFloor(world.groundFloor);
 const player = createPlayerController(camera);
@@ -151,6 +218,7 @@ let lastUnlockCloseAt = 0;
 let ignoreUnlockPauseUntil = 0;
 let lastFallbackMouse = null;
 let lastMouseRelockAttemptAt = 0;
+let pointerLockErrorCount = 0;
 let relockTimerId = null;
 let relockSecondTimerId = null;
 let deferredLockTimerId = null;
@@ -180,6 +248,7 @@ let touchAutoInteractZone = null; // 'pickup' | shopId – Direkt-Tap-Aktion auf
 let staticSceneDirty = true;
 let lastStaticPhase = null;
 let shadowFrameCounter = 0;
+let isWindowFocused = typeof document.hasFocus === 'function' ? document.hasFocus() : true;
 let deviceProfile = readRuntimeDeviceProfile(gameState.meta.inputMode);
 
 function markStaticSceneDirty() {
@@ -187,7 +256,27 @@ function markStaticSceneDirty() {
   renderer.shadowMap.needsUpdate = true;
 }
 
+function prewarmShaders() {
+  try {
+    const hiddenObjects = [];
+    scene.traverse((obj) => {
+      if (!obj.visible) {
+        hiddenObjects.push(obj);
+        obj.visible = true;
+      }
+    });
+    renderer.compile(scene, camera);
+    for (let i = 0; i < hiddenObjects.length; i++) {
+      hiddenObjects[i].visible = false;
+    }
+    renderFrame({ forceShadow: true });
+  } catch {
+    // Fallback: Shader kompilieren regulär beim ersten Sichtbarwerden
+  }
+}
+
 const spendHistory = [];
+let spendHistoryHead = 0;
 
 function recordSpend(amount) {
   if (amount > 0) {
@@ -197,16 +286,16 @@ function recordSpend(amount) {
 
 function getLiveSpendPerSec() {
   const cutoff = gameState.run.elapsed - 1.0;
+  while (spendHistoryHead < spendHistory.length && spendHistory[spendHistoryHead].t < cutoff) {
+    spendHistoryHead += 1;
+  }
   let sum = 0;
-  let firstValid = 0;
-  while (firstValid < spendHistory.length && spendHistory[firstValid].t < cutoff) {
-    firstValid += 1;
-  }
-  if (firstValid > 0) {
-    spendHistory.splice(0, firstValid);
-  }
-  for (let i = 0; i < spendHistory.length; i++) {
+  for (let i = spendHistoryHead; i < spendHistory.length; i++) {
     sum += spendHistory[i].amt;
+  }
+  if (spendHistoryHead > 64 && spendHistoryHead * 2 >= spendHistory.length) {
+    spendHistory.splice(0, spendHistoryHead);
+    spendHistoryHead = 0;
   }
   return sum;
 }
@@ -243,14 +332,25 @@ function canAccessRunUpgrades() {
   );
 }
 
+function getCurrentDprCap() {
+  const quality =
+    gameState.meta.graphicsQuality ?? (gameState.meta.highQuality ? 'high' : 'low');
+  return quality === 'ultra' ? 1.75 : quality === 'low' ? 1.0 : 1.25;
+}
+
 function applyGraphicsQuality() {
-  const high = gameState.meta.highQuality;
-  const dprCap = high ? 1.5 : 1.0;
-  renderer.shadowMap.enabled = high;
-  world.setShadowsEnabled(high);
+  const quality =
+    gameState.meta.graphicsQuality ?? (gameState.meta.highQuality ? 'high' : 'low');
+  const isLow = quality === 'low';
+  const isUltra = quality === 'ultra';
+  const dprCap = getCurrentDprCap();
+  renderer.shadowMap.enabled = !isLow;
+  world.setShadowsEnabled(!isLow);
+  world.setShadowMapSize?.(isUltra ? 2048 : 1024);
+  world.setHighQuality?.(!isLow);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
   renderer.setSize(window.innerWidth, window.innerHeight);
-  if (high) {
+  if (isUltra) {
     ensureComposer(dprCap);
   } else {
     disposeComposer();
@@ -296,7 +396,8 @@ function isAnyPlayBlockingModalOpen() {
     ui.isCollectionOpen() ||
     ui.isCrewRolesOpen() ||
     ui.isEventModalOpen() ||
-    ui.isRelicDocOpen()
+    ui.isRelicDocOpen() ||
+    ui.isFirstRunIntroOpen()
   );
 }
 
@@ -316,6 +417,7 @@ function requestPointerLockSafe({ allowDeferredRetry = true } = {}) {
   if (
     !shouldAllowPointerLock({
       phase: gameState.phase,
+      openSubModal: ui.getOpenSubModal(),
       useTouchControls: deviceProfile.useTouchControls,
       needsLandscape: deviceProfile.needsLandscape,
     })
@@ -332,6 +434,7 @@ function requestPointerLockSafe({ allowDeferredRetry = true } = {}) {
     if (
       !shouldAllowPointerLock({
         phase: gameState.phase,
+        openSubModal: ui.getOpenSubModal(),
         useTouchControls: deviceProfile.useTouchControls,
         needsLandscape: deviceProfile.needsLandscape,
       }) ||
@@ -443,16 +546,48 @@ function syncWorldBillStyle() {
 function maybeTriggerFirstTimeEvent(eventId, opts = {}) {
   const def = FIRST_TIME_EVENTS[eventId];
   if (!def) return false;
-  if (gameState.phase !== 'playing') return false;
+  const allowedPhases = Array.isArray(opts.allowedPhases) ? opts.allowedPhases : ['playing'];
+  if (!allowedPhases.includes(gameState.phase)) return false;
   if (ui.getOpenSubModal()) return false;
   if (gameState.hasSeenEvent(eventId)) return false;
 
   gameState.markEventSeen(eventId);
-  player.clearKeys();
+  if (gameState.phase === 'playing') {
+    player.clearKeys();
+  }
   ui.openEventModal(def, opts);
   syncCaptureMode();
   markStaticSceneDirty();
   return true;
+}
+
+const AUTOMATION_UNLOCK_GUIDES = {
+  conveyorEG: {
+    eventId: 'automationUnlocked',
+    actionLabel: '📦 Zur Laden-Logistik',
+    floor: 1,
+  },
+  moneyElevator: {
+    eventId: 'moneyElevatorUnlocked',
+    actionLabel: '🛗 Laden-Logistik (1. OG)',
+    floor: 2,
+  },
+  fullAutomation: {
+    eventId: 'fullAutomationUnlocked',
+    actionLabel: '📦 Zur Laden-Logistik',
+    floor: 1,
+  },
+};
+
+function maybeTriggerAutomationUnlockGuide(upgradeId) {
+  const guide = AUTOMATION_UNLOCK_GUIDES[upgradeId];
+  if (!guide) return false;
+  if ((gameState.meta.permUpgrades[upgradeId] ?? 0) < 1) return false;
+  return maybeTriggerFirstTimeEvent(guide.eventId, {
+    allowedPhases: ['upgrades', 'prestige'],
+    actionLabel: guide.actionLabel,
+    onAction: () => ui.openLogisticsTab(guide.floor),
+  });
 }
 
 function handleShopUnlocks(newlyUnlocked) {
@@ -496,12 +631,39 @@ function handlePoliceAudioCallback(kind) {
   else if (kind === 'door') audio.playPoliceDoorOpen();
 }
 
+function maybeStartFirstRunIntro() {
+  if (gameState.phase !== 'playing') return false;
+  if ((gameState.meta.runNumber ?? 1) > 1) return false;
+  if (gameState.hasSeenEvent('firstRunIntro')) return false;
+  if (ui.getOpenSubModal()) return false;
+  gameState.markEventSeen('firstRunIntro');
+  player.clearKeys();
+  ui.openFirstRunIntro();
+  syncCaptureMode();
+  markStaticSceneDirty();
+  return true;
+}
+
+function maybeStartSkilltreeTour() {
+  if (gameState.phase !== 'upgrades' && gameState.phase !== 'prestige') return false;
+  if (gameState.hasSeenEvent('skilltreeTour')) return false;
+  if (ui.getOpenSubModal()) return false;
+  gameState.markEventSeen('skilltreeTour');
+  ui.openSkilltreeTour({ force: true });
+  syncCaptureMode();
+  markStaticSceneDirty();
+  return true;
+}
+
 function finishBustedSequence() {
   if (gameState.phase !== 'busted') return;
   camera.fov = 72;
   camera.updateProjectionMatrix();
   gameState.setPhase('prestige');
   ui.syncPhase();
+  maybeStartSkilltreeTour();
+  syncCaptureMode();
+  markStaticSceneDirty();
 }
 
 function handleRunExpired() {
@@ -520,6 +682,7 @@ function handleRunExpired() {
   gameState.setPhase('busted');
   ui.setCutsceneCaption('🚨 POLIZEI-ZUGRIFF! „Hände hoch – die Zeit ist abgelaufen!“');
   ui.syncPhase();
+  syncCaptureMode();
 }
 
 function prepareRunWorld() {
@@ -528,6 +691,7 @@ function prepareRunWorld() {
   camera.updateProjectionMatrix();
   player.resetToSpawn();
   world.resetShopVisuals();
+  world.syncPermUpgrades(gameState.meta.permUpgrades);
   world.clearGoldCase();
   world.setFlashSaleShop(null);
   world.syncCollectedRelics(gameState.meta.foundRelics);
@@ -549,6 +713,7 @@ function prepareRunWorld() {
   spendPopupTimer = 0;
   spendPopupShopId = null;
   spendHistory.length = 0;
+  spendHistoryHead = 0;
   nextGoldCaseSpawnIn = scheduleNextGoldCaseSpawn(true);
   nextFlashSaleIn = scheduleNextFlashSale(true);
 }
@@ -582,12 +747,18 @@ function handleViewportResize() {
   const vv = window.visualViewport;
   const w = Math.max(1, Math.round(vv?.width || window.innerWidth));
   const h = Math.max(1, Math.round(vv?.height || window.innerHeight));
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, getCurrentDprCap());
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  renderer.setPixelRatio(pixelRatio);
   renderer.setSize(w, h);
   if (composer && bloomPass) {
+    const halfW = Math.max(1, Math.floor(w * 0.5));
+    const halfH = Math.max(1, Math.floor(h * 0.5));
+    composer.setPixelRatio(pixelRatio);
     composer.setSize(w, h);
-    bloomPass.setSize(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
+    gtaoPass?.setSize(halfW, halfH);
+    bloomPass.setSize(halfW, halfH);
   }
   virtualCursor.handleResize();
   refreshDeviceProfile();
@@ -610,11 +781,14 @@ function startRun({ forceIntro = false } = {}) {
     player.setHandVisible(false);
     ui.setCutsceneCaption('ACHTUNG! Ein Geldtransporter verliert die Kontrolle auf der Straße…');
     ui.syncPhase();
+    syncCaptureMode();
   } else {
     world.setTruckCrashProgress(1);
     player.setHandVisible(true);
     ui.syncPhase();
-    requestPointerLockSafe();
+    if (!maybeStartFirstRunIntro()) {
+      requestPointerLockSafe();
+    }
   }
 }
 
@@ -625,7 +799,9 @@ function finishIntroCutscene() {
   player.setHandVisible(true);
   gameState.setPhase('playing');
   ui.syncPhase();
-  requestPointerLockSafe();
+  if (!maybeStartFirstRunIntro()) {
+    requestPointerLockSafe();
+  }
 }
 
 function skipCutscene() {
@@ -671,8 +847,27 @@ function returnToMainMenu() {
     document.activeElement.blur();
   }
   player.clearKeys();
-  gameState.save();
   exitPointerLockSafe();
+  if (gameState.hasActiveUnfinishedRun()) {
+    const lostCashback = gameState.run?.runCashbackEarned ?? 0;
+    gameState.abandonActiveRun();
+    syncWorldAfterSlotChange();
+    if (lostCashback > 0) {
+      ui.showToast('Run abgebrochen – Cashback & Upgrades dieses Runs wurden verworfen', '#b91c1c');
+    }
+    syncCaptureMode();
+    return;
+  }
+  if (gameState.hasUnsettledWonRun?.()) {
+    const settled = gameState.settleWonRun();
+    if (settled?.kronkorkenEarned > 0) {
+      ui.showToast(
+        `Run abgeschlossen: +${formatInteger(settled.kronkorkenEarned)} Kronkorken gutgeschrieben!`,
+        '#14422f',
+      );
+    }
+  }
+  gameState.save();
   world.setTruckCrashProgress(1);
   gameState.setPhase('title');
   ui.syncPhase();
@@ -695,6 +890,7 @@ function openUpgradesModal() {
   gameState.setSkilltreeContext('terminal');
   gameState.setPhase('upgrades');
   ui.syncPhase();
+  maybeStartSkilltreeTour();
   syncCaptureMode();
 }
 
@@ -761,12 +957,36 @@ function openCollectionModal() {
 }
 
 function handleCloseCollection() {
-  if (gameState.phase === 'playing' && !ui.isEventModalOpen() && !ui.isRelicDocOpen()) {
+  if (
+    gameState.phase === 'playing' &&
+    !ui.isEventModalOpen() &&
+    !ui.isRelicDocOpen() &&
+    !ui.isFirstRunIntroOpen()
+  ) {
     resumePlaying({ fromKeyboard: true });
   } else {
     syncCaptureMode();
     markStaticSceneDirty();
   }
+}
+
+function handleCloseFirstRunIntro() {
+  if (gameState.phase === 'playing' && !ui.getOpenSubModal()) {
+    resumePlaying({ fromKeyboard: true });
+  } else {
+    syncCaptureMode();
+    markStaticSceneDirty();
+  }
+}
+
+function handleCloseSkilltreeTour() {
+  for (const upgradeId of ['conveyorEG', 'moneyElevator', 'fullAutomation']) {
+    if (maybeTriggerAutomationUnlockGuide(upgradeId)) {
+      return;
+    }
+  }
+  syncCaptureMode();
+  markStaticSceneDirty();
 }
 
 function handleCloseEventModal() {
@@ -850,8 +1070,10 @@ function buyPermUpgrade(upgradeId) {
     if (upgradeId === 'bots' || upgradeId === 'crewExpansion') {
       bots.syncCount(getTotalBotCount(gameState.meta.permUpgrades), gameState.meta.botNames);
     }
+    world.syncPermUpgrades(gameState.meta.permUpgrades);
     syncWorldBillStyle();
     showUpgradeBoughtToast(upgradeId, res.newLevel, 1);
+    maybeTriggerAutomationUnlockGuide(upgradeId);
   } else {
     audio.playError();
     if (res.reason === 'kronkorken_only_outside_run') {
@@ -872,8 +1094,10 @@ function buyMaxPermUpgrade(upgradeId) {
     if (upgradeId === 'bots' || upgradeId === 'crewExpansion') {
       bots.syncCount(getTotalBotCount(gameState.meta.permUpgrades), gameState.meta.botNames);
     }
+    world.syncPermUpgrades(gameState.meta.permUpgrades);
     syncWorldBillStyle();
     showUpgradeBoughtToast(upgradeId, res.newLevel, res.bought);
+    maybeTriggerAutomationUnlockGuide(upgradeId);
   } else {
     audio.playError();
     if (res.reason === 'kronkorken_only_outside_run') {
@@ -907,6 +1131,7 @@ function handleRespecKronkorken() {
   if (res.ok) {
     audio.playRespec();
     bots.syncCount(0, gameState.meta.botNames);
+    world.syncPermUpgrades(gameState.meta.permUpgrades);
     syncWorldBillStyle();
     const parts = [];
     if (res.refundedCashback > 0) parts.push(`+${formatAmountNumber(res.refundedCashback)} Cashback`);
@@ -1250,12 +1475,24 @@ function handleFpsLimitChange(nextLimit) {
   ui.showToast(`Bildrate auf ${label} eingestellt`, '#14422f');
 }
 
+function handleGraphicsQualityChange(nextQuality) {
+  const quality = gameState.setGraphicsQuality(nextQuality);
+  applyGraphicsQuality();
+  ui.syncPhase();
+  const labels = {
+    low: 'Grafik: Leistung (Ohne Schatten)',
+    high: 'Grafik: Hoch (Empfohlen · Kühl)',
+    ultra: 'Grafik: Ultra (GTAO & Bloom)',
+  };
+  ui.showToast(labels[quality] ?? labels.high, '#14422f');
+}
+
 function toggleGraphics() {
   const high = gameState.toggleHighQuality();
   applyGraphicsQuality();
   ui.syncPhase();
   ui.showToast(
-    high ? 'Grafik: Hoch (Bloom & Schatten)' : 'Grafik: Leistung',
+    high ? 'Grafik: Hoch (Empfohlen · Kühl)' : 'Grafik: Leistung (Ohne Schatten)',
     '#14422f',
   );
 }
@@ -1266,6 +1503,7 @@ function triggerEarlyPrestige() {
   audio.playPoliceSiren();
   player.clearKeys();
   ui.syncPhase();
+  maybeStartSkilltreeTour();
   syncCaptureMode();
 }
 
@@ -1282,17 +1520,24 @@ function continueEndless() {
 function goToVictoryPrestige() {
   gameState.finishRunToPrestige('victory');
   ui.syncPhase();
+  maybeStartSkilltreeTour();
+  syncCaptureMode();
+  markStaticSceneDirty();
 }
 
 function openTitlePrestige() {
   gameState.setSkilltreeContext('title');
   gameState.setPhase('prestige');
   ui.syncPhase();
+  maybeStartSkilltreeTour();
+  syncCaptureMode();
+  markStaticSceneDirty();
 }
 
 function syncWorldAfterSlotChange() {
   bots.syncCount(0, gameState.meta.botNames);
   world.resetShopVisuals();
+  world.syncPermUpgrades(gameState.meta.permUpgrades);
   world.clearGoldCase();
   world.setFlashSaleShop(null);
   world.syncCollectedRelics(gameState.meta.foundRelics);
@@ -1306,6 +1551,7 @@ function syncWorldAfterSlotChange() {
   ui.clearFloatingTexts();
   player.resetToSpawn();
   spendHistory.length = 0;
+  spendHistoryHead = 0;
   recentShopEvent = null;
   terminalGuideTimer = 0;
   ui.syncPhase();
@@ -1361,6 +1607,7 @@ const ui = createUIController({
   onThemeChange: handleThemeChange,
   onFpsLimitChange: handleFpsLimitChange,
   onInputModeChange: handleInputModeChange,
+  onGraphicsQualityChange: handleGraphicsQualityChange,
   onToggleGraphics: toggleGraphics,
   onTouchMove: (mx, mz) => player.setVirtualMove(mx, mz),
   onTouchLook: (dx, dy) => {
@@ -1388,6 +1635,8 @@ const ui = createUIController({
   onCloseCollection: handleCloseCollection,
   onCloseEventModal: handleCloseEventModal,
   onCloseRelicDoc: handleCloseRelicDoc,
+  onCloseFirstRunIntro: handleCloseFirstRunIntro,
+  onCloseSkilltreeTour: handleCloseSkilltreeTour,
   onModalStateChange: syncCaptureMode,
   onQuitApp: quitDesktopApp,
 });
@@ -1416,6 +1665,7 @@ syncMobileFullscreenUI();
   ui.setLoadingProgress(28, '50 Milliarden Huebenthaler werden verladen…', tips[initialIdx]);
   window.setTimeout(() => {
     ui.setLoadingProgress(68, 'Rolltreppen & Spezi-Automaten werden hochgefahren…');
+    prewarmShaders();
   }, 320);
   window.setTimeout(() => {
     ui.setLoadingProgress(100, 'Kaufhaus eröffnet!');
@@ -1438,6 +1688,7 @@ syncMobileFullscreenUI();
 // =========================================================================
 window.addEventListener('pointerdown', (e) => {
   if (deviceProfile.useTouchControls || e.pointerType === 'touch') return;
+  pointerLockErrorCount = 0;
   if (
     gameState.phase === 'playing' &&
     !isAnyPlayBlockingModalOpen() &&
@@ -1451,10 +1702,19 @@ window.addEventListener('pointerdown', (e) => {
 // Beim ersten Klick in Nicht-Pause-Menüs (z. B. Hauptmenü) Button-Aktion durchlassen & sofort PointerLock einrasten
 window.addEventListener('click', (e) => {
   if (!e.isTrusted || deviceProfile.useTouchControls || deviceProfile.needsLandscape) return;
+  pointerLockErrorCount = 0;
   if (document.pointerLockElement === canvas) return;
+  if (
+    ui.isSkilltreeTourOpen() ||
+    ui.isFirstRunIntroOpen() ||
+    e.target?.closest?.('#skilltree-tour-card, #overlay-first-run-intro')
+  ) {
+    return;
+  }
   if (
     !shouldAllowPointerLock({
       phase: gameState.phase,
+      openSubModal: ui.getOpenSubModal(),
       useTouchControls: deviceProfile.useTouchControls,
       needsLandscape: deviceProfile.needsLandscape,
     })
@@ -1470,6 +1730,7 @@ document.addEventListener('pointerlockchange', () => {
   const isLocked = document.pointerLockElement === canvas;
   if (isLocked) {
     wasPointerLocked = true;
+    pointerLockErrorCount = 0;
     lastFallbackMouse = null;
     clearRelockTimers();
     syncCaptureMode();
@@ -1532,14 +1793,26 @@ document.addEventListener('pointerlockchange', () => {
 
 document.addEventListener('pointerlockerror', () => {
   syncCaptureMode();
+  pointerLockErrorCount += 1;
+  // Backoff + Cap (max. 2 automatische Retries), verhindert Endlosschleifen bei Wayland / Cooldown / fehlender User-Gesture
+  if (pointerLockErrorCount > 2) {
+    clearRelockTimers();
+    return;
+  }
   if (
     shouldAllowPointerLock({
       phase: gameState.phase,
+      openSubModal: ui.getOpenSubModal(),
       useTouchControls: deviceProfile.useTouchControls,
       needsLandscape: deviceProfile.needsLandscape,
     })
   ) {
-    requestPointerLockSafe({ allowDeferredRetry: true });
+    clearRelockTimers();
+    const backoffMs = pointerLockErrorCount === 1 ? 380 : 1450;
+    relockTimerId = window.setTimeout(() => {
+      relockTimerId = null;
+      requestPointerLockSafe({ allowDeferredRetry: false });
+    }, backoffMs);
   }
 });
 
@@ -1548,10 +1821,15 @@ document.addEventListener('mouseleave', () => {
 });
 
 window.addEventListener('focus', () => {
+  isWindowFocused = true;
+  framePacer.reset(0);
+  markStaticSceneDirty();
   lastFallbackMouse = null;
+  pointerLockErrorCount = 0;
   if (
     shouldAllowPointerLock({
       phase: gameState.phase,
+      openSubModal: ui.getOpenSubModal(),
       useTouchControls: deviceProfile.useTouchControls,
       needsLandscape: deviceProfile.needsLandscape,
     }) &&
@@ -1612,14 +1890,23 @@ document.addEventListener('visibilitychange', () => {
 });
 
 window.addEventListener('beforeunload', () => {
-  gameState.save();
+  if (gameState.hasUnsettledWonRun?.()) {
+    gameState.settleWonRun();
+  } else {
+    gameState.save();
+  }
 });
 
 window.addEventListener('pagehide', () => {
-  gameState.save();
+  if (gameState.hasUnsettledWonRun?.()) {
+    gameState.settleWonRun();
+  } else {
+    gameState.save();
+  }
 });
 
 window.addEventListener('blur', () => {
+  isWindowFocused = false;
   player.clearKeys();
   if (gameState.phase === 'playing') {
     pauseFromFocusLoss();
@@ -1651,6 +1938,12 @@ window.addEventListener('keydown', (e) => {
         document.activeElement.blur();
       }
       ui.closeSubModal(action.modal);
+      return;
+    case 'advanceSubModal':
+      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+      ui.advanceSubModal(action.modal);
       return;
     case 'skipCutscene':
       skipCutscene();
@@ -1695,6 +1988,7 @@ window.addEventListener('keydown', (e) => {
       toggleMute();
       return;
     case 'gameKey':
+      pointerLockErrorCount = 0;
       if (document.pointerLockElement !== canvas) {
         audio.unlock();
         requestPointerLockSafe({ allowDeferredRetry: false });
@@ -1725,13 +2019,18 @@ window.addEventListener('orientationchange', () => {
   window.setTimeout(handleViewportResize, 80);
 });
 
-function renderFrame({ forceShadow = false } = {}) {
-  if (gameState.meta.highQuality && composer) {
-    shadowFrameCounter += 1;
-    // Schatten alle 2 Frames aktualisieren (30 Hz bei 60 FPS): halbiert Shadow-Pass-Last bei flüssiger Optik!
-    if (forceShadow || shadowFrameCounter % 2 === 0) {
+function renderFrame({ forceShadow = false, dynamicShadow = false } = {}) {
+  const quality =
+    gameState.meta.graphicsQuality ?? (gameState.meta.highQuality ? 'high' : 'low');
+  if (quality !== 'low' && renderer.shadowMap.enabled) {
+    if (dynamicShadow) {
+      shadowFrameCounter += 1;
+    }
+    if (forceShadow || (dynamicShadow && shadowFrameCounter % 4 === 0)) {
       renderer.shadowMap.needsUpdate = true;
     }
+  }
+  if (quality === 'ultra' && composer) {
     composer.render();
   } else {
     renderer.render(scene, camera);
@@ -1976,14 +2275,14 @@ function updateBustedSequence(dt) {
   }
 }
 
-let lastRenderAt = 0;
+const framePacer = createFramePacer();
 
 function tick(now = performance.now()) {
   requestAnimationFrame(tick);
 
   // Tab/Fenster im Hintergrund -> 0 % GPU- & CPU-Last!
   if (document.hidden) {
-    lastRenderAt = now;
+    framePacer.reset(now);
     return;
   }
 
@@ -1996,7 +2295,8 @@ function tick(now = performance.now()) {
     ui.isCollectionOpen() ||
     ui.isCrewRolesOpen() ||
     ui.isEventModalOpen() ||
-    ui.isRelicDocOpen();
+    ui.isRelicDocOpen() ||
+    ui.isFirstRunIntroOpen();
   const isStaticMenuPhase =
     deviceProfile.needsLandscape ||
     phase === 'paused' ||
@@ -2010,8 +2310,9 @@ function tick(now = performance.now()) {
       (ui.isCollectionOpen() ||
         ui.isCrewRolesOpen() ||
         ui.isEventModalOpen() ||
-        ui.isRelicDocOpen())) ||
-    (phase === 'title' && anyModalOpen);
+        ui.isRelicDocOpen() ||
+        ui.isFirstRunIntroOpen())) ||
+    (phase === 'title' && (anyModalOpen || !isWindowFocused));
 
   if (lastStaticPhase !== phase) {
     lastStaticPhase = phase;
@@ -2027,21 +2328,18 @@ function tick(now = performance.now()) {
       syncCaptureMode();
       renderFrame({ forceShadow: true });
     }
-    lastRenderAt = now;
+    framePacer.reset(now);
     return;
   }
 
-  // Smartes FPS-Limit: Hauptmenü-Orbit sanfte 30 FPS; im Spiel nach Nutzer-Einstellung (Standard: 60 FPS)
-  const targetFps = phase === 'title' ? 30 : (gameState.meta.fpsLimit ?? 60);
-  if (targetFps > 0 && lastRenderAt > 0) {
-    const minIntervalMs = 1000 / targetFps - 1.5;
-    if (now - lastRenderAt < minIntervalMs) {
-      return;
-    }
+  // VSync-bewusstes Frame-Pacing: native Hz ohne Jitter-Drops; unfokussiert 20 FPS (100 % Echtzeit); Titelmenü sanfte 30 FPS
+  const baseFps = phase === 'title' ? 30 : (gameState.meta.fpsLimit ?? 60);
+  const targetFps = !isWindowFocused ? 20 : baseFps;
+  const paced = framePacer.step(now, targetFps);
+  if (!paced.shouldRender) {
+    return;
   }
-
-  const dt = lastRenderAt > 0 ? Math.min((now - lastRenderAt) / 1000, 0.05) : 1 / 60;
-  lastRenderAt = now;
+  const dt = paced.dt;
 
   if (phase === 'title') {
     player.setHandVisible(false);
@@ -2061,14 +2359,14 @@ function tick(now = performance.now()) {
   if (phase === 'intro') {
     player.setHandVisible(false);
     updateIntroCutscene(dt);
-    renderFrame({ forceShadow: true });
+    renderFrame({ dynamicShadow: true });
     return;
   }
 
   if (phase === 'busted') {
     player.setHandVisible(false);
     updateBustedSequence(dt);
-    renderFrame();
+    renderFrame({ dynamicShadow: true });
     return;
   }
 
@@ -2112,6 +2410,8 @@ function tick(now = performance.now()) {
       carriedCash: gameState.run.carriedCash,
       maxCapacity: maxCap,
       activeAction,
+      shopAutomation: gameState.meta.shopAutomation,
+      unlockedShopIds: gameState.run.unlockedShopIds,
     });
 
     // 2a. Versteckte Mall-Akten einsammeln (öffnen sich direkt als lesbares Pause-Dokument!)
@@ -2265,6 +2565,9 @@ function tick(now = performance.now()) {
             npcs.triggerShopCheer(shop.id);
             audio.playCashSpend(shop.tier);
 
+            if (spendPopupShopId && spendPopupShopId !== shop.id && spendPopupAccum > 0) {
+              flushSpendPopup(true);
+            }
             spendPopupShopId = shop.id;
             spendPopupAccum += res.spent;
             spendPopupTimer += dt;
@@ -2325,11 +2628,13 @@ function tick(now = performance.now()) {
         botRoles: gameState.meta.botRoles,
         shopBuffers: gameState.run.shopBuffers,
         shopAutomation: gameState.meta.shopAutomation,
+        funnelBuffer: gameState.run.funnelBuffer,
         onBotSpend: handleBotSpendCallback,
         onBotBufferSpend: handleBotBufferSpendCallback,
         onBotFunnelFeed: handleBotFunnelFeedCallback,
         onBotBubble: handleBotBubbleCallback,
         onThomasBreak: handleThomasBreakCallback,
+        shouldStop: () => gameState.phase !== 'playing',
       });
     }
 
@@ -2343,7 +2648,7 @@ function tick(now = performance.now()) {
         gameState.meta,
       );
       const autoRes = gameState.spendAutomationCash(dt);
-      if (autoRes.funnelFed > 0) {
+      if (autoRes.funnelFed > 0 || autoRes.funnelDrained > 0) {
         automation.notifyManualFeed();
       }
       recordSpend(autoRes.spent);
@@ -2355,6 +2660,7 @@ function tick(now = performance.now()) {
         spentThisTick: autoRes.spent,
         shopAutomation: gameState.meta.shopAutomation,
         shopBuffers: gameState.run.shopBuffers,
+        funnelBuffer: gameState.run.funnelBuffer,
         permUpgrades: gameState.meta.permUpgrades,
         onDeliverFX: handleAutoDeliverFX,
       });
@@ -2399,10 +2705,14 @@ function tick(now = performance.now()) {
     });
     ui.updateFloatingTexts(dt, camera);
     ui.updateEventArrow(computeEventArrowInfo());
-    syncCaptureMode();
   }
 
-  renderFrame();
+  const policeMoving =
+    phase === 'playing' &&
+    !gameState.run.endlessContinued &&
+    gameState.run.timeRemaining <= 16.5 &&
+    gameState.run.timeRemaining >= 9.5;
+  renderFrame({ dynamicShadow: policeMoving });
 }
 
 tick();

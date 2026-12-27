@@ -162,6 +162,8 @@ describe('feedback & issue webhook module', () => {
     expect(sentBody.details).toContain('Fahrstuhl-Sound');
     expect(sentBody.body).toBeUndefined();
     expect(collectAnonymousTechInfo({ highQuality: false }).graphics).toBe('Leistung');
+    expect(collectAnonymousTechInfo({ graphicsQuality: 'ultra' }).graphics).toBe('Ultra');
+    expect(collectAnonymousTechInfo({ graphicsQuality: 'high' }).graphics).toBe('Hoch');
   });
 
   it('tracks own submitted issues, counts unread updates & sends 2-way replies', async () => {
@@ -228,5 +230,14 @@ describe('feedback & issue webhook module', () => {
     );
     expect(replyRes.ok).toBe(true);
     expect(replyRes.comment.role).toBe('player');
+
+    // Öffentlicher GitHub-Fallback (ohne Worker) propagiert Upstream-Fehler statt leerer 200-Liste & nutzt per_page=100
+    const errFallbackFetch = vi.fn().mockResolvedValue({ ok: false, status: 403 });
+    const errFallbackRes = await fetchTrackedIssuesStatus(loaded, {
+      webhookUrl: '',
+      fetchImpl: errFallbackFetch,
+    });
+    expect(errFallbackRes.ok).toBe(false);
+    expect(errFallbackFetch.mock.calls.some(([url]) => String(url).includes('per_page=100'))).toBe(true);
   });
 });

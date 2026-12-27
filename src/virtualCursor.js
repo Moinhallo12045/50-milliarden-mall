@@ -6,7 +6,7 @@
 
 export const VIRTUAL_POINTER_ID = 9001;
 const MAX_MOVE_DELTA = 220;
-const CLICK_DRAG_THRESHOLD_PX = 10;
+const CLICK_DRAG_THRESHOLD_PX = 14;
 const DBLCLICK_MAX_DELAY_MS = 320;
 const DBLCLICK_MAX_DIST_PX = 8;
 
@@ -20,9 +20,10 @@ export const INTERACTIVE_SELECTOR = [
   '[role="button"]',
   '[role="tab"]',
   '.skill-node',
+  '.tree-pill',
+  '.tree-zoom-btn',
   '.save-slot-card',
-  '.title-tip-box',
-  '.relic-card',
+  '.title-tip-plaque',
   '.shop-stage-btn',
   '.crew-role-pill',
   '.slot-bet-btn',
@@ -204,6 +205,7 @@ export function createVirtualCursor({
   let y = Math.round(initialSize.height / 2);
   let active = false;
   let pressed = false;
+  let wasBoardDrag = false;
   let downX = 0;
   let downY = 0;
   let downTarget = null;
@@ -217,10 +219,52 @@ export function createVirtualCursor({
     cursorEl.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
   }
 
+  function dispatchHoverTransition(prevEl, nextEl) {
+    if (prevEl) {
+      prevEl.classList?.remove('vc-hover');
+      prevEl.dispatchEvent?.(
+        createMouseEvent(win, 'mouseout', {
+          bubbles: true,
+          clientX: x,
+          clientY: y,
+          relatedTarget: nextEl ?? null,
+        }),
+      );
+      prevEl.dispatchEvent?.(
+        createMouseEvent(win, 'mouseleave', {
+          bubbles: false,
+          clientX: x,
+          clientY: y,
+          relatedTarget: nextEl ?? null,
+        }),
+      );
+    }
+    if (nextEl) {
+      nextEl.classList?.add('vc-hover');
+      nextEl.dispatchEvent?.(
+        createMouseEvent(win, 'mouseover', {
+          bubbles: true,
+          clientX: x,
+          clientY: y,
+          relatedTarget: prevEl ?? null,
+        }),
+      );
+      nextEl.dispatchEvent?.(
+        createMouseEvent(win, 'mouseenter', {
+          bubbles: false,
+          clientX: x,
+          clientY: y,
+          relatedTarget: prevEl ?? null,
+        }),
+      );
+    }
+  }
+
   function clearHover() {
     if (hoveredInteractive) {
-      hoveredInteractive.classList?.remove('vc-hover');
+      const prevEl = hoveredInteractive;
       hoveredInteractive = null;
+      dispatchHoverTransition(prevEl, null);
     }
     cursorEl.classList.remove('is-hovering', 'is-text');
   }
@@ -232,13 +276,35 @@ export function createVirtualCursor({
     }
     const el = target ?? doc.elementFromPoint?.(x, y) ?? null;
     const interactive = el?.closest?.(INTERACTIVE_SELECTOR) ?? null;
-    if (interactive !== hoveredInteractive) {
-      hoveredInteractive?.classList?.remove('vc-hover');
-      hoveredInteractive = interactive && !isDisabledElement(interactive) ? interactive : null;
-      hoveredInteractive?.classList?.add('vc-hover');
+    const nextInteractive = interactive && !isDisabledElement(interactive) ? interactive : null;
+    if (nextInteractive !== hoveredInteractive) {
+      const prevEl = hoveredInteractive;
+      hoveredInteractive = nextInteractive;
+      dispatchHoverTransition(prevEl, nextInteractive);
     }
     cursorEl.classList.toggle('is-hovering', Boolean(hoveredInteractive));
     cursorEl.classList.toggle('is-text', Boolean(el && isTextInputElement(el)));
+  }
+
+  function cancelActivePointer() {
+    if (!pressed && !activeRangeInput && !downTarget) return;
+    const prevTarget = downTarget;
+    pressed = false;
+    wasBoardDrag = false;
+    downTarget = null;
+    cursorEl.classList.remove('is-pressed', 'is-dragging');
+    if (activeRangeInput) {
+      activeRangeInput.dispatchEvent(createBasicEvent(win, 'change'));
+      activeRangeInput = null;
+    }
+    (prevTarget ?? win)?.dispatchEvent?.(
+      createPointerOrMouseEvent(win, 'pointercancel', {
+        clientX: x,
+        clientY: y,
+        button: 0,
+        buttons: 0,
+      }),
+    );
   }
 
   function updateRangeFromCursor(rangeEl) {
@@ -290,9 +356,7 @@ export function createVirtualCursor({
       applyTransform();
       updateHoverState();
     } else {
-      pressed = false;
-      activeRangeInput = null;
-      downTarget = null;
+      cancelActivePointer();
       cursorEl.classList.remove('is-pressed', 'is-dragging');
       clearHover();
     }
@@ -346,10 +410,17 @@ export function createVirtualCursor({
       }),
     );
 
+    const isBoardDragTarget =
+      Boolean(downTarget?.closest?.('#skilltree-board')) &&
+      !downTarget?.closest?.('.skilltree-nav-bar, .skilltree-zoom-controls');
+    const boardDragThreshold = downTarget?.closest?.('.skill-node') ? 16 : 8;
     const isDraggingBoard =
       pressed &&
-      Boolean(downTarget?.closest?.('#skilltree-board')) &&
-      Math.hypot(x - downX, y - downY) > 8;
+      isBoardDragTarget &&
+      Math.hypot(x - downX, y - downY) > boardDragThreshold;
+    if (isDraggingBoard) {
+      wasBoardDrag = true;
+    }
     cursorEl.classList.toggle('is-dragging', isDraggingBoard);
     updateHoverState(target);
   }
@@ -357,23 +428,30 @@ export function createVirtualCursor({
   function handleMouseDown(e) {
     if (!active || !e.isTrusted) return;
     e.stopImmediatePropagation();
-    pressed = true;
-    downX = x;
-    downY = y;
-    cursorEl.classList.add('is-pressed');
+    const button = e.button ?? 0;
+    const isPrimary = button === 0;
+    if (isPrimary) {
+      pressed = true;
+      wasBoardDrag = false;
+      downX = x;
+      downY = y;
+      cursorEl.classList.add('is-pressed');
+    }
 
     const target = doc.elementFromPoint?.(x, y) ?? null;
-    downTarget = target;
+    if (isPrimary) {
+      downTarget = target;
+    }
 
     const prevFocused = doc.activeElement;
-    if (prevFocused && prevFocused !== target && isTextInputElement(prevFocused)) {
+    if (isPrimary && prevFocused && prevFocused !== target && isTextInputElement(prevFocused)) {
       prevFocused.blur?.();
     }
 
-    if (e.button === 0 && isRangeInput(target) && !isDisabledElement(target)) {
+    if (isPrimary && isRangeInput(target) && !isDisabledElement(target)) {
       activeRangeInput = target;
       updateRangeFromCursor(target);
-    } else if (isTextInputElement(target) && !isDisabledElement(target)) {
+    } else if (isPrimary && isTextInputElement(target) && !isDisabledElement(target)) {
       target.focus?.();
     }
 
@@ -382,16 +460,16 @@ export function createVirtualCursor({
       createPointerOrMouseEvent(win, 'pointerdown', {
         clientX: x,
         clientY: y,
-        button: e.button ?? 0,
-        buttons: e.buttons ?? 1,
+        button,
+        buttons: e.buttons ?? (isPrimary ? 1 : 0),
       }),
     );
     dispatchTarget?.dispatchEvent?.(
       createMouseEvent(win, 'mousedown', {
         clientX: x,
         clientY: y,
-        button: e.button ?? 0,
-        buttons: e.buttons ?? 1,
+        button,
+        buttons: e.buttons ?? (isPrimary ? 1 : 0),
       }),
     );
     updateHoverState(target);
@@ -400,12 +478,19 @@ export function createVirtualCursor({
   function handleMouseUp(e) {
     if (!active || !e.isTrusted) return;
     e.stopImmediatePropagation();
-    const wasPressed = pressed;
-    pressed = false;
-    cursorEl.classList.remove('is-pressed', 'is-dragging');
+    const button = e.button ?? 0;
+    const isPrimary = button === 0;
+    const wasPressed = isPrimary ? pressed : false;
+    const hadRangeDrag = isPrimary ? Boolean(activeRangeInput) : false;
+    const boardWasDragged = isPrimary ? wasBoardDrag : false;
+    if (isPrimary) {
+      pressed = false;
+      wasBoardDrag = false;
+      cursorEl.classList.remove('is-pressed', 'is-dragging');
+    }
 
     const upTarget = doc.elementFromPoint?.(x, y) ?? downTarget ?? null;
-    if (activeRangeInput) {
+    if (isPrimary && activeRangeInput) {
       activeRangeInput.dispatchEvent(createBasicEvent(win, 'change'));
       activeRangeInput = null;
     }
@@ -415,7 +500,7 @@ export function createVirtualCursor({
       createPointerOrMouseEvent(win, 'pointerup', {
         clientX: x,
         clientY: y,
-        button: e.button ?? 0,
+        button,
         buttons: e.buttons ?? 0,
       }),
     );
@@ -423,13 +508,28 @@ export function createVirtualCursor({
       createMouseEvent(win, 'mouseup', {
         clientX: x,
         clientY: y,
-        button: e.button ?? 0,
+        button,
         buttons: e.buttons ?? 0,
       }),
     );
 
-    if (wasPressed && (e.button ?? 0) === 0 && Math.hypot(x - downX, y - downY) <= CLICK_DRAG_THRESHOLD_PX) {
-      const clickEl = upTarget?.closest?.(INTERACTIVE_SELECTOR) ?? upTarget ?? downTarget;
+    const dragDist = Math.hypot(x - downX, y - downY);
+    const upInteractive = upTarget?.closest?.(INTERACTIVE_SELECTOR) ?? null;
+    const downInteractive = downTarget?.closest?.(INTERACTIVE_SELECTOR) ?? null;
+    const sameInteractive = Boolean(downInteractive && downInteractive === upInteractive);
+
+    if (
+      wasPressed &&
+      isPrimary &&
+      !hadRangeDrag &&
+      !boardWasDragged &&
+      (dragDist <= CLICK_DRAG_THRESHOLD_PX || sameInteractive)
+    ) {
+      const clickEl =
+        upInteractive ??
+        (dragDist <= CLICK_DRAG_THRESHOLD_PX ? downInteractive : null) ??
+        upTarget ??
+        downTarget;
       if (clickEl && !isDisabledElement(clickEl)) {
         if (typeof clickEl.click === 'function') {
           clickEl.click();
@@ -448,13 +548,16 @@ export function createVirtualCursor({
         now - lastClickTime <= DBLCLICK_MAX_DELAY_MS &&
         Math.hypot(x - lastClickX, y - lastClickY) <= DBLCLICK_MAX_DIST_PX
       ) {
-        (upTarget ?? clickEl)?.dispatchEvent?.(
-          createMouseEvent(win, 'dblclick', {
-            clientX: x,
-            clientY: y,
-            button: 0,
-          }),
-        );
+        const dblTarget = upTarget ?? clickEl;
+        if (dblTarget && dblTarget.isConnected !== false) {
+          dblTarget.dispatchEvent?.(
+            createMouseEvent(win, 'dblclick', {
+              clientX: x,
+              clientY: y,
+              button: 0,
+            }),
+          );
+        }
         lastClickTime = 0;
       } else {
         lastClickTime = now;
@@ -463,8 +566,10 @@ export function createVirtualCursor({
       }
     }
 
-    downTarget = null;
-    updateHoverState(upTarget);
+    if (isPrimary) {
+      downTarget = null;
+    }
+    updateHoverState();
   }
 
   function handleWheel(e) {
@@ -479,6 +584,10 @@ export function createVirtualCursor({
       deltaX: e.deltaX ?? 0,
       deltaY: e.deltaY ?? 0,
       deltaMode: e.deltaMode ?? 0,
+      ctrlKey: Boolean(e.ctrlKey),
+      shiftKey: Boolean(e.shiftKey),
+      altKey: Boolean(e.altKey),
+      metaKey: Boolean(e.metaKey),
     });
     const notCancelled = target.dispatchEvent(synth);
     if (notCancelled && !synth.defaultPrevented && (e.deltaY ?? 0) !== 0) {
@@ -489,11 +598,20 @@ export function createVirtualCursor({
           typeof cur.clientHeight === 'number' &&
           cur.scrollHeight > cur.clientHeight + 1
         ) {
-          cur.scrollTop += e.deltaY;
-          break;
+          const overflowY = win?.getComputedStyle?.(cur)?.overflowY;
+          if (!overflowY || overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') {
+            cur.scrollTop += e.deltaY;
+            break;
+          }
         }
         cur = cur.parentElement;
       }
+    }
+  }
+
+  function handleBlur() {
+    if (active) {
+      cancelActivePointer();
     }
   }
 
@@ -510,6 +628,7 @@ export function createVirtualCursor({
   win.addEventListener('mousedown', handleMouseDown, true);
   win.addEventListener('mouseup', handleMouseUp, true);
   win.addEventListener('wheel', handleWheel, { capture: true, passive: false });
+  win.addEventListener('blur', handleBlur);
 
   function destroy() {
     setActive(false);
@@ -522,6 +641,7 @@ export function createVirtualCursor({
     win.removeEventListener('mousedown', handleMouseDown, true);
     win.removeEventListener('mouseup', handleMouseUp, true);
     win.removeEventListener('wheel', handleWheel, true);
+    win.removeEventListener('blur', handleBlur);
     cursorEl.remove?.();
   }
 

@@ -141,9 +141,6 @@
         </div>
       </div>
 
-      <!-- Toast-Meldungen -->
-      <div id="toast-container" class="toast-container"></div>
-
       <!-- Unten Links: Bargeld in der Hand -->
       <div class="hud-card hud-bottom-left">
         <div class="card-header-row">
@@ -197,6 +194,7 @@
           <div class="menu-kicker-row">
             <span class="edition-seal">KAUFHAUS-EDITION</span>
             <span class="kicker-text">3D INCREMENTAL</span>
+            <span id="title-version-badge" class="kicker-text">v3.14</span>
           </div>
           <h1 class="menu-title">50-Milliarden-Mall</h1>
           <p class="menu-lead">
@@ -457,11 +455,26 @@
               </div>
             </div>
 
+            <div class="setting-row">
+              <div class="setting-label-row">
+                <span>Grafikqualität</span>
+                <strong id="setting-graphics-val">Hoch (Empfohlen · Kühl)</strong>
+              </div>
+              <div class="theme-segmented" role="group" aria-label="Grafikqualität wählen">
+                <button class="btn btn-ivory btn-sm graphics-opt-btn" data-graphics-opt="low" type="button">
+                  🔋 Leistung
+                </button>
+                <button class="btn btn-ivory btn-sm graphics-opt-btn" data-graphics-opt="high" type="button">
+                  ✨ Hoch
+                </button>
+                <button class="btn btn-ivory btn-sm graphics-opt-btn" data-graphics-opt="ultra" type="button">
+                  💎 Ultra
+                </button>
+              </div>
+            </div>
+
             <div class="setting-buttons-row">
               <button id="btn-settings-mute" class="btn btn-ivory btn-sm" type="button">Sound: An</button>
-              <button id="btn-settings-graphics" class="btn btn-ivory btn-sm" type="button">
-                Grafik: Hoch
-              </button>
             </div>
           </div>
         </div>
@@ -650,6 +663,9 @@
             </div>
           </div>
           <div class="section-heading-actions">
+            <button id="btn-skilltree-tour" class="btn btn-ivory btn-sm" type="button">
+              ❓ Führung
+            </button>
             <button id="btn-skilltree-collection" class="btn btn-ivory btn-sm" type="button">
               📖 Trophäen
             </button>
@@ -801,6 +817,28 @@
       </div>
     </div>
 
+    <!-- Geführte 4-Schritt-Tour durch den Skilltree (Top-Level, nie durch Overlay-Kontext blockiert) -->
+    <div id="skilltree-tour-card" class="skilltree-tour-card hidden" role="dialog" aria-live="polite" aria-label="Skilltree-Führung">
+      <div class="tour-card-head">
+        <span id="skilltree-tour-step" class="tag tag-brass">Schritt 1 / 4</span>
+        <button id="btn-skilltree-tour-skip" class="btn btn-ivory btn-sm" type="button">Überspringen</button>
+      </div>
+      <h3 id="skilltree-tour-title" class="tour-card-title">Deine zwei Währungen</h3>
+      <p id="skilltree-tour-text" class="tour-card-text"></p>
+      <div class="tour-card-foot">
+        <div id="skilltree-tour-dots" class="guide-step-dots" aria-hidden="true">
+          <span class="guide-dot active"></span>
+          <span class="guide-dot"></span>
+          <span class="guide-dot"></span>
+          <span class="guide-dot"></span>
+        </div>
+        <div class="tour-card-actions">
+          <button id="btn-skilltree-tour-prev" class="btn btn-ivory btn-sm" type="button">Zurück</button>
+          <button id="btn-skilltree-tour-next" class="btn btn-emerald btn-sm" type="button">Weiter</button>
+        </div>
+      </div>
+    </div>
+
     <!-- =====================================================================
          TROPHÄEN- & SAMMEL-BUCH MODAL (Endings, 5 Akten, Läden, Scheine & Ränge)
     ====================================================================== -->
@@ -897,14 +935,14 @@
       <div class="modal modal-hero banknote-frame">
         <span class="tag tag-brass">🏛️ GEHEIMES ENDING FREIGESCHALTET</span>
         <h2 class="victory-title">Die Mall gehört jetzt dir!</h2>
-        <p class="hero-lead">
+        <p class="menu-lead">
           Der Geldtransporter-Crash war ein abgekartetes Spiel der Mall-Direktion – und mit den
           <strong>5 Beweis-Akten</strong> plus einem lebenslangen <strong>Spezi-Jahresabo</strong>
           für den Polizeichef übernimmst du offiziell die gesamte <strong>50-Milliarden-Mall</strong>!
           Thomas wurde sofort zum stellvertretenden Geschäftsführer ernannt.
         </p>
 
-        <div class="pb-banner sub60">
+        <div class="pb-plaque sub60">
           👑 Mall-Eigentümer-Bonus dauerhaft aktiv: <strong>+25 % Ausgabetempo</strong> in allen Runs!
         </div>
 
@@ -1180,7 +1218,7 @@
          ERST-EVENT-PAUSE-MODAL (Erklärt neue Mechaniken beim ersten Auftreten)
     ====================================================================== -->
     <div id="overlay-event-modal" class="overlay overlay-top hidden">
-      <div class="modal modal-compact event-modal banknote-frame">
+      <div id="event-modal-box" class="modal modal-compact event-modal banknote-frame">
         <div class="event-modal-head">
           <div id="event-modal-icon" class="event-modal-icon">💼</div>
           <div>
@@ -1189,11 +1227,92 @@
           </div>
         </div>
         <p id="event-modal-text" class="event-modal-text"></p>
+        <div id="event-modal-cards" class="guide-goal-grid event-modal-cards hidden"></div>
         <div class="event-modal-foot">
-          <span class="muted-text small-note">Der Timer ist pausiert, bis du fortfährst.</span>
-          <button id="btn-close-event-modal" class="btn btn-emerald btn-lg" type="button">
-            Verstanden &amp; Weiter <kbd>Leertaste</kbd>
-          </button>
+          <span id="event-modal-foot-note" class="muted-text small-note">Der Timer ist pausiert, bis du fortfährst.</span>
+          <div class="event-modal-actions">
+            <button id="btn-event-modal-action" class="btn btn-brass btn-lg hidden" type="button"></button>
+            <button id="btn-close-event-modal" class="btn btn-emerald btn-lg" type="button">
+              Verstanden &amp; Weiter <kbd>Leertaste</kbd>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         ERSTSTART-BRIEFING (ZIEL DES SPIELS & STEUERUNG IN RUN #1)
+    ====================================================================== -->
+    <div id="overlay-first-run-intro" class="overlay overlay-top hidden" role="dialog" aria-modal="true" aria-labelledby="first-run-title">
+      <div class="modal modal-guide banknote-frame">
+        <div class="event-modal-head">
+          <div id="first-run-icon" class="event-modal-icon">🎯</div>
+          <div>
+            <div class="kicker-row">
+              <span class="tag tag-emerald">ERSTER RUN</span>
+              <span id="first-run-step-pill" class="tag tag-brass">Schritt 1 / 2</span>
+            </div>
+            <h2 id="first-run-title">50 Milliarden vor der Polizei ausgeben!</h2>
+          </div>
+        </div>
+
+        <div id="first-run-step-goal" class="guide-step-pane">
+          <p class="guide-lead">
+            Ein Geldtransporter ist in die Mall gekracht. Gib möglichst viel Bargeld aus, bevor die Polizei eintrifft – jeder Run macht dich dauerhaft stärker.
+          </p>
+          <div class="guide-goal-grid">
+            <div class="guide-goal-card">
+              <span class="guide-goal-num">1</span>
+              <strong>Bargeld greifen</strong>
+              <span>Stell dich an den Haufen beim Geldtransporter am Eingang, bis deine Hand voll ist.</span>
+            </div>
+            <div class="guide-goal-card">
+              <span class="guide-goal-num">2</span>
+              <strong>Schnell ausgeben</strong>
+              <span>Lauf an offene Läden oder später an den Band-Trichter. Mehr Umsatz öffnet stärkere Läden im EG &amp; OG.</span>
+            </div>
+            <div class="guide-goal-card">
+              <span class="guide-goal-num">3</span>
+              <strong>Upgrades &amp; Prestige</strong>
+              <span>Am Terminal (<kbd>F</kbd> / <kbd>U</kbd>) kaufst du mit <strong>Cashback</strong> Upgrades. Nach dem Run gibt es <strong>Kronkorken</strong> für den Skilltree.</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="first-run-step-controls" class="guide-step-pane hidden">
+          <p class="guide-lead">
+            Die wichtigsten Tasten für deinen ersten Lauf – alles Weitere findest du jederzeit in der Pause.
+          </p>
+          <div id="first-run-controls-desktop" class="guide-controls-grid">
+            <div class="guide-ctrl-item"><kbd>WASD</kbd><span>Laufen</span></div>
+            <div class="guide-ctrl-item"><kbd>Maus</kbd><span>Umsehen</span></div>
+            <div class="guide-ctrl-item"><kbd>Shift</kbd><span>Sprinten</span></div>
+            <div class="guide-ctrl-item"><kbd>F</kbd> / <kbd>E</kbd><span>Interagieren &amp; Terminal</span></div>
+            <div class="guide-ctrl-item"><kbd>U</kbd> / <kbd>Tab</kbd><span>Skilltree öffnen</span></div>
+            <div class="guide-ctrl-item"><kbd>Q</kbd><span>Turbo (sobald frei)</span></div>
+            <div class="guide-ctrl-item"><kbd>C</kbd><span>Trophäen &amp; Akten</span></div>
+            <div class="guide-ctrl-item"><kbd>Esc</kbd><span>Pause / Menü schließen</span></div>
+          </div>
+          <div id="first-run-controls-touch" class="guide-controls-grid hidden">
+            <div class="guide-ctrl-item"><kbd>Links</kbd><span>Joystick zum Laufen</span></div>
+            <div class="guide-ctrl-item"><kbd>Rechts</kbd><span>Wischen zum Umsehen</span></div>
+            <div class="guide-ctrl-item"><kbd>Tippen</kbd><span>Kasse, Terminal &amp; Objekte</span></div>
+            <div class="guide-ctrl-item"><kbd>Buttons</kbd><span>Skilltree, Turbo &amp; Pause</span></div>
+          </div>
+        </div>
+
+        <div class="guide-modal-foot">
+          <div id="first-run-dots" class="guide-step-dots" aria-hidden="true">
+            <span class="guide-dot active"></span>
+            <span class="guide-dot"></span>
+          </div>
+          <div class="tour-card-actions">
+            <button id="btn-first-run-skip" class="btn btn-ivory btn-sm" type="button">Überspringen</button>
+            <button id="btn-first-run-prev" class="btn btn-ivory btn-sm hidden" type="button">Zurück</button>
+            <button id="btn-first-run-next" class="btn btn-emerald btn-lg" type="button">
+              Weiter zur Steuerung <kbd>Leertaste</kbd>
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -1285,9 +1404,9 @@
     <!-- =====================================================================
          VIRTUELLE TOUCH-CONTROLS (Phone & Tablet) + QUERFORMAT-OVERLAY (Phone)
     ====================================================================== -->
-    <div id="touch-controls" class="touch-controls hidden" aria-label="Touch-Steuerung">
-      <div id="touch-look-pad" class="touch-look-pad" aria-hidden="true"></div>
+    <div id="touch-look-pad" class="touch-look-pad hidden" aria-hidden="true"></div>
 
+    <div id="touch-controls" class="touch-controls hidden" aria-label="Touch-Steuerung">
       <div class="touch-top-bar" role="toolbar" aria-label="Schnellaktionen">
         <button id="btn-touch-skilltree" class="touch-pill-btn" type="button" aria-label="Skilltree &amp; Terminal" title="Skilltree">🌳</button>
         <button id="btn-touch-collection" class="touch-pill-btn" type="button" aria-label="Trophäen-Buch" title="Trophäen">📖</button>
@@ -1316,6 +1435,9 @@
         </p>
       </div>
     </div>
+
+    <!-- Globale Toast-Meldungen (über HUD & allen Modals sichtbar) -->
+    <div id="toast-container" class="toast-container"></div>
 
     <script type="module" src="/src/main.js"></script>
   </body>

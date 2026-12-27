@@ -27,7 +27,20 @@ function createClassList() {
   };
 }
 
-function createFakeElement(tagName, { type = '', min = '', max = '', step = '', rect = null, matchesSelector = false } = {}) {
+function createFakeElement(
+  tagName,
+  {
+    type = '',
+    min = '',
+    max = '',
+    step = '',
+    rect = null,
+    matchesSelector = false,
+    closestMap = null,
+    overflowY = '',
+    isConnected = true,
+  } = {},
+) {
   const listeners = new Map();
   const classList = createClassList();
   const attrs = new Map();
@@ -39,6 +52,8 @@ function createFakeElement(tagName, { type = '', min = '', max = '', step = '', 
     step,
     value: '0',
     disabled: false,
+    isConnected,
+    overflowY,
     scrollTop: 0,
     scrollHeight: 0,
     clientHeight: 0,
@@ -64,7 +79,14 @@ function createFakeElement(tagName, { type = '', min = '', max = '', step = '', 
     blur: vi.fn(),
     click: vi.fn(),
     getBoundingClientRect: () => rect ?? { left: 0, top: 0, width: 200, height: 20 },
-    closest: (sel) => (matchesSelector && sel.includes('button') ? el : null),
+    closest: (sel) => {
+      if (closestMap) {
+        for (const [key, val] of Object.entries(closestMap)) {
+          if (sel.includes(key)) return val;
+        }
+      }
+      return matchesSelector && sel.includes('button') ? el : null;
+    },
     addEventListener: (ev, fn) => {
       if (!listeners.has(ev)) listeners.set(ev, []);
       listeners.get(ev).push(fn);
@@ -117,6 +139,7 @@ function createFakeEnv() {
         this.stopped = true;
       }
     },
+    getComputedStyle: (target) => ({ overflowY: target?.overflowY || '' }),
     WheelEvent: class FakeWheelEvent {
       constructor(type, init = {}) {
         this.type = type;
@@ -259,6 +282,233 @@ describe('virtualCursor – In-Game-Cursor & Event-Bridge', () => {
     expect(preventSpy).toHaveBeenCalledTimes(1);
     expect(wheelSpy).toHaveBeenCalledTimes(1);
 
+    vc.destroy();
+  });
+
+  it('feuert mouseenter/mouseleave beim Hover-Wechsel und bei setActive(false)', () => {
+    const env = createFakeEnv();
+    const nodeA = createFakeElement('BUTTON', { matchesSelector: true });
+    const nodeB = createFakeElement('BUTTON', { matchesSelector: true });
+    const events = [];
+    for (const [name, el] of [['A', nodeA], ['B', nodeB]]) {
+      el.addEventListener('mouseenter', (e) => events.push(`${name}:enter:${e.bubbles}`));
+      el.addEventListener('mouseleave', (e) => events.push(`${name}:leave:${e.bubbles}`));
+    }
+
+    env.setHovered(nodeA);
+    const vc = createVirtualCursor({ doc: env.doc, win: env.win });
+    vc.setActive(true, { center: true });
+    expect(events).toEqual(['A:enter:false']);
+
+    env.setHovered(nodeB);
+    env.win.emit('mousemove', { isTrusted: true, movementX: 4, movementY: 0, buttons: 0, stopImmediatePropagation: vi.fn() });
+    expect(events).toEqual(['A:enter:false', 'A:leave:false', 'B:enter:false']);
+
+    vc.setActive(false);
+    expect(events).toEqual(['A:enter:false', 'A:leave:false', 'B:enter:false', 'B:leave:false']);
+    vc.destroy();
+  });
+
+  it('klickt beim Abrutschen vom .skill-node auf den Hintergrund trotzdem den gedrückten Knoten', () => {
+    const env = createFakeEnv();
+    const node = createFakeElement('BUTTON', { matchesSelector: true });
+    const bg = createFakeElement('DIV');
+    env.setHovered(node);
+
+    const vc = createVirtualCursor({ doc: env.doc, win: env.win });
+    vc.setActive(true, { center: true });
+    env.win.emit('mousedown', { isTrusted: true, button: 0, buttons: 1, stopImmediatePropagation: vi.fn() });
+
+    // Leichtes Abrutschen (6 px) auf den Hintergrund
+    env.setHovered(bg);
+    env.win.emit('mousemove', { isTrusted: true, movementX: 6, movementY: 0, buttons: 1, stopImmediatePropagation: vi.fn() });
+    env.win.emit('mouseup', { isTrusted: true, button: 0, buttons: 0, stopImmediatePropagation: vi.fn() });
+
+    expect(node.click).toHaveBeenCalledTimes(1);
+    expect(bg.click).not.toHaveBeenCalled();
+    vc.destroy();
+  });
+
+  it('klickt denselben .skill-node auch bei leichtem Zucken (12 px) ohne Board-Drag', () => {
+    const env = createFakeEnv();
+    const node = createFakeElement('BUTTON', { matchesSelector: true });
+    env.setHovered(node);
+
+    const vc = createVirtualCursor({ doc: env.doc, win: env.win });
+    vc.setActive(true, { center: true });
+    env.win.emit('mousedown', { isTrusted: true, button: 0, buttons: 1, stopImmediatePropagation: vi.fn() });
+    env.win.emit('mousemove', { isTrusted: true, movementX: 12, movementY: 0, buttons: 1, stopImmediatePropagation: vi.fn() });
+    env.win.emit('mouseup', { isTrusted: true, button: 0, buttons: 0, stopImmediatePropagation: vi.fn() });
+
+    expect(node.click).toHaveBeenCalledTimes(1);
+    vc.destroy();
+  });
+
+  it('sendet pointercancel bei setActive(false) und window.blur während gedrückter Maustaste', () => {
+    const env = createFakeEnv();
+    const node = createFakeElement('BUTTON', { matchesSelector: true });
+    const cancelSpy = vi.fn();
+    node.addEventListener('pointercancel', cancelSpy);
+    env.setHovered(node);
+
+    const vc = createVirtualCursor({ doc: env.doc, win: env.win });
+    vc.setActive(true, { center: true });
+    env.win.emit('mousedown', { isTrusted: true, button: 0, buttons: 1, stopImmediatePropagation: vi.fn() });
+    vc.setActive(false);
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+
+    vc.setActive(true, { center: true });
+    env.win.emit('mousedown', { isTrusted: true, button: 0, buttons: 1, stopImmediatePropagation: vi.fn() });
+    env.win.emit('blur', {});
+    expect(cancelSpy).toHaveBeenCalledTimes(2);
+    vc.destroy();
+  });
+
+  it('löst nach einem Range-Slider-Drag change aus, aber kein zusätzliches click()', () => {
+    const env = createFakeEnv();
+    const slider = createFakeElement('INPUT', {
+      type: 'range',
+      min: '0',
+      max: '100',
+      step: '1',
+      rect: { left: 540, top: 350, width: 200, height: 20 },
+    });
+    const changeSpy = vi.fn();
+    slider.addEventListener('change', changeSpy);
+    env.setHovered(slider);
+
+    const vc = createVirtualCursor({ doc: env.doc, win: env.win });
+    vc.setActive(true, { center: true });
+    env.win.emit('mousedown', { isTrusted: true, button: 0, buttons: 1, stopImmediatePropagation: vi.fn() });
+    env.win.emit('mouseup', { isTrusted: true, button: 0, buttons: 0, stopImmediatePropagation: vi.fn() });
+
+    expect(changeSpy).toHaveBeenCalledTimes(1);
+    expect(slider.click).not.toHaveBeenCalled();
+    vc.destroy();
+  });
+
+  it('feuert keinen dblclick auf abgehängtem Element und aktualisiert Hover auf das neu gerenderte Element', () => {
+    const env = createFakeEnv();
+    const oldNode = createFakeElement('BUTTON', { matchesSelector: true });
+    const newNode = createFakeElement('BUTTON', { matchesSelector: true });
+    const oldDblSpy = vi.fn();
+    oldNode.addEventListener('dblclick', oldDblSpy);
+    oldNode.click = vi.fn(() => {
+      oldNode.isConnected = false;
+      env.setHovered(newNode);
+    });
+    env.setHovered(oldNode);
+
+    const vc = createVirtualCursor({ doc: env.doc, win: env.win });
+    vc.setActive(true, { center: true });
+    // Erster Klick ersetzt DOM
+    env.win.emit('mousedown', { isTrusted: true, button: 0, buttons: 1, stopImmediatePropagation: vi.fn() });
+    env.win.emit('mouseup', { isTrusted: true, button: 0, buttons: 0, stopImmediatePropagation: vi.fn() });
+    expect(newNode.classList.contains('vc-hover')).toBe(true);
+
+    // Zweiter schneller Klick auf das abgehängte alte Szenario darf kein dblclick mehr feuern
+    env.advanceTime(80);
+    oldNode.isConnected = true;
+    env.setHovered(oldNode);
+    env.win.emit('mousedown', { isTrusted: true, button: 0, buttons: 1, stopImmediatePropagation: vi.fn() });
+    env.win.emit('mouseup', { isTrusted: true, button: 0, buttons: 0, stopImmediatePropagation: vi.fn() });
+    expect(oldDblSpy).not.toHaveBeenCalled();
+    expect(newNode.classList.contains('vc-hover')).toBe(true);
+    vc.destroy();
+  });
+
+  it('überspringt overflowY: hidden beim Mausrad und scrollt den nächsten overflowY: auto-Container', () => {
+    const env = createFakeEnv();
+    const child = createFakeElement('DIV');
+    const hiddenWrap = createFakeElement('DIV', { overflowY: 'hidden' });
+    hiddenWrap.scrollHeight = 500;
+    hiddenWrap.clientHeight = 200;
+    const autoWrap = createFakeElement('DIV', { overflowY: 'auto' });
+    autoWrap.scrollHeight = 600;
+    autoWrap.clientHeight = 200;
+
+    child.parentElement = hiddenWrap;
+    hiddenWrap.parentElement = autoWrap;
+    env.setHovered(child);
+
+    const vc = createVirtualCursor({ doc: env.doc, win: env.win });
+    vc.setActive(true, { center: true });
+    env.win.emit('wheel', {
+      isTrusted: true,
+      deltaX: 0,
+      deltaY: 120,
+      deltaMode: 0,
+      preventDefault: vi.fn(),
+      stopImmediatePropagation: vi.fn(),
+    });
+
+    expect(hiddenWrap.scrollTop).toBe(0);
+    expect(autoWrap.scrollTop).toBe(120);
+    vc.destroy();
+  });
+
+  it('trennt Skilltree-Node/Nav-Klicks sauber vom Board-Drag, ignoriert Rechtsklick-Pressed und reicht Wheel-Modifier weiter', () => {
+    const env = createFakeEnv();
+    const board = createFakeElement('DIV');
+    const navBar = createFakeElement('DIV');
+    const skillNodeClosest = { '#skilltree-board': board };
+    const skillNode = createFakeElement('BUTTON', {
+      matchesSelector: true,
+      closestMap: skillNodeClosest,
+    });
+    skillNodeClosest['.skill-node'] = skillNode;
+    const navBtn = createFakeElement('BUTTON', {
+      matchesSelector: true,
+      closestMap: {
+        '#skilltree-board': board,
+        '.skilltree-nav-bar': navBar,
+      },
+    });
+
+    const vc = createVirtualCursor({ doc: env.doc, win: env.win });
+    vc.setActive(true, { center: true });
+
+    // 1. Auf einem .skill-node innerhalb #skilltree-board löst Zucken von 12 px (<= 16 px) keinen Board-Drag aus
+    env.setHovered(skillNode);
+    env.win.emit('mousedown', { isTrusted: true, button: 0, buttons: 1, stopImmediatePropagation: vi.fn() });
+    env.win.emit('mousemove', { isTrusted: true, movementX: 12, movementY: 0, buttons: 1, stopImmediatePropagation: vi.fn() });
+    env.win.emit('mouseup', { isTrusted: true, button: 0, buttons: 0, stopImmediatePropagation: vi.fn() });
+    expect(skillNode.click).toHaveBeenCalledTimes(1);
+
+    // 2. Auf einem Button in .skilltree-nav-bar innerhalb #skilltree-board verhindert selbst leichtes Zucken (11 px) keinen Klick
+    env.setHovered(navBtn);
+    env.win.emit('mousedown', { isTrusted: true, button: 0, buttons: 1, stopImmediatePropagation: vi.fn() });
+    env.win.emit('mousemove', { isTrusted: true, movementX: 11, movementY: 0, buttons: 1, stopImmediatePropagation: vi.fn() });
+    env.win.emit('mouseup', { isTrusted: true, button: 0, buttons: 0, stopImmediatePropagation: vi.fn() });
+    expect(navBtn.click).toHaveBeenCalledTimes(1);
+
+    // 3. Rechtsklick (button: 2) stört keinen gedrückten Linksklick
+    env.win.emit('mousedown', { isTrusted: true, button: 0, buttons: 1, stopImmediatePropagation: vi.fn() });
+    env.win.emit('mousedown', { isTrusted: true, button: 2, buttons: 3, stopImmediatePropagation: vi.fn() });
+    env.win.emit('mouseup', { isTrusted: true, button: 2, buttons: 1, stopImmediatePropagation: vi.fn() });
+    env.win.emit('mouseup', { isTrusted: true, button: 0, buttons: 0, stopImmediatePropagation: vi.fn() });
+    expect(navBtn.click).toHaveBeenCalledTimes(2);
+
+    // 4. Wheel reicht ctrlKey/shiftKey weiter (z. B. Pinch-to-Zoom im Skilltree)
+    let capturedWheel = null;
+    navBtn.addEventListener('wheel', (e) => {
+      capturedWheel = e;
+      e.preventDefault();
+    });
+    env.win.emit('wheel', {
+      isTrusted: true,
+      deltaX: 0,
+      deltaY: -60,
+      deltaMode: 0,
+      ctrlKey: true,
+      shiftKey: true,
+      altKey: false,
+      metaKey: false,
+      preventDefault: vi.fn(),
+      stopImmediatePropagation: vi.fn(),
+    });
+    expect(capturedWheel?.ctrlKey).toBe(true);
+    expect(capturedWheel?.shiftKey).toBe(true);
     vc.destroy();
   });
 });

@@ -5,7 +5,8 @@ import {
   buildStylizedCharacter,
   relaxCharacterLimbs,
 } from './characterRig.js';
-import { WORLD_CONFIG } from './world.js';
+import { createContactShadowTexture } from './graphicsAssets.js';
+import { WORLD_CONFIG, getRampY } from './world.js';
 
 const SKIN_TONES = ['#f1c27d', '#e0ac69', '#c68642', '#ffdbac', '#8d5524'];
 const HAIR_COLORS = ['#1e293b', '#451a03', '#78350f', '#ca8a04', '#09090b'];
@@ -32,27 +33,27 @@ const POLICE_URGENT_LINES = [
 const SHOPKEEPER_SPECS = [
   {
     shopId: 'kiosk',
-    x: 15.0,
+    x: 15.65,
     y: 0,
-    z: -8.0,
-    rotY: -Math.PI / 2,
+    z: -8.2,
+    rotY: -Math.PI / 2 + 0.14,
     shirtColor: '#0284c7',
     hatColor: '#ffffff',
     skinColor: SKIN_TONES[0],
   },
   {
     shopId: 'sneaker',
-    x: -15.0,
+    x: -15.85,
     y: 0,
-    z: -18.0,
-    rotY: Math.PI / 2,
+    z: -20.2,
+    rotY: Math.PI / 2 - 0.18,
     shirtColor: '#ea580c',
     hatColor: '#0f172a',
     skinColor: SKIN_TONES[2],
   },
   {
     shopId: 'electronics',
-    x: 15.0,
+    x: 16.05,
     y: 0,
     z: -30.0,
     rotY: -Math.PI / 2,
@@ -62,10 +63,10 @@ const SHOPKEEPER_SPECS = [
   },
   {
     shopId: 'gucci',
-    x: -15.0,
+    x: -16.2,
     y: 0,
-    z: -42.0,
-    rotY: Math.PI / 2,
+    z: -41.6,
+    rotY: Math.PI / 2 - 0.12,
     shirtColor: '#09090b',
     pantsColor: '#09090b',
     shoeColor: '#111827',
@@ -86,10 +87,10 @@ const SHOPKEEPER_SPECS = [
   },
   {
     shopId: 'island',
-    x: -14.6,
+    x: -15.25,
     y: WORLD_CONFIG.floor2Y,
-    z: -35.2,
-    rotY: Math.PI / 2 + 0.25,
+    z: -35.45,
+    rotY: Math.PI / 2 + 0.18,
     shirtColor: '#0d9488',
     pantsColor: '#fde68a',
     hatColor: '#fef08a',
@@ -97,10 +98,10 @@ const SHOPKEEPER_SPECS = [
   },
   {
     shopId: 'space',
-    x: 3.6,
+    x: 2.95,
     y: WORLD_CONFIG.floor2Y,
-    z: -55.0,
-    rotY: -0.3,
+    z: -54.75,
+    rotY: -0.25,
     shirtColor: '#f8fafc',
     pantsColor: '#e2e8f0',
     shoeColor: '#94a3b8',
@@ -193,9 +194,11 @@ const OG_GRAPH = {
   nodes: {
     og_se: { x: 9.2, z: -24.2 },
     og_supercar: { x: 9.6, z: -32.0, shopStop: true, bagColor: '#dc2626', faceX: 13.0, faceZ: -32.0 },
-    og_ne: { x: 9.0, z: -45.6 },
+    og_ne: { x: 9.2, z: -45.1 },
+    og_ne_turn: { x: 5.8, z: -48.0 },
     og_space: { x: 0.0, z: -48.0, shopStop: true, bagColor: '#a855f7', faceX: 0.0, faceZ: -52.5 },
-    og_nw: { x: -9.0, z: -45.6 },
+    og_nw_turn: { x: -5.8, z: -48.0 },
+    og_nw: { x: -9.2, z: -45.1 },
     og_island: { x: -9.6, z: -38.0, shopStop: true, bagColor: '#14b8a6', faceX: -13.0, faceZ: -38.0 },
     og_sw: { x: -9.2, z: -24.2 },
     og_bridge: { x: 0.0, z: -23.6, browseStop: true, faceX: 0.0, faceZ: -34.5 },
@@ -203,8 +206,10 @@ const OG_GRAPH = {
   edges: [
     ['og_se', 'og_supercar'],
     ['og_supercar', 'og_ne'],
-    ['og_ne', 'og_space'],
-    ['og_space', 'og_nw'],
+    ['og_ne', 'og_ne_turn'],
+    ['og_ne_turn', 'og_space'],
+    ['og_space', 'og_nw_turn'],
+    ['og_nw_turn', 'og_nw'],
     ['og_nw', 'og_island'],
     ['og_island', 'og_sw'],
     ['og_sw', 'og_bridge'],
@@ -366,23 +371,30 @@ export function createNPCManager(scene) {
   const npcGroup = new THREE.Group();
   scene.add(npcGroup);
 
-  // 1. Shopkeepers (7) mit schwarzem ue-Cap & ue-clothing-Merch-Drops
+  const shadowGeo = new THREE.PlaneGeometry(0.92, 0.92);
+  shadowGeo.rotateX(-Math.PI / 2);
+  const shadowMat = new THREE.MeshBasicMaterial({
+    map: createContactShadowTexture(),
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
+  });
+  const npcShadowsInst = new THREE.InstancedMesh(shadowGeo, shadowMat, 27);
+  npcShadowsInst.userData.noAO = true;
+  npcShadowsInst.frustumCulled = false;
+  npcShadowsInst.count = 0;
+  npcGroup.add(npcShadowsInst);
+  const shadowMatrix = new THREE.Matrix4();
+
+  // 1. Shopkeepers (7) – jeweils mit eigener Laden-Uniform & passenden Accessoires
   const shopkeepers = new Map();
-  const shopMerchIndex = {
-    kiosk: 8, // Spezi Sunset Drop
-    sneaker: 4, // ue racing team
-    electronics: 1, // 19degrees Marine
-    gucci: 0, // 868 Black Hoodie
-    supercar: 6, // Write The Future
-    island: 7, // uetopia Cream
-    space: 2,
-  };
+  const cappedRoles = new Set(['kiosk', 'sneaker']);
   for (const spec of SHOPKEEPER_SPECS) {
-    const drop = UE_MERCH_DROPS[shopMerchIndex[spec.shopId] ?? 0];
     const mesh = buildStylizedCharacter({
       ...spec,
-      merchDrop: spec.isAstronaut ? null : drop,
-      wearUECap: !spec.isAstronaut,
+      uniformRole: spec.shopId,
+      merchDrop: null,
+      wearUECap: cappedRoles.has(spec.shopId),
     });
     mesh.position.set(spec.x, spec.y, spec.z);
     mesh.rotation.y = spec.rotY;
@@ -526,16 +538,17 @@ export function createNPCManager(scene) {
   const officers = [];
   const officerSpecs = [
     {
-      // Wagen 1 (Ost, Mall-seitige Tür bei 7.3 / 16.3) -> durch geöffnete Schiebetüren ins zentrale Foyer
+      // Wagen 1 (Ost, Mall-seitige Tür bei 7.3 / 16.3) -> durch geöffnete Schiebetüren um Terminal & Rolltreppe herum
       deployAt: 9.9,
       speed: 6.4,
       waypoints: [
         { x: 7.3, z: 16.3 },
         { x: 9.0, z: 14.0 },
         { x: 9.5, z: 11.2 },
-        { x: 9.0, z: 6.0 },
-        { x: 4.2, z: 2.0 },
-        { x: 2.4, z: -4.8 },
+        { x: 9.2, z: 6.2 },
+        { x: 9.0, z: 1.5 },
+        { x: 1.7, z: 0.5 },
+        { x: 1.7, z: -4.8 },
       ],
     },
     {
@@ -553,7 +566,7 @@ export function createNPCManager(scene) {
       ],
     },
     {
-      // Wagen 2 (West, Mall-seitige Tür bei -5.0 / 17.8) -> direkt durch die zersprungene Glasfront!
+      // Wagen 2 (West, Mall-seitige Tür bei -5.0 / 17.8) -> direkt durch die zersprungene Glasfront um die linke Rolltreppe!
       deployAt: 7.7,
       speed: 6.6,
       waypoints: [
@@ -561,7 +574,8 @@ export function createNPCManager(scene) {
         { x: -2.6, z: 14.2 },
         { x: -2.5, z: 11.0 },
         { x: -1.6, z: 6.2 },
-        { x: 0.2, z: 0.4 },
+        { x: -1.6, z: 0.4 },
+        { x: -7.2, z: 0.2 },
         { x: -7.2, z: -5.2 },
       ],
     },
@@ -613,9 +627,9 @@ export function createNPCManager(scene) {
   }
 
   function poseOfficerHaltStance(mesh, phase) {
-    const { leftLeg, rightLeg, leftArm, rightArm, body } = mesh.userData;
+    const { leftLeg, rightLeg, leftArm, rightArm, bodyGroup } = mesh.userData;
     const breathe = Math.sin(phase * 3.2) * 0.04;
-    if (body) body.position.y = 1.07 + breathe * 0.25;
+    if (bodyGroup) bodyGroup.position.y = breathe * 0.25;
     leftLeg.hipPivot.rotation.x = -0.18;
     leftLeg.kneePivot.rotation.x = 0.2;
     rightLeg.hipPivot.rotation.x = 0.22;
@@ -648,26 +662,80 @@ export function createNPCManager(scene) {
    * auf der aktuellen Etage des Spielers, sodass sie direkt auf die Kamera zustürmen!
    */
   function beginPoliceBust(playerPos, playerYaw, onBubble) {
-    const { bounds } = WORLD_CONFIG;
-    const isUpper = playerPos.y > 2.5;
+    const { bounds, atriumVoid, secretPassage, thomasBreakRoom } = WORLD_CONFIG;
+    const onRamp = playerPos.y > 0.3 && playerPos.y < WORLD_CONFIG.floor2Y - 0.3;
+    const isUpper = !onRamp && playerPos.y >= WORLD_CONFIG.floor2Y - 0.3;
+    const inSecretRoom = !onRamp && !isUpper && playerPos.x < bounds.minX - 0.15;
+    const inBreakRoom = !onRamp && !isUpper && playerPos.x > bounds.maxX + 0.15;
     const floorY = isUpper ? WORLD_CONFIG.floor2Y : 0;
 
-    // Bevorzugt in Richtung Blickrichtung (oder Richtung Hallenmitte, falls nahe einer Wand)
+    let minX = bounds.minX + 0.8;
+    let maxX = bounds.maxX - 0.8;
+    let minZ = bounds.minZ + 0.8;
+    let maxZ = isUpper ? WORLD_CONFIG.rampEndZ - 0.85 : bounds.maxZ - 0.8;
+
+    if (inSecretRoom && secretPassage) {
+      minX = secretPassage.chamberMinX + 0.6;
+      maxX = -13.6;
+      minZ = (secretPassage.roomMinZ ?? secretPassage.minZ) + 0.4;
+      maxZ = (secretPassage.roomMaxZ ?? secretPassage.maxZ) - 0.4;
+    } else if (inBreakRoom && thomasBreakRoom) {
+      minX = 13.6;
+      maxX = thomasBreakRoom.roomMaxX - 0.6;
+      minZ = thomasBreakRoom.roomMinZ + 0.4;
+      maxZ = thomasBreakRoom.roomMaxZ - 0.4;
+    }
+
+    const clampBustPoint = (px, pz) => {
+      let cx = THREE.MathUtils.clamp(px, minX, maxX);
+      let cz = THREE.MathUtils.clamp(pz, minZ, maxZ);
+      if (isUpper && atriumVoid) {
+        const pad = 0.65;
+        if (
+          cx > atriumVoid.minX - pad &&
+          cx < atriumVoid.maxX + pad &&
+          cz > atriumVoid.minZ - pad &&
+          cz < atriumVoid.maxZ + pad
+        ) {
+          const dLeft = Math.abs(cx - (atriumVoid.minX - pad));
+          const dRight = Math.abs(atriumVoid.maxX + pad - cx);
+          const dBack = Math.abs(cz - (atriumVoid.minZ - pad));
+          const dFront = Math.abs(atriumVoid.maxZ + pad - cz);
+          const m = Math.min(dLeft, dRight, dBack, dFront);
+          if (m === dLeft) cx = atriumVoid.minX - pad;
+          else if (m === dRight) cx = atriumVoid.maxX + pad;
+          else if (m === dBack) cz = atriumVoid.minZ - pad;
+          else cz = atriumVoid.maxZ + pad;
+        }
+      }
+      return { x: cx, z: cz };
+    };
+
+    // Bevorzugt in Richtung Blickrichtung (oder Richtung Tür/Hallenmitte, falls nahe einer Wand)
     let dirX = -Math.sin(playerYaw);
     let dirZ = -Math.cos(playerYaw);
-    const probeX = playerPos.x + dirX * 4.4;
-    const probeZ = playerPos.z + dirZ * 4.4;
-    if (
-      probeX < bounds.minX + 1.0 ||
-      probeX > bounds.maxX - 1.0 ||
-      probeZ < bounds.minZ + 1.0 ||
-      probeZ > bounds.maxZ - 1.0
-    ) {
-      const toCenterX = 0 - playerPos.x;
-      const toCenterZ = -22 - playerPos.z;
-      const len = Math.hypot(toCenterX, toCenterZ) || 1;
-      dirX = toCenterX / len;
-      dirZ = toCenterZ / len;
+    if (onRamp) {
+      // Auf Rolltreppen kommen die Polizisten über die Rampen-Achse entgegen
+      dirX = 0;
+      dirZ = playerPos.z > -12 ? -1 : 1;
+    } else if (inSecretRoom) {
+      dirX = 1;
+      dirZ = 0;
+    } else if (inBreakRoom) {
+      dirX = -1;
+      dirZ = 0;
+    } else {
+      const probeX = playerPos.x + dirX * 4.4;
+      const probeZ = playerPos.z + dirZ * 4.4;
+      if (probeX < minX || probeX > maxX || probeZ < minZ || probeZ > maxZ) {
+        const targetCx = isUpper ? (playerPos.x < 0 ? -8.5 : 8.5) : 0;
+        const targetCz = isUpper ? -34 : -22;
+        const toCenterX = targetCx - playerPos.x;
+        const toCenterZ = targetCz - playerPos.z;
+        const len = Math.hypot(toCenterX, toCenterZ) || 1;
+        dirX = toCenterX / len;
+        dirZ = toCenterZ / len;
+      }
     }
     const sideX = -dirZ;
     const sideZ = dirX;
@@ -676,36 +744,43 @@ export function createNPCManager(scene) {
     for (let i = 0; i < officers.length; i++) {
       const off = officers[i];
       if (i < 2) {
-        const lateral = i === 0 ? -0.65 : 0.95;
-        const startDist = i === 0 ? 4.8 : 5.5;
-        const endDist = i === 0 ? 2.15 : 2.65;
-        off.bustStartX = THREE.MathUtils.clamp(
-          playerPos.x + dirX * startDist + sideX * lateral,
-          bounds.minX + 0.8,
-          bounds.maxX - 0.8,
-        );
-        off.bustStartZ = THREE.MathUtils.clamp(
-          playerPos.z + dirZ * startDist + sideZ * lateral,
-          bounds.minZ + 0.8,
-          bounds.maxZ - 0.8,
-        );
-        off.bustEndX = THREE.MathUtils.clamp(
-          playerPos.x + dirX * endDist + sideX * lateral * 0.85,
-          bounds.minX + 0.8,
-          bounds.maxX - 0.8,
-        );
-        off.bustEndZ = THREE.MathUtils.clamp(
-          playerPos.z + dirZ * endDist + sideZ * lateral * 0.85,
-          bounds.minZ + 0.8,
-          bounds.maxZ - 0.8,
-        );
-        off.bustY = floorY;
+        const lateral = onRamp ? (i === 0 ? -0.45 : 0.45) : i === 0 ? -0.65 : 0.95;
+        const startDist = inSecretRoom || inBreakRoom ? (i === 0 ? 3.2 : 3.7) : i === 0 ? 4.8 : 5.5;
+        const endDist = inSecretRoom || inBreakRoom ? (i === 0 ? 1.55 : 1.95) : i === 0 ? 2.15 : 2.65;
+
+        const rawStartX = onRamp
+          ? THREE.MathUtils.clamp(
+              playerPos.x + lateral,
+              playerPos.x < 0 ? WORLD_CONFIG.leftRampX.min + 0.65 : WORLD_CONFIG.rightRampX.min + 0.65,
+              playerPos.x < 0 ? WORLD_CONFIG.leftRampX.max - 0.65 : WORLD_CONFIG.rightRampX.max - 0.65,
+            )
+          : playerPos.x + dirX * startDist + sideX * lateral;
+        const rawStartZ = onRamp
+          ? THREE.MathUtils.clamp(playerPos.z + dirZ * startDist, WORLD_CONFIG.rampEndZ, WORLD_CONFIG.rampStartZ)
+          : playerPos.z + dirZ * startDist + sideZ * lateral;
+        const rawEndX = onRamp
+          ? rawStartX
+          : playerPos.x + dirX * endDist + sideX * lateral * 0.85;
+        const rawEndZ = onRamp
+          ? THREE.MathUtils.clamp(playerPos.z + dirZ * endDist, WORLD_CONFIG.rampEndZ, WORLD_CONFIG.rampStartZ)
+          : playerPos.z + dirZ * endDist + sideZ * lateral * 0.85;
+
+        const clampedStart = onRamp ? { x: rawStartX, z: rawStartZ } : clampBustPoint(rawStartX, rawStartZ);
+        const clampedEnd = onRamp ? { x: rawEndX, z: rawEndZ } : clampBustPoint(rawEndX, rawEndZ);
+
+        off.bustStartX = clampedStart.x;
+        off.bustStartZ = clampedStart.z;
+        off.bustEndX = clampedEnd.x;
+        off.bustEndZ = clampedEnd.z;
+        off.bustOnRamp = onRamp;
+        off.bustY = onRamp ? getRampY(off.bustStartZ) : floorY;
         off.bustActive = true;
         off.mesh.visible = true;
-        off.mesh.position.set(off.bustStartX, floorY, off.bustStartZ);
+        off.mesh.position.set(off.bustStartX, off.bustY, off.bustStartZ);
         off.mesh.rotation.y = Math.atan2(playerPos.x - off.bustStartX, playerPos.z - off.bustStartZ);
         if (i === 0) {
-          leadTarget.set(off.bustEndX, floorY + 1.55, off.bustEndZ);
+          const endY = onRamp ? getRampY(off.bustEndZ) : floorY;
+          leadTarget.set(off.bustEndX, endY + 1.55, off.bustEndZ);
         }
       } else {
         off.bustActive = false;
@@ -727,7 +802,9 @@ export function createNPCManager(scene) {
       if (!off?.bustActive) continue;
       const nx = THREE.MathUtils.lerp(off.bustStartX, off.bustEndX, eased);
       const nz = THREE.MathUtils.lerp(off.bustStartZ, off.bustEndZ, eased);
-      off.mesh.position.set(nx, off.bustY, nz);
+      const ny = off.bustOnRamp ? getRampY(nz) : off.bustY;
+      off.bustY = ny;
+      off.mesh.position.set(nx, ny, nz);
       const faceYaw = Math.atan2(playerPos.x - nx, playerPos.z - nz);
       off.mesh.rotation.y = lerpAngle(off.mesh.rotation.y, faceYaw, dt * 12);
 
@@ -739,6 +816,33 @@ export function createNPCManager(scene) {
         poseOfficerHaltStance(off.mesh, off.stancePhase);
       }
     }
+    syncContactShadows();
+  }
+
+  function syncContactShadows() {
+    let idx = 0;
+    for (const keeper of shopkeepers.values()) {
+      if (keeper.mesh.visible && idx < 27) {
+        shadowMatrix.makeTranslation(keeper.mesh.position.x, keeper.baseY + 0.024, keeper.mesh.position.z);
+        npcShadowsInst.setMatrixAt(idx++, shadowMatrix);
+      }
+    }
+    for (let i = 0; i < visitors.length; i++) {
+      const v = visitors[i];
+      if (v.mesh.visible && idx < 27) {
+        shadowMatrix.makeTranslation(v.mesh.position.x, v.floorY + 0.024, v.mesh.position.z);
+        npcShadowsInst.setMatrixAt(idx++, shadowMatrix);
+      }
+    }
+    for (let i = 0; i < officers.length; i++) {
+      const off = officers[i];
+      if (off.mesh.visible && idx < 27) {
+        shadowMatrix.makeTranslation(off.mesh.position.x, off.mesh.position.y + 0.024, off.mesh.position.z);
+        npcShadowsInst.setMatrixAt(idx++, shadowMatrix);
+      }
+    }
+    npcShadowsInst.count = idx;
+    npcShadowsInst.instanceMatrix.needsUpdate = true;
   }
 
   let time = 0;
@@ -793,7 +897,7 @@ export function createNPCManager(scene) {
         if (v.pauseLookYaw !== null) {
           v.mesh.rotation.y = lerpAngle(v.mesh.rotation.y, v.pauseLookYaw, dt * 5.2);
         }
-        relaxCharacterLimbs(v.mesh, false);
+        relaxCharacterLimbs(v.mesh, false, dt);
         continue;
       }
 
@@ -932,7 +1036,10 @@ export function createNPCManager(scene) {
         }
       }
     }
+    syncContactShadows();
   }
+
+  syncContactShadows();
 
   return {
     triggerShopCheer,

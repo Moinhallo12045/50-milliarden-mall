@@ -182,6 +182,21 @@ describe('menuController – deterministische Menü-Navigation & Keybindings', (
     expect(
       resolveMenuKeyAction({ code: 'KeyU', phase: 'paused', openSubModal: 'crewRoles' }).type,
     ).toBe('noop');
+
+    // Automatisierungs-Erklärungen im Skilltree/Terminal (openSubModal: 'event') schließen nur das Modal, nicht den Skilltree
+    for (const phase of ['upgrades', 'prestige']) {
+      for (const code of ['Escape', 'Space', 'Enter']) {
+        expect(
+          resolveMenuKeyAction({ code, phase, openSubModal: 'event' }),
+        ).toMatchObject({ type: 'closeSubModal', modal: 'event', preventDefault: true });
+      }
+      for (const code of ['KeyU', 'Tab', 'KeyF']) {
+        expect(
+          resolveMenuKeyAction({ code, phase, openSubModal: 'event' }).type,
+        ).toBe('noop');
+      }
+      expect(shouldShowVirtualCursor({ phase, openSubModal: 'event', isPointerLocked: true })).toBe(true);
+    }
   });
 
   it('erlaubt PointerLock in Spiel und In-Game-Menüs, gibt ihn in Haupt- & Pause-Menü frei und steuert den virtuellen In-Game-Cursor', () => {
@@ -190,11 +205,15 @@ describe('menuController – deterministische Menü-Navigation & Keybindings', (
     }
     expect(shouldAllowPointerLock({ phase: 'title' })).toBe(false);
     expect(shouldAllowPointerLock({ phase: 'paused' })).toBe(false);
+    expect(shouldAllowPointerLock({ phase: 'playing', openSubModal: 'firstRunIntro' })).toBe(false);
+    expect(shouldAllowPointerLock({ phase: 'upgrades', openSubModal: 'skilltreeTour' })).toBe(false);
     expect(shouldAllowPointerLock({ phase: 'playing', useTouchControls: true })).toBe(false);
     expect(shouldAllowPointerLock({ phase: 'title', needsLandscape: true })).toBe(false);
 
-    // Virtueller Cursor: nur sichtbar bei aktivem PointerLock außerhalb von Haupt-, Pause-Menü & freiem 3D-Look
+    // Virtueller Cursor: nur sichtbar bei aktivem PointerLock außerhalb von Haupt-, Pause-Menü, Cutscenes & freiem 3D-Look
     expect(shouldShowVirtualCursor({ phase: 'playing', isPointerLocked: true })).toBe(false);
+    expect(shouldShowVirtualCursor({ phase: 'intro', isPointerLocked: true })).toBe(false);
+    expect(shouldShowVirtualCursor({ phase: 'busted', isPointerLocked: true })).toBe(false);
     expect(shouldShowVirtualCursor({ phase: 'paused', isPointerLocked: true })).toBe(false);
     expect(shouldShowVirtualCursor({ phase: 'title', isPointerLocked: false })).toBe(false);
     expect(shouldShowVirtualCursor({ phase: 'title', isPointerLocked: true })).toBe(false);
@@ -310,5 +329,89 @@ describe('menuController – deterministische Menü-Navigation & Keybindings', (
         lastUnlockCloseAt: 1000,
       }),
     ).toMatchObject({ type: 'openPause', preventDefault: true });
+  });
+
+  it('steuert Erststart-Briefing und Skilltree-Führung sauber über Space, Enter und Esc ohne Aussperrung', () => {
+    for (const modal of ['firstRunIntro', 'skilltreeTour']) {
+      expect(
+        resolveMenuKeyAction({
+          code: 'Space',
+          phase: modal === 'firstRunIntro' ? 'playing' : 'prestige',
+          openSubModal: modal,
+        }),
+      ).toMatchObject({ type: 'advanceSubModal', modal, preventDefault: true });
+
+      expect(
+        resolveMenuKeyAction({
+          code: 'Enter',
+          phase: modal === 'firstRunIntro' ? 'playing' : 'upgrades',
+          openSubModal: modal,
+        }),
+      ).toMatchObject({ type: 'advanceSubModal', modal, preventDefault: true });
+
+      expect(
+        resolveMenuKeyAction({
+          code: 'Escape',
+          phase: modal === 'firstRunIntro' ? 'playing' : 'prestige',
+          openSubModal: modal,
+        }),
+      ).toMatchObject({ type: 'closeSubModal', modal, preventDefault: true });
+
+      // Während beider Führungen werden keine Bewegungstasten durchgereicht
+      expect(
+        resolveMenuKeyAction({
+          code: 'KeyW',
+          phase: 'playing',
+          openSubModal: modal,
+        }).type,
+      ).toBe('noop');
+    }
+
+    // Im Erststart-Briefing bleiben U/Tab blockiert
+    expect(
+      resolveMenuKeyAction({
+        code: 'KeyU',
+        phase: 'upgrades',
+        openSubModal: 'firstRunIntro',
+      }).type,
+    ).toBe('noop');
+    expect(
+      resolveMenuKeyAction({
+        code: 'Tab',
+        phase: 'upgrades',
+        openSubModal: 'firstRunIntro',
+      }),
+    ).toMatchObject({ type: 'noop', preventDefault: true });
+
+    // Die Skilltree-Führung sperrt das Verlassen per U / Tab / F niemals aus!
+    expect(
+      resolveMenuKeyAction({
+        code: 'KeyU',
+        phase: 'upgrades',
+        openSubModal: 'skilltreeTour',
+      }),
+    ).toMatchObject({ type: 'closeUpgrades', fromKeyboard: true });
+    expect(
+      resolveMenuKeyAction({
+        code: 'Tab',
+        phase: 'upgrades',
+        openSubModal: 'skilltreeTour',
+      }),
+    ).toMatchObject({ type: 'closeUpgrades', fromKeyboard: true, preventDefault: true });
+    expect(
+      resolveMenuKeyAction({
+        code: 'KeyF',
+        phase: 'upgrades',
+        openSubModal: 'skilltreeTour',
+      }),
+    ).toMatchObject({ type: 'closeUpgrades', fromKeyboard: true });
+    expect(
+      resolveMenuKeyAction({
+        code: 'KeyU',
+        phase: 'prestige',
+        skilltreeContext: 'title',
+        openSubModal: 'skilltreeTour',
+      }),
+    ).toMatchObject({ type: 'returnToMainMenu' });
   });
 });

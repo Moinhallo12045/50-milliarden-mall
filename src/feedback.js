@@ -45,7 +45,7 @@ export function getAppVersion() {
   if (typeof __APP_VERSION__ === 'string' && __APP_VERSION__.trim()) {
     return __APP_VERSION__.trim();
   }
-  return CREDITS_TOKEN_STATS.appVersion || '3.7.4';
+  return CREDITS_TOKEN_STATS.appVersion || '3.14.0';
 }
 
 /**
@@ -111,7 +111,11 @@ export function isAllowedGitHubIssueUrl(rawUrl) {
   }
 }
 
-export function collectAnonymousTechInfo({ theme = 'dark', highQuality = true } = {}) {
+export function collectAnonymousTechInfo({
+  theme = 'dark',
+  highQuality = true,
+  graphicsQuality = null,
+} = {}) {
   const isElectron =
     typeof window !== 'undefined' && Boolean(window.desktopApp?.isElectron);
   const platform =
@@ -124,6 +128,18 @@ export function collectAnonymousTechInfo({ theme = 'dark', highQuality = true } 
     typeof window !== 'undefined'
       ? `${window.innerWidth}×${window.innerHeight}`
       : 'n/a';
+  const resolvedQuality =
+    graphicsQuality === 'low' || graphicsQuality === 'high' || graphicsQuality === 'ultra'
+      ? graphicsQuality
+      : highQuality
+        ? 'high'
+        : 'low';
+  const graphicsLabel =
+    resolvedQuality === 'ultra'
+      ? 'Ultra'
+      : resolvedQuality === 'high'
+        ? 'Hoch'
+        : 'Leistung';
 
   return {
     appVersion: getAppVersion(),
@@ -131,7 +147,7 @@ export function collectAnonymousTechInfo({ theme = 'dark', highQuality = true } 
     os: String(platform).slice(0, 48),
     viewport,
     theme: String(theme),
-    graphics: highQuality ? 'Hoch' : 'Leistung',
+    graphics: graphicsLabel,
   };
 }
 
@@ -484,51 +500,101 @@ export async function fetchTrackedIssuesStatus(
     }
   }
 
-  // Fallback ohne Worker: Öffentliche GitHub-REST-API (nur lesend)
+  // Fallback ohne Worker: Öffentliche GitHub-REST-API (nur lesend, gebatcht mit Timeout)
   if (typeof fetchImpl !== 'function') {
     return { ok: false, issues: [], error: 'Netzwerk-Client nicht verfügbar.' };
   }
+  const fetchWithTimeout = async (url) => {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 10_000) : null;
+    try {
+      return await fetchImpl(url, {
+        headers: { Accept: 'application/vnd.github+json' },
+        signal: controller?.signal,
+      });
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
+  };
+
   try {
-    const results = await Promise.all(
-      numbers.map(async (num) => {
-        const [issueRes, commentsRes] = await Promise.all([
-          fetchImpl(`${GITHUB_ISSUES_API_URL}/${num}`, {
-            headers: { Accept: 'application/vnd.github+json' },
-          }),
-          fetchImpl(`${GITHUB_ISSUES_API_URL}/${num}/comments?per_page=30`, {
-            headers: { Accept: 'application/vnd.github+json' },
-          }),
-        ]);
-        if (!issueRes.ok) return null;
-        const issue = await issueRes.json().catch(() => null);
-        if (!issue || issue.pull_request) return null;
-        const rawComments = commentsRes.ok ? await commentsRes.json().catch(() => []) : [];
-        const comments = Array.isArray(rawComments)
-          ? rawComments.map((c) => {
-              const rawBody = String(c?.body || '').replace(/\r\n/g, '\n').trim();
-              const isPlayer = rawBody.startsWith(PLAYER_REPLY_PREFIX);
-              return {
-                id: Number(c?.id) || 0,
-                body: isPlayer ? rawBody.slice(PLAYER_REPLY_PREFIX.length).trim() : rawBody,
-                createdAt: String(c?.created_at || ''),
-                role: isPlayer ? 'player' : 'support',
-              };
-            })
-          : [];
-        return {
-          number: Number(issue.number) || num,
-          title: String(issue.title || ''),
-          state: issue.state === 'closed' ? 'closed' : 'open',
-          stateReason: issue.state_reason || null,
-          url: isAllowedGitHubIssueUrl(issue.html_url)
-            ? issue.html_url
-            : `https://github.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/issues/${num}`,
-          updatedAt: String(issue.updated_at || ''),
-          comments,
-        };
-      }),
-    );
-    return { ok: true, issues: results.filter(Boolean) };
+    const loadedIssues = [];
+    let upstreamErrors = 0;
+    let timeoutErrors = 0;
+    const batchSize = 3;
+
+    for (let i = 0; i < numbers.length; i += batchSize) {
+      const batch = numbers.slice(i, i + batchSize);
+      const batchResults = await Promise.all(
+        batch.map(async (num) => {
+          try {
+            const [issueRes, commentsRes] = await Promise.all([
+              fetchWithTimeout(`${GITHUB_ISSUES_API_URL}/${num}`),
+              fetchWithTimeout(`${GITHUB_ISSUES_API_URL}/${num}/comments?per_page=100`),
+            ]);
+            if (issueRes.status === 404 || issueRes.status === 410) {
+              return { kind: 'missing' };
+            }
+            if (!issueRes.ok) {
+              return { kind: 'error', isTimeout: false };
+            }
+            const issue = await issueRes.json().catch(() => null);
+            if (!issue || issue.pull_request) return { kind: 'missing' };
+            const rawComments = commentsRes.ok ? await commentsRes.json().catch(() => []) : [];
+            const comments = Array.isArray(rawComments)
+              ? rawComments.map((c) => {
+                  const rawBody = String(c?.body || '').replace(/\r\n/g, '\n').trim();
+                  const isPlayer = rawBody.startsWith(PLAYER_REPLY_PREFIX);
+                  return {
+                    id: Number(c?.id) || 0,
+                    body: isPlayer ? rawBody.slice(PLAYER_REPLY_PREFIX.length).trim() : rawBody,
+                    createdAt: String(c?.created_at || ''),
+                    role: isPlayer ? 'player' : 'support',
+                  };
+                })
+              : [];
+            return {
+              kind: 'ok',
+              issue: {
+                number: Number(issue.number) || num,
+                title: String(issue.title || ''),
+                state: issue.state === 'closed' ? 'closed' : 'open',
+                stateReason: issue.state_reason || null,
+                url: isAllowedGitHubIssueUrl(issue.html_url)
+                  ? issue.html_url
+                  : `https://github.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/issues/${num}`,
+                updatedAt: String(issue.updated_at || ''),
+                comments,
+              },
+            };
+          } catch (err) {
+            return { kind: 'error', isTimeout: err?.name === 'AbortError' };
+          }
+        }),
+      );
+
+      for (const entry of batchResults) {
+        if (entry.kind === 'ok') {
+          loadedIssues.push(entry.issue);
+        } else if (entry.kind === 'error') {
+          upstreamErrors += 1;
+          if (entry.isTimeout) timeoutErrors += 1;
+        }
+      }
+    }
+
+    if (loadedIssues.length === 0 && upstreamErrors > 0) {
+      return {
+        ok: false,
+        issues: [],
+        error:
+          timeoutErrors === upstreamErrors
+            ? 'Zeitüberschreitung beim Laden der Meldungen.'
+            : 'GitHub-API aktuell nicht erreichbar.',
+      };
+    }
+
+    return { ok: true, issues: loadedIssues };
   } catch {
     return { ok: false, issues: [], error: 'GitHub-API aktuell nicht erreichbar.' };
   }

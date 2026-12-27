@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getSharedCashBundleMaterials } from './cashVisuals.js';
+import { createCashBundleBoxGeometry, getSharedCashBundleMaterials } from './cashVisuals.js';
 import {
   SHOPS,
   getBillStyle,
@@ -7,6 +7,7 @@ import {
   getSprintMultiplier,
   getWalkSpeed,
 } from './economy.js';
+import { mergeColoredParts } from './meshBatcher.js';
 import { SHOP_LAYOUTS, WORLD_CONFIG, getRampY } from './world.js';
 
 const EYE_HEIGHT = 1.68;
@@ -33,6 +34,28 @@ export function resolveBoxCollision(pos, box, radius = PLAYER_RADIUS) {
   else if (minPush === pushRight) pos.x = maxX;
   else if (minPush === pushBack) pos.z = minZ;
   else pos.z = maxZ;
+  return true;
+}
+
+/**
+ * Sanfte 2D-Kreiskollision in der XZ-Ebene (z. B. für Brunnen, Terminal, Palmenkübel).
+ */
+export function resolveCircleCollision(pos, circle, radius = PLAYER_RADIUS) {
+  const minDist = circle.radius + radius;
+  const dx = pos.x - circle.x;
+  const dz = pos.z - circle.z;
+  const distSq = dx * dx + dz * dz;
+  if (distSq >= minDist * minDist) {
+    return false;
+  }
+  if (distSq < 1e-8) {
+    pos.x = circle.x + minDist;
+    return true;
+  }
+  const dist = Math.sqrt(distSq);
+  const scale = minDist / dist;
+  pos.x = circle.x + dx * scale;
+  pos.z = circle.z + dz * scale;
   return true;
 }
 
@@ -70,24 +93,24 @@ export function createEscalatorObstacles(config = WORLD_CONFIG) {
     },
     groundSideLeft: {
       minX: rampX.min - 0.04,
-      maxX: rampX.min + 0.24,
+      maxX: rampX.min + 0.2,
       minZ: rampEndZ - 0.15,
       maxZ: rampStartZ + 1.25,
     },
     groundSideRight: {
-      minX: rampX.max - 0.24,
+      minX: rampX.max - 0.2,
       maxX: rampX.max + 0.04,
       minZ: rampEndZ - 0.15,
       maxZ: rampStartZ + 1.25,
     },
     upperSideLeft: {
       minX: rampX.min - 0.04,
-      maxX: rampX.min + 0.24,
+      maxX: rampX.min + 0.2,
       minZ: rampEndZ - 1.25,
       maxZ: rampEndZ + 0.05,
     },
     upperSideRight: {
-      minX: rampX.max - 0.24,
+      minX: rampX.max - 0.2,
       maxX: rampX.max + 0.04,
       minZ: rampEndZ - 1.25,
       maxZ: rampEndZ + 0.05,
@@ -109,6 +132,7 @@ export function resolvePlayerSurfaceMovement(
   prevZ,
   config = WORLD_CONFIG,
   escalatorObstacles = createEscalatorObstacles(config),
+  dynamicState = null,
 ) {
   const {
     bounds,
@@ -119,21 +143,48 @@ export function resolvePlayerSurfaceMovement(
     floor2Y,
     atriumVoid,
     secretPassage,
+    thomasBreakRoom,
   } = config;
 
-  const isInsideChannel = (x, rampX) => x >= rampX.min + 0.2 && x <= rampX.max - 0.2;
+  const isInsideChannel = (x, rampX) => x >= rampX.min + 0.32 && x <= rampX.max - 0.32;
+  const isWithinRampOuter = (x, rampX) => x >= rampX.min && x <= rampX.max;
+
+  const resolveShopAutomationObstacles = (floorNum) => {
+    const obstaclesByShop = config.shopAutomationObstacles;
+    if (!obstaclesByShop || !dynamicState) return;
+    const perm = dynamicState.permUpgrades;
+    const hasEG = (perm?.conveyorEG ?? 0) >= 1;
+    const floorAllowed = floorNum === 1 ? hasEG : hasEG && (perm?.moneyElevator ?? 0) >= 1;
+    if (!floorAllowed) return;
+    const unlockedSet = Array.isArray(dynamicState.unlockedShopIds)
+      ? new Set(dynamicState.unlockedShopIds)
+      : null;
+    const shopAuto = dynamicState.shopAutomation;
+    if (!shopAuto) return;
+    for (const [shopId, entry] of Object.entries(obstaclesByShop)) {
+      if (entry.floor !== floorNum) continue;
+      if (unlockedSet && !unlockedSet.has(shopId)) continue;
+      const auto = shopAuto[shopId];
+      if (!auto || (auto.stage1Level ?? 0) < 1) continue;
+      // Von der Wand Richtung Gang auflösen -> schiebt den Spieler immer sauber in den freien Laufweg
+      if ((auto.stage2Level ?? 0) >= 1) {
+        resolveBoxCollision(pos, entry.machineBox, PLAYER_RADIUS);
+      }
+      resolveBoxCollision(pos, entry.bufferBox, PLAYER_RADIUS);
+    }
+  };
 
   if (surface === 'ground') {
-    // Nur bewusstes Vorwärts-Betreten durch den vorderen Einstiegskanal startet die Rolltreppe!
-    const enteringFromFront = prevZ > rampStartZ - 0.2 && pos.z <= rampStartZ - 0.08;
-    if (enteringFromFront && isInsideChannel(prevX, leftRampX) && isInsideChannel(pos.x, leftRampX)) {
-      pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.36, leftRampX.max - 0.36);
+    // Bewusstes Betreten über den vorderen Einstiegskanal (auch leicht schräg von der Kammplatte)
+    const enteringFromFront = prevZ >= rampStartZ - 0.35 && pos.z <= rampStartZ - 0.05;
+    if (enteringFromFront && isWithinRampOuter(prevX, leftRampX) && isInsideChannel(pos.x, leftRampX)) {
+      pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.66, leftRampX.max - 0.66);
       pos.z = Math.min(pos.z, rampStartZ - 0.14);
       pos.y = getRampY(pos.z);
       return 'leftRamp';
     }
-    if (enteringFromFront && isInsideChannel(prevX, rightRampX) && isInsideChannel(pos.x, rightRampX)) {
-      pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.36, rightRampX.max - 0.36);
+    if (enteringFromFront && isWithinRampOuter(prevX, rightRampX) && isInsideChannel(pos.x, rightRampX)) {
+      pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.66, rightRampX.max - 0.66);
       pos.z = Math.min(pos.z, rampStartZ - 0.14);
       pos.y = getRampY(pos.z);
       return 'rightRamp';
@@ -143,7 +194,7 @@ export function resolvePlayerSurfaceMovement(
     // niemals durch die schmale Balustrade in den Einstiegskanal gedrückt werden!
     const blockSideEntry = (rampX) => {
       const inRampZ =
-        pos.z >= rampEndZ - 0.15 - PLAYER_RADIUS && pos.z <= rampStartZ + 1.25 + PLAYER_RADIUS;
+        pos.z >= rampEndZ - 0.15 - PLAYER_RADIUS && pos.z <= rampStartZ + 1.25;
       if (!inRampZ) return;
       const rightOuter = rampX.max + 0.04 + PLAYER_RADIUS;
       const leftOuter = rampX.min - 0.04 - PLAYER_RADIUS;
@@ -169,19 +220,102 @@ export function resolvePlayerSurfaceMovement(
     } else {
       resolveBoxCollision(pos, config.truckObstacle, PLAYER_RADIUS);
     }
-    resolveBoxCollision(pos, config.fountainObstacle, PLAYER_RADIUS);
-    resolveBoxCollision(pos, config.elevatorObstacle, PLAYER_RADIUS);
-    resolveBoxCollision(pos, config.terminalObstacle, PLAYER_RADIUS);
-
-    // Durchlaufbare Geheimwand hinter dem „Huebenthaler“-Poster (x < -12.35 bei z: -32..-28)
-    const inSecretDoorway = pos.z >= secretPassage.minZ && pos.z <= secretPassage.maxZ;
-    if (inSecretDoorway) {
-      pos.x = THREE.MathUtils.clamp(pos.x, secretPassage.chamberMinX, bounds.maxX);
-    } else {
-      pos.x = THREE.MathUtils.clamp(pos.x, bounds.minX, bounds.maxX);
+    if (config.truckDoorObstacles) {
+      for (const door of config.truckDoorObstacles) {
+        resolveOrientedBoxCollision(pos, door, PLAYER_RADIUS);
+      }
     }
-    if (pos.x < bounds.minX - 0.15) {
+    if (config.fountainCircle) {
+      resolveCircleCollision(pos, config.fountainCircle, PLAYER_RADIUS);
+    } else {
+      resolveBoxCollision(pos, config.fountainObstacle, PLAYER_RADIUS);
+    }
+    resolveBoxCollision(pos, config.elevatorObstacle, PLAYER_RADIUS);
+    if (config.funnelObstacle && (dynamicState?.permUpgrades?.conveyorEG ?? 0) >= 1) {
+      resolveBoxCollision(pos, config.funnelObstacle, PLAYER_RADIUS);
+    }
+    resolveShopAutomationObstacles(1);
+    if (config.terminalCircle) {
+      resolveCircleCollision(pos, config.terminalCircle, PLAYER_RADIUS);
+    } else {
+      resolveBoxCollision(pos, config.terminalObstacle, PLAYER_RADIUS);
+    }
+
+    // Raum-/Türstatus VOR Wand-Säulen & Hindernissen bestimmen -> verhindert Teleport durch Overshoot!
+    const secretRoomMinZ = secretPassage.roomMinZ ?? secretPassage.minZ;
+    const secretRoomMaxZ = secretPassage.roomMaxZ ?? secretPassage.maxZ;
+    const prevInSecretDoorway = prevZ >= secretPassage.minZ && prevZ <= secretPassage.maxZ;
+    const inSecretDoorway = pos.z >= secretPassage.minZ && pos.z <= secretPassage.maxZ;
+    const wasDeepInSecretChamber =
+      prevX < -13.15 && prevZ >= secretRoomMinZ && prevZ <= secretRoomMaxZ;
+    const wasInSecretThreshold =
+      prevX < bounds.minX - 0.15 && !wasDeepInSecretChamber && prevInSecretDoorway;
+    const allowSecretX =
+      wasDeepInSecretChamber || wasInSecretThreshold || (prevInSecretDoorway && inSecretDoorway);
+
+    const prevInBreakRoomDoorway =
+      thomasBreakRoom && prevZ >= thomasBreakRoom.doorMinZ && prevZ <= thomasBreakRoom.doorMaxZ;
+    const inBreakRoomDoorway =
+      thomasBreakRoom && pos.z >= thomasBreakRoom.doorMinZ && pos.z <= thomasBreakRoom.doorMaxZ;
+    const wasDeepInBreakRoom =
+      thomasBreakRoom &&
+      prevX > 13.15 &&
+      prevZ >= thomasBreakRoom.roomMinZ &&
+      prevZ <= thomasBreakRoom.roomMaxZ;
+    const wasInBreakRoomThreshold =
+      thomasBreakRoom &&
+      prevX > bounds.maxX + 0.15 &&
+      !wasDeepInBreakRoom &&
+      prevInBreakRoomDoorway;
+    const allowBreakRoomX =
+      Boolean(thomasBreakRoom) &&
+      (wasDeepInBreakRoom || wasInBreakRoomThreshold || (prevInBreakRoomDoorway && inBreakRoomDoorway));
+
+    // Pre-Clamp vor Säulen/Flankenwänden: verhindert, dass schnelles Sprinten hinter eine Säule (±13.0) schießt
+    if (!allowSecretX && pos.x < bounds.minX) {
+      pos.x = bounds.minX;
+    }
+    if (!allowBreakRoomX && pos.x > bounds.maxX) {
+      pos.x = bounds.maxX;
+    }
+
+    if (config.wallPillarCircles) {
+      for (const circle of config.wallPillarCircles) {
+        resolveCircleCollision(pos, circle, PLAYER_RADIUS);
+      }
+    }
+    if (config.groundCircles) {
+      for (const circle of config.groundCircles) {
+        resolveCircleCollision(pos, circle, PLAYER_RADIUS);
+      }
+    }
+    if (config.groundObstacles) {
+      for (const box of config.groundObstacles) {
+        resolveBoxCollision(pos, box, PLAYER_RADIUS);
+      }
+    }
+
+    // Anti-Tunneling für Geheimkammer-Seitenwände & Front-Glaswände von Thomas’ Pausenraum (ohne Türrahmen-Teleport!)
+    if (wasDeepInSecretChamber && !inSecretDoorway) {
+      pos.x = Math.min(pos.x, -13.38 - PLAYER_RADIUS);
+    } else if (wasInSecretThreshold && !inSecretDoorway) {
       pos.z = THREE.MathUtils.clamp(pos.z, secretPassage.minZ, secretPassage.maxZ);
+    }
+    if (wasDeepInBreakRoom && !inBreakRoomDoorway) {
+      pos.x = Math.max(pos.x, 13.38 + PLAYER_RADIUS);
+    } else if (wasInBreakRoomThreshold && !inBreakRoomDoorway) {
+      pos.z = THREE.MathUtils.clamp(pos.z, thomasBreakRoom.doorMinZ, thomasBreakRoom.doorMaxZ);
+    }
+
+    const minAllowedX = allowSecretX ? secretPassage.chamberMinX : bounds.minX;
+    const maxAllowedX = allowBreakRoomX ? thomasBreakRoom.roomMaxX : bounds.maxX;
+
+    pos.x = THREE.MathUtils.clamp(pos.x, minAllowedX, maxAllowedX);
+
+    if (allowSecretX && pos.x < bounds.minX - 0.15) {
+      pos.z = THREE.MathUtils.clamp(pos.z, secretRoomMinZ, secretRoomMaxZ);
+    } else if (allowBreakRoomX && pos.x > bounds.maxX + 0.15) {
+      pos.z = THREE.MathUtils.clamp(pos.z, thomasBreakRoom.roomMinZ, thomasBreakRoom.roomMaxZ);
     } else {
       pos.z = THREE.MathUtils.clamp(pos.z, bounds.minZ, bounds.maxZ);
     }
@@ -190,7 +324,7 @@ export function resolvePlayerSurfaceMovement(
   }
 
   if (surface === 'leftRamp') {
-    pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.36, leftRampX.max - 0.36);
+    pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.66, leftRampX.max - 0.66);
     if (pos.z > rampStartZ - 0.02) {
       pos.z = rampStartZ + 0.35;
       pos.y = 0;
@@ -206,7 +340,7 @@ export function resolvePlayerSurfaceMovement(
   }
 
   if (surface === 'rightRamp') {
-    pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.36, rightRampX.max - 0.36);
+    pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.66, rightRampX.max - 0.66);
     if (pos.z > rampStartZ - 0.02) {
       pos.z = rampStartZ + 0.35;
       pos.y = 0;
@@ -222,86 +356,391 @@ export function resolvePlayerSurfaceMovement(
   }
 
   // surface === 'upper'
-  if (pos.z >= rampEndZ + 0.08) {
-    const enteringFromTop = prevZ <= rampEndZ + 0.2;
-    if (enteringFromTop && isInsideChannel(prevX, leftRampX) && isInsideChannel(pos.x, leftRampX)) {
-      pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.36, leftRampX.max - 0.36);
+  // Anti-Tunneling an den oberen Rolltreppen-Seitenbalustraden (analog EG)
+  const blockUpperSideEntry = (rampX) => {
+    const inUpperSideZ = pos.z >= rampEndZ - 1.25 - PLAYER_RADIUS;
+    if (!inUpperSideZ) return;
+    const rightOuter = rampX.max + 0.04 + PLAYER_RADIUS;
+    const leftOuter = rampX.min - 0.04 - PLAYER_RADIUS;
+    if (prevX >= rampX.max && pos.x < rightOuter) {
+      pos.x = rightOuter;
+    } else if (prevX <= rampX.min && pos.x > leftOuter) {
+      pos.x = leftOuter;
+    }
+  };
+  blockUpperSideEntry(leftRampX);
+  blockUpperSideEntry(rightRampX);
+
+  const inLeftChannel = isWithinRampOuter(prevX, leftRampX) && isInsideChannel(pos.x, leftRampX);
+  const inRightChannel = isWithinRampOuter(prevX, rightRampX) && isInsideChannel(pos.x, rightRampX);
+  if (pos.z >= rampEndZ - 0.02) {
+    const enteringFromTop = prevZ <= rampEndZ + 0.25;
+    if (enteringFromTop && inLeftChannel) {
+      pos.x = THREE.MathUtils.clamp(pos.x, leftRampX.min + 0.66, leftRampX.max - 0.66);
       pos.z = Math.max(pos.z, rampEndZ + 0.14);
       pos.y = getRampY(pos.z);
       return 'leftRamp';
     }
-    if (enteringFromTop && isInsideChannel(prevX, rightRampX) && isInsideChannel(pos.x, rightRampX)) {
-      pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.36, rightRampX.max - 0.36);
+    if (enteringFromTop && inRightChannel) {
+      pos.x = THREE.MathUtils.clamp(pos.x, rightRampX.min + 0.66, rightRampX.max - 0.66);
       pos.z = Math.max(pos.z, rampEndZ + 0.14);
       pos.y = getRampY(pos.z);
       return 'rightRamp';
     }
-    pos.z = rampEndZ - 0.25;
+    pos.z = rampEndZ - 0.06 - PLAYER_RADIUS;
   }
 
   resolveBoxCollision(pos, escalatorObstacles.left.upperSideLeft, PLAYER_RADIUS);
   resolveBoxCollision(pos, escalatorObstacles.left.upperSideRight, PLAYER_RADIUS);
   resolveBoxCollision(pos, escalatorObstacles.right.upperSideLeft, PLAYER_RADIUS);
   resolveBoxCollision(pos, escalatorObstacles.right.upperSideRight, PLAYER_RADIUS);
+  resolveBoxCollision(pos, config.elevatorObstacle, PLAYER_RADIUS);
+  resolveShopAutomationObstacles(2);
+  // Pre-Clamp vor OG-Wand-Säulen gegen Overshoot hinter ±13.0
+  pos.x = THREE.MathUtils.clamp(pos.x, bounds.minX, bounds.maxX);
+  if (config.wallPillarCircles) {
+    for (const circle of config.wallPillarCircles) {
+      resolveCircleCollision(pos, circle, PLAYER_RADIUS);
+    }
+  }
+  if (config.upperObstacles) {
+    for (const box of config.upperObstacles) {
+      resolveBoxCollision(pos, box, PLAYER_RADIUS);
+    }
+  }
   resolveBoxCollision(pos, atriumVoid, PLAYER_RADIUS);
 
   pos.x = THREE.MathUtils.clamp(pos.x, bounds.minX, bounds.maxX);
-  pos.z = THREE.MathUtils.clamp(pos.z, bounds.minZ, rampEndZ + 0.1);
+  const maxUpperZ = inLeftChannel || inRightChannel ? rampEndZ : rampEndZ - 0.06 - PLAYER_RADIUS;
+  pos.z = THREE.MathUtils.clamp(pos.z, bounds.minZ, maxUpperZ);
   pos.y = floor2Y;
   return 'upper';
 }
 
+function makePhoneScreenTexture() {
+  if (typeof document === 'undefined' || !document.createElement) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 192;
+  const ctx = canvas.getContext?.('2d');
+  if (!ctx) return null;
+  const grad = ctx.createLinearGradient(0, 0, 0, 192);
+  grad.addColorStop(0, '#0f3626');
+  grad.addColorStop(1, '#081c14');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 192);
+  ctx.strokeStyle = '#d4a843';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(4, 4, 120, 184);
+  ctx.fillStyle = '#34d399';
+  ctx.fillRect(14, 16, 100, 18);
+  ctx.fillStyle = '#052e16';
+  ctx.font = 'bold 11px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('BANKING [U]', 64, 25);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'italic bold 36px system-ui, sans-serif';
+  ctx.fillText('ue', 64, 88);
+  ctx.strokeStyle = '#4ade80';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(16, 146);
+  ctx.lineTo(40, 134);
+  ctx.lineTo(62, 140);
+  ctx.lineTo(86, 118);
+  ctx.lineTo(112, 124);
+  ctx.stroke();
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function buildHandCashStack(camera) {
+  const equipRoot = new THREE.Group();
+  equipRoot.userData.noAO = true;
+  camera.add(equipRoot);
+
   const handRoot = new THREE.Group();
   handRoot.position.set(0.42, -0.34, -0.74);
   handRoot.rotation.set(0.18, -0.26, 0.06);
-  camera.add(handRoot);
+  handRoot.userData.noAO = true;
+  equipRoot.add(handRoot);
 
-  // Higher-Poly sculpted sleeve, watchband, palm & articulated fingers holding the cash stack
-  const sleeveMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.6 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: '#f1c27d', roughness: 0.55 });
-  const goldWatchMat = new THREE.MeshStandardMaterial({
-    color: '#facc15',
-    metalness: 0.88,
-    roughness: 0.18,
+  // 1) Sakko-Ärmel & weiße Hemdmanschette (1 Vertex-Color-Mesh)
+  const cuffParts = [
+    {
+      geometry: new THREE.CylinderGeometry(0.067, 0.088, 0.34, 18),
+      color: '#132a21',
+      position: [0.028, -0.082, 0.312],
+      rotation: [Math.PI / 2 - 0.06, 0, 0],
+      scale: [1.08, 1, 0.84],
+    },
+    {
+      geometry: new THREE.CylinderGeometry(0.056, 0.062, 0.085, 18),
+      color: '#f8fafc',
+      position: [0.016, -0.068, 0.16],
+      rotation: [Math.PI / 2 - 0.06, 0, 0],
+      scale: [1.08, 1, 0.78],
+    },
+  ];
+  const cuffMesh = new THREE.Mesh(
+    mergeColoredParts(cuffParts),
+    new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.62 }),
+  );
+  for (const part of cuffParts) part.geometry.dispose();
+  handRoot.add(cuffMesh);
+
+  // 2) Goldene Armbanduhr mit Gehäuse & Zifferblatt außen auf dem Handrücken (-Y),
+  //    innen (+Y) nur das eng anliegende Goldarmband mit flacher Faltschließe
+  const watchMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    metalness: 0.86,
+    roughness: 0.2,
+  });
+  const watchParts = [
+    {
+      geometry: new THREE.TorusGeometry(0.056, 0.008, 12, 28),
+      color: '#d4a843',
+      position: [0.012, -0.064, 0.116],
+      rotation: [0.06, 0, 0],
+      scale: [1.06, 0.69, 1.0],
+    },
+    // Flache Faltschließe auf der Handgelenk-Innenseite (+Y)
+    {
+      geometry: new THREE.BoxGeometry(0.026, 0.006, 0.018),
+      color: '#e5bc55',
+      position: [0.012, -0.024, 0.116],
+      rotation: [0.06, 0, 0],
+    },
+    // Uhrengehäuse & smaragdgrünes Zifferblatt auf der Außenseite (-Y)
+    {
+      geometry: new THREE.CylinderGeometry(0.028, 0.028, 0.014, 20),
+      color: '#d4a843',
+      position: [0.012, -0.105, 0.116],
+      rotation: [0.06, 0, 0],
+    },
+    {
+      geometry: new THREE.CylinderGeometry(0.022, 0.022, 0.016, 20),
+      color: '#0d3b29',
+      position: [0.012, -0.106, 0.116],
+      rotation: [0.06, 0, 0],
+    },
+    {
+      geometry: new THREE.BoxGeometry(0.012, 0.003, 0.0025),
+      color: '#fde047',
+      position: [0.014, -0.115, 0.113],
+      rotation: [0.06, 0.6, 0],
+    },
+    {
+      geometry: new THREE.BoxGeometry(0.017, 0.003, 0.002),
+      color: '#fde047',
+      position: [0.009, -0.115, 0.119],
+      rotation: [0.06, -0.85, 0],
+    },
+    // Manschettenknopf an der Außenkante
+    {
+      geometry: new THREE.SphereGeometry(0.01, 10, 8),
+      color: '#facc15',
+      position: [-0.044, -0.072, 0.156],
+    },
+  ];
+  const watchMesh = new THREE.Mesh(mergeColoredParts(watchParts), watchMat);
+  for (const part of watchParts) part.geometry.dispose();
+  handRoot.add(watchMesh);
+
+  // 3) Organisch modellierte rechte Hand (Handfläche nach oben, durchgehende konische Finger)
+  const skinColor = '#e8bc8e';
+  const palmShape = new THREE.Shape();
+  palmShape.moveTo(0.036, 0.072);
+  palmShape.bezierCurveTo(0.05, 0.042, 0.058, -0.008, 0.054, -0.048);
+  palmShape.bezierCurveTo(0.046, -0.062, 0.008, -0.07, -0.022, -0.068);
+  palmShape.bezierCurveTo(-0.048, -0.066, -0.062, -0.056, -0.064, -0.042);
+  palmShape.bezierCurveTo(-0.066, -0.012, -0.064, 0.034, -0.038, 0.072);
+  palmShape.quadraticCurveTo(0, 0.08, 0.036, 0.072);
+
+  const palmGeo = new THREE.ExtrudeGeometry(palmShape, {
+    depth: 0.02,
+    bevelEnabled: true,
+    bevelThickness: 0.011,
+    bevelSize: 0.011,
+    bevelSegments: 4,
+    curveSegments: 16,
   });
 
-  const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.28, 8, 16), sleeveMat);
-  sleeve.rotation.x = Math.PI / 2;
-  sleeve.position.set(0.04, -0.085, 0.26);
-  handRoot.add(sleeve);
+  const handParts = [
+    // Weiche Handgelenk-Verbindung nahtlos in die Manschette
+    {
+      geometry: new THREE.CylinderGeometry(0.048, 0.046, 0.105, 16),
+      color: skinColor,
+      position: [0.008, -0.062, 0.095],
+      rotation: [Math.PI / 2 - 0.08, 0, 0],
+      scale: [1.14, 1, 0.68],
+    },
+    // Abgerundete anatomische Handfläche
+    {
+      geometry: palmGeo,
+      color: skinColor,
+      position: [0, -0.044, 0.002],
+      rotation: [Math.PI / 2, 0, 0],
+    },
+    // Daumenballen (Thenar) & Kleinfingerballen (Hypothenar)
+    {
+      geometry: new THREE.SphereGeometry(0.032, 12, 10),
+      color: skinColor,
+      position: [-0.044, -0.044, 0.018],
+      rotation: [0, 0.28, 0],
+      scale: [0.95, 0.56, 1.38],
+    },
+    {
+      geometry: new THREE.SphereGeometry(0.026, 10, 8),
+      color: skinColor,
+      position: [0.036, -0.045, 0.016],
+      scale: [0.85, 0.52, 1.32],
+    },
+  ];
 
-  const watchBand = new THREE.Mesh(new THREE.TorusGeometry(0.074, 0.014, 8, 20), goldWatchMat);
-  watchBand.position.set(0.03, -0.08, 0.13);
-  handRoot.add(watchBand);
+  const appendTaperedFinger = (points, baseRadius, tipRadius, tubularSegs = 12, radialSegs = 10) => {
+    const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
+    const tubeGeo = new THREE.TubeGeometry(curve, tubularSegs, baseRadius, radialSegs, false);
+    const posAttr = tubeGeo.attributes.position;
+    const stride = radialSegs + 1;
+    const center = new THREE.Vector3();
+    const vertex = new THREE.Vector3();
+    for (let i = 0; i <= tubularSegs; i++) {
+      const t = i / tubularSegs;
+      curve.getPointAt(t, center);
+      const factor = THREE.MathUtils.lerp(1.0, tipRadius / baseRadius, t);
+      for (let j = 0; j < stride; j++) {
+        const idx = i * stride + j;
+        vertex.fromBufferAttribute(posAttr, idx).sub(center).multiplyScalar(factor).add(center);
+        posAttr.setXYZ(idx, vertex.x, vertex.y, vertex.z);
+      }
+    }
+    tubeGeo.computeVertexNormals();
+    handParts.push(
+      { geometry: tubeGeo, color: skinColor },
+      {
+        geometry: new THREE.SphereGeometry(tipRadius, radialSegs, 8),
+        color: skinColor,
+        position: points[points.length - 1],
+      },
+    );
+  };
 
-  const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.11, 8, 16), skinMat);
-  palm.rotation.z = Math.PI / 2;
-  palm.scale.set(0.58, 1, 1.12);
-  palm.position.set(0, -0.055, 0.02);
-  handRoot.add(palm);
+  // 4 durchgehende, leicht gebogene Finger (keine Nägel auf der Handinnenfläche!)
+  appendTaperedFinger(
+    [
+      [-0.05, -0.05, -0.042],
+      [-0.054, -0.046, -0.095],
+      [-0.053, -0.032, -0.146],
+    ],
+    0.0148,
+    0.0114,
+  );
+  appendTaperedFinger(
+    [
+      [-0.017, -0.051, -0.045],
+      [-0.018, -0.047, -0.104],
+      [-0.017, -0.03, -0.16],
+    ],
+    0.0155,
+    0.012,
+  );
+  appendTaperedFinger(
+    [
+      [0.017, -0.05, -0.043],
+      [0.019, -0.045, -0.099],
+      [0.021, -0.029, -0.15],
+    ],
+    0.0146,
+    0.0112,
+  );
+  appendTaperedFinger(
+    [
+      [0.047, -0.048, -0.038],
+      [0.052, -0.042, -0.084],
+      [0.056, -0.026, -0.126],
+    ],
+    0.0128,
+    0.0098,
+  );
+  // Opponierbarer Daumen aus dem Daumenballen
+  appendTaperedFinger(
+    [
+      [-0.052, -0.046, 0.024],
+      [-0.086, -0.034, -0.008],
+      [-0.108, -0.012, -0.048],
+    ],
+    0.0178,
+    0.0132,
+  );
 
-  // Curved thumb + 4 fingers cradling the cash bundle
-  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.08, 6, 10), skinMat);
-  thumb.rotation.set(0.45, 0, -0.75);
-  thumb.position.set(-0.12, -0.02, 0.01);
-  handRoot.add(thumb);
+  const normalSkinMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    roughness: 0.62,
+  });
+  const goldSkinMat = new THREE.MeshStandardMaterial({
+    color: '#facc15',
+    metalness: 0.9,
+    roughness: 0.16,
+    emissive: '#a16207',
+    emissiveIntensity: 0.22,
+  });
+  const skinMesh = new THREE.Mesh(mergeColoredParts(handParts), normalSkinMat);
+  for (const part of handParts) part.geometry.dispose();
+  handRoot.add(skinMesh);
 
-  for (let fi = 0; fi < 4; fi++) {
-    const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.075, 6, 10), skinMat);
-    finger.rotation.x = Math.PI / 2 - 0.25;
-    finger.position.set(-0.07 + fi * 0.048, -0.055, -0.09);
-    handRoot.add(finger);
-  }
+  // Kompakte Geld-Rucksack-Schale sauber über Handfläche & Finger-/Daumenspitzen (sichtbar ab capacity Lv. 1)
+  const backpackTrayParts = [
+    // Griff-Sockel verbindet Tablett-Unterseite (y = +0.004) bündig mit der Handfläche
+    { geometry: new THREE.CylinderGeometry(0.046, 0.04, 0.036, 12), color: '#14422f', position: [0, -0.014, -0.018] },
+    // Tablett-Boden klar über Daumen (+0.0012) und allen 4 Fingerspitzen (-0.016)
+    { geometry: new THREE.BoxGeometry(0.27, 0.014, 0.165), color: '#14422f', position: [0, 0.011, -0.036] },
+    { geometry: new THREE.BoxGeometry(0.285, 0.012, 0.016), color: '#d4a843', position: [0, 0.021, -0.118] },
+    { geometry: new THREE.BoxGeometry(0.285, 0.012, 0.016), color: '#d4a843', position: [0, 0.021, 0.046] },
+    { geometry: new THREE.BoxGeometry(0.016, 0.012, 0.172), color: '#d4a843', position: [-0.135, 0.021, -0.036] },
+    { geometry: new THREE.BoxGeometry(0.016, 0.012, 0.172), color: '#d4a843', position: [0.135, 0.021, -0.036] },
+  ];
+  const backpackTrayMesh = new THREE.Mesh(
+    mergeColoredParts(backpackTrayParts),
+    new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.36, metalness: 0.42 }),
+  );
+  for (const p of backpackTrayParts) p.geometry.dispose();
+  backpackTrayMesh.visible = false;
+  handRoot.add(backpackTrayMesh);
+
+  // VIP-Cashback- / Platin-Schwarz-Karte neben dem Daumen
+  const vipCardEmeraldMat = new THREE.MeshStandardMaterial({
+    color: '#0f4c35',
+    emissive: '#065f46',
+    emissiveIntensity: 0.35,
+    metalness: 0.72,
+    roughness: 0.22,
+  });
+  const vipCardBlackMat = new THREE.MeshStandardMaterial({
+    color: '#111827',
+    emissive: '#64748b',
+    emissiveIntensity: 0.25,
+    metalness: 0.92,
+    roughness: 0.14,
+  });
+  const vipCardMesh = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.004, 0.056), vipCardEmeraldMat);
+  vipCardMesh.position.set(-0.11, -0.005, -0.07);
+  vipCardMesh.rotation.set(0.24, 0.38, -0.22);
+  vipCardMesh.visible = false;
+  handRoot.add(vipCardMesh);
 
   const stackGroup = new THREE.Group();
-  stackGroup.position.set(0, -0.015, 0);
+  stackGroup.position.set(0, -0.014, -0.015);
   handRoot.add(stackGroup);
 
   let currentBillLevel = -1;
 
   // 16 gepackte Hand-Geldbündel als InstancedMesh mit ue-Logo auf Ober- UND Seitenflächen!
-  const bundleGeo = new THREE.BoxGeometry(0.26, 0.032, 0.14);
+  const bundleGeo = createCashBundleBoxGeometry(0.26, 0.032, 0.14);
   const stackInstanced = new THREE.InstancedMesh(
     bundleGeo,
     getSharedCashBundleMaterials(0),
@@ -323,18 +762,296 @@ function buildHandCashStack(camera) {
   stackInstanced.count = 0;
   stackGroup.add(stackInstanced);
 
+  // =========================================================================
+  // ZENTRALER 3D-EINKAUFSWAGEN (sichtbar ab moneyTrolley >= 1)
+  // =========================================================================
+  const trolleyRoot = new THREE.Group();
+  trolleyRoot.position.set(0, -0.5, -0.96);
+  trolleyRoot.rotation.set(0.08, 0, 0);
+  trolleyRoot.visible = false;
+  trolleyRoot.userData.noAO = true;
+  equipRoot.add(trolleyRoot);
+
+  const trolleyMetalParts = [
+    // Bodenplatte des Drahtkorbs
+    { geometry: new THREE.BoxGeometry(0.72, 0.016, 0.48), color: '#94a3b8', position: [0, -0.02, -0.08] },
+    // Obere & mittlere Korb-Rahmen
+    { geometry: new THREE.BoxGeometry(0.74, 0.022, 0.022), color: '#e2e8f0', position: [0, 0.24, -0.32] },
+    { geometry: new THREE.BoxGeometry(0.74, 0.022, 0.022), color: '#e2e8f0', position: [0, 0.24, 0.16] },
+    { geometry: new THREE.BoxGeometry(0.022, 0.022, 0.5), color: '#e2e8f0', position: [-0.36, 0.24, -0.08] },
+    { geometry: new THREE.BoxGeometry(0.022, 0.022, 0.5), color: '#e2e8f0', position: [0.36, 0.24, -0.08] },
+    { geometry: new THREE.BoxGeometry(0.74, 0.014, 0.014), color: '#cbd5e1', position: [0, 0.11, -0.32] },
+    { geometry: new THREE.BoxGeometry(0.74, 0.014, 0.014), color: '#cbd5e1', position: [0, 0.11, 0.16] },
+    { geometry: new THREE.BoxGeometry(0.014, 0.014, 0.5), color: '#cbd5e1', position: [-0.36, 0.11, -0.08] },
+    { geometry: new THREE.BoxGeometry(0.014, 0.014, 0.5), color: '#cbd5e1', position: [0.36, 0.11, -0.08] },
+    // Schiebegriff & Seitenholme
+    { geometry: new THREE.CylinderGeometry(0.02, 0.02, 0.72, 10), color: '#e2e8f0', position: [0, 0.34, 0.24], rotation: [0, 0, Math.PI / 2] },
+    { geometry: new THREE.CylinderGeometry(0.018, 0.018, 0.14, 8), color: '#cbd5e1', position: [-0.35, 0.29, 0.2], rotation: [0.55, 0, 0] },
+    { geometry: new THREE.CylinderGeometry(0.018, 0.018, 0.14, 8), color: '#cbd5e1', position: [0.35, 0.29, 0.2], rotation: [0.55, 0, 0] },
+  ];
+  // Vertikale Korb-Gitterstreben (vorn, hinten, seitlich)
+  for (const gx of [-0.36, -0.24, -0.12, 0, 0.12, 0.24, 0.36]) {
+    trolleyMetalParts.push(
+      { geometry: new THREE.CylinderGeometry(0.008, 0.008, 0.26, 6), color: '#cbd5e1', position: [gx, 0.11, -0.32] },
+      { geometry: new THREE.CylinderGeometry(0.008, 0.008, 0.26, 6), color: '#cbd5e1', position: [gx, 0.11, 0.16] },
+    );
+  }
+  for (const gz of [-0.22, -0.08, 0.06]) {
+    trolleyMetalParts.push(
+      { geometry: new THREE.CylinderGeometry(0.008, 0.008, 0.26, 6), color: '#cbd5e1', position: [-0.36, 0.11, gz] },
+      { geometry: new THREE.CylinderGeometry(0.008, 0.008, 0.26, 6), color: '#cbd5e1', position: [0.36, 0.11, gz] },
+    );
+  }
+  const trolleyMetalMesh = new THREE.Mesh(
+    mergeColoredParts(trolleyMetalParts),
+    new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, metalness: 0.85, roughness: 0.2 }),
+  );
+  for (const p of trolleyMetalParts) p.geometry.dispose();
+  trolleyRoot.add(trolleyMetalMesh);
+
+  const trolleyAccentParts = [
+    { geometry: new THREE.CylinderGeometry(0.025, 0.025, 0.56, 10), color: '#14422f', position: [0, 0.34, 0.24], rotation: [0, 0, Math.PI / 2] },
+    { geometry: new THREE.BoxGeometry(0.24, 0.09, 0.028), color: '#14422f', position: [0, 0.18, -0.33] },
+    { geometry: new THREE.BoxGeometry(0.26, 0.106, 0.016), color: '#d4a843', position: [0, 0.18, -0.324] },
+    { geometry: new THREE.BoxGeometry(0.08, 0.07, 0.026), color: '#d4a843', position: [-0.36, 0.24, -0.32] },
+    { geometry: new THREE.BoxGeometry(0.08, 0.07, 0.026), color: '#d4a843', position: [0.36, 0.24, -0.32] },
+  ];
+  const trolleyAccentMesh = new THREE.Mesh(
+    mergeColoredParts(trolleyAccentParts),
+    new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.38, metalness: 0.4 }),
+  );
+  for (const p of trolleyAccentParts) p.geometry.dispose();
+  trolleyRoot.add(trolleyAccentMesh);
+
+  // Gold-Trim-Upgrade ab moneyTrolley >= 3
+  const trolleyGoldParts = [
+    { geometry: new THREE.BoxGeometry(0.76, 0.03, 0.032), color: '#facc15', position: [0, 0.245, -0.322] },
+    { geometry: new THREE.BoxGeometry(0.76, 0.03, 0.032), color: '#facc15', position: [0, 0.245, 0.162] },
+    { geometry: new THREE.BoxGeometry(0.032, 0.03, 0.51), color: '#facc15', position: [-0.362, 0.245, -0.08] },
+    { geometry: new THREE.BoxGeometry(0.032, 0.03, 0.51), color: '#facc15', position: [0.362, 0.245, -0.08] },
+  ];
+  const trolleyGoldTrim = new THREE.Mesh(
+    mergeColoredParts(trolleyGoldParts),
+    new THREE.MeshStandardMaterial({ color: '#facc15', metalness: 0.9, roughness: 0.16 }),
+  );
+  for (const p of trolleyGoldParts) p.geometry.dispose();
+  trolleyGoldTrim.visible = false;
+  trolleyRoot.add(trolleyGoldTrim);
+
+  // Beide Schiebehände am Einkaufswagen (wechseln mit hyperHands ebenfalls auf Gold!)
+  const gripHandsParts = [
+    { geometry: new THREE.SphereGeometry(0.044, 10, 8), color: '#e8bc8e', position: [-0.22, 0.345, 0.255], scale: [1.15, 0.82, 0.95] },
+    { geometry: new THREE.SphereGeometry(0.044, 10, 8), color: '#e8bc8e', position: [0.22, 0.345, 0.255], scale: [1.15, 0.82, 0.95] },
+  ];
+  const trolleyHandsMesh = new THREE.Mesh(mergeColoredParts(gripHandsParts), normalSkinMat);
+  for (const p of gripHandsParts) p.geometry.dispose();
+  trolleyRoot.add(trolleyHandsMesh);
+
+  // 36 gepackte Geldbündel IM Einkaufswagen-Korb
+  const TROLLEY_MAX_BUNDLES = 36;
+  const cartBundleGeo = createCashBundleBoxGeometry(0.155, 0.052, 0.125);
+  const trolleyCashInst = new THREE.InstancedMesh(
+    cartBundleGeo,
+    getSharedCashBundleMaterials(0),
+    TROLLEY_MAX_BUNDLES,
+  );
+  trolleyCashInst.frustumCulled = false;
+  let tcIdx = 0;
+  for (let layer = 0; layer < 3; layer++) {
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 4; col++) {
+        dummy.position.set(
+          -0.255 + col * 0.17 + (layer % 2 ? 0.006 : -0.006),
+          0.02 + layer * 0.056,
+          -0.22 + row * 0.14,
+        );
+        dummy.rotation.set(0, ((col + row + layer) % 3 - 1) * 0.05, 0);
+        dummy.updateMatrix();
+        trolleyCashInst.setMatrixAt(tcIdx++, dummy.matrix);
+      }
+    }
+  }
+  trolleyCashInst.instanceMatrix.needsUpdate = true;
+  trolleyCashInst.count = 0;
+  trolleyRoot.add(trolleyCashInst);
+
+  // =========================================================================
+  // ZENTRALE 3D-HUBWAGEN-PALETTE (sichtbar ab forkliftPallet >= 1)
+  // =========================================================================
+  const forkliftRoot = new THREE.Group();
+  forkliftRoot.position.set(0, -0.52, -1.04);
+  forkliftRoot.rotation.set(0.07, 0, 0);
+  forkliftRoot.visible = false;
+  forkliftRoot.userData.noAO = true;
+  equipRoot.add(forkliftRoot);
+
+  const forkliftParts = [
+    // Zwei gelbe Hubwagen-Gabelzinken
+    { geometry: new THREE.BoxGeometry(0.15, 0.045, 0.64), color: '#eab308', position: [-0.23, -0.05, -0.1] },
+    { geometry: new THREE.BoxGeometry(0.15, 0.045, 0.64), color: '#eab308', position: [0.23, -0.05, -0.1] },
+    // Dunkles Stahl-Schutzgitter & Deichsel-Griff
+    { geometry: new THREE.BoxGeometry(0.82, 0.04, 0.05), color: '#18181b', position: [0, 0.36, 0.25] },
+    { geometry: new THREE.BoxGeometry(0.045, 0.42, 0.05), color: '#18181b', position: [-0.36, 0.16, 0.24] },
+    { geometry: new THREE.BoxGeometry(0.045, 0.42, 0.05), color: '#18181b', position: [0.36, 0.16, 0.24] },
+    { geometry: new THREE.CylinderGeometry(0.026, 0.026, 0.56, 10), color: '#d4a843', position: [0, 0.38, 0.27], rotation: [0, 0, Math.PI / 2] },
+    // Klassische hölzerne Euro-Palette auf den Gabeln
+    { geometry: new THREE.BoxGeometry(0.84, 0.024, 0.14), color: '#9a6b3e', position: [0, 0.015, -0.32] },
+    { geometry: new THREE.BoxGeometry(0.84, 0.024, 0.14), color: '#9a6b3e', position: [0, 0.015, -0.12] },
+    { geometry: new THREE.BoxGeometry(0.84, 0.024, 0.14), color: '#9a6b3e', position: [0, 0.015, 0.08] },
+    { geometry: new THREE.BoxGeometry(0.11, 0.045, 0.54), color: '#78502c', position: [-0.34, -0.018, -0.12] },
+    { geometry: new THREE.BoxGeometry(0.11, 0.045, 0.54), color: '#78502c', position: [0, -0.018, -0.12] },
+    { geometry: new THREE.BoxGeometry(0.11, 0.045, 0.54), color: '#78502c', position: [0.34, -0.018, -0.12] },
+  ];
+  const forkliftMesh = new THREE.Mesh(
+    mergeColoredParts(forkliftParts),
+    new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.45, metalness: 0.35 }),
+  );
+  for (const p of forkliftParts) p.geometry.dispose();
+  forkliftRoot.add(forkliftMesh);
+
+  const forkHandsParts = [
+    { geometry: new THREE.SphereGeometry(0.046, 10, 8), color: '#e8bc8e', position: [-0.22, 0.385, 0.28], scale: [1.15, 0.82, 0.95] },
+    { geometry: new THREE.SphereGeometry(0.046, 10, 8), color: '#e8bc8e', position: [0.22, 0.385, 0.28], scale: [1.15, 0.82, 0.95] },
+  ];
+  const forkliftHandsMesh = new THREE.Mesh(mergeColoredParts(forkHandsParts), normalSkinMat);
+  for (const p of forkHandsParts) p.geometry.dispose();
+  forkliftRoot.add(forkliftHandsMesh);
+
+  // 60 gepackte Geldbündel AUF der Hubwagen-Palette
+  const PALLET_MAX_BUNDLES = 60;
+  const palletCashInst = new THREE.InstancedMesh(
+    cartBundleGeo,
+    getSharedCashBundleMaterials(0),
+    PALLET_MAX_BUNDLES,
+  );
+  palletCashInst.frustumCulled = false;
+  let pcIdx = 0;
+  for (let layer = 0; layer < 5; layer++) {
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 4; col++) {
+        dummy.position.set(
+          -0.27 + col * 0.18 + (layer % 2 ? 0.008 : -0.008),
+          0.056 + layer * 0.056,
+          -0.26 + row * 0.145,
+        );
+        dummy.rotation.set(0, ((col + row + layer) % 3 - 1) * 0.04, 0);
+        dummy.updateMatrix();
+        palletCashInst.setMatrixAt(pcIdx++, dummy.matrix);
+      }
+    }
+  }
+  palletCashInst.instanceMatrix.needsUpdate = true;
+  palletCashInst.count = 0;
+  forkliftRoot.add(palletCashInst);
+
+  // =========================================================================
+  // LINKE HAND-GADGETS: SCANNER, TURBO & SMARTPHONE
+  // =========================================================================
+  const leftGadgetRoot = new THREE.Group();
+  leftGadgetRoot.position.set(-0.47, -0.39, -0.78);
+  leftGadgetRoot.rotation.set(0.1, 0.3, -0.05);
+  leftGadgetRoot.userData.noAO = true;
+  equipRoot.add(leftGadgetRoot);
+
+  // Express-Scanner (expressScanner >= 1) – sauber oben rechts am Gadget-Cluster
+  const scannerGroup = new THREE.Group();
+  scannerGroup.position.set(0.095, 0.095, 0.02);
+  scannerGroup.visible = false;
+  const scanParts = [
+    { geometry: new THREE.BoxGeometry(0.055, 0.048, 0.1), color: '#18181b', position: [0, 0, 0] },
+    { geometry: new THREE.BoxGeometry(0.06, 0.014, 0.028), color: '#d4a843', position: [0, 0.028, -0.02] },
+  ];
+  const scanBody = new THREE.Mesh(
+    mergeColoredParts(scanParts),
+    new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, metalness: 0.7, roughness: 0.25 }),
+  );
+  for (const p of scanParts) p.geometry.dispose();
+  const scannerBeamMat = new THREE.MeshBasicMaterial({
+    color: '#4ade80',
+    transparent: true,
+    opacity: 0.22,
+  });
+  const scannerBeam = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.008, 0.34), scannerBeamMat);
+  scannerBeam.position.set(0, 0, -0.22);
+  scannerGroup.add(scanBody, scannerBeam);
+  leftGadgetRoot.add(scannerGroup);
+
+  // Turbo-Energie-Spule (turboSkill >= 1 + turboOverclock >= 1) – sauber links seitlich
+  const turboCoilGroup = new THREE.Group();
+  turboCoilGroup.position.set(-0.115, 0.095, 0.02);
+  turboCoilGroup.visible = false;
+  const turboCoilMat = new THREE.MeshStandardMaterial({
+    color: '#38bdf8',
+    emissive: '#0284c7',
+    emissiveIntensity: 1.2,
+    metalness: 0.75,
+    roughness: 0.2,
+  });
+  const turboCoilMain = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.01, 8, 18), turboCoilMat);
+  const turboOverclockRing = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.008, 8, 18), turboCoilMat);
+  turboOverclockRing.rotation.y = Math.PI / 2;
+  turboOverclockRing.visible = false;
+  turboCoilGroup.add(turboCoilMain, turboOverclockRing);
+  leftGadgetRoot.add(turboCoilGroup);
+
+  // Smartphone-Banking (mobileBanking >= 1) – clippt auf Einkaufswagen/Hubwagen oder an die linke Seite!
+  const phoneGroup = new THREE.Group();
+  phoneGroup.visible = false;
+  const phoneBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.098, 0.148, 0.012),
+    new THREE.MeshStandardMaterial({ color: '#d4a843', metalness: 0.85, roughness: 0.18 }),
+  );
+  const phoneTex = makePhoneScreenTexture();
+  const phoneScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.086, 0.132),
+    phoneTex
+      ? new THREE.MeshBasicMaterial({ map: phoneTex })
+      : new THREE.MeshBasicMaterial({ color: '#10b981' }),
+  );
+  phoneScreen.position.z = 0.007;
+  phoneGroup.add(phoneBody, phoneScreen);
+  equipRoot.add(phoneGroup);
+
   function applyBillStyle(billSizeLevel) {
     if (billSizeLevel === currentBillLevel) return;
     currentBillLevel = billSizeLevel;
     const style = getBillStyle(billSizeLevel);
-    stackInstanced.material = getSharedCashBundleMaterials(style);
+    const mats = getSharedCashBundleMaterials(style);
+    stackInstanced.material = mats;
+    trolleyCashInst.material = mats;
+    palletCashInst.material = mats;
   }
 
   applyBillStyle(0);
 
   return {
+    equipRoot,
     handRoot,
+    stackGroup,
     stackInstanced,
+    skinMesh,
+    normalSkinMat,
+    goldSkinMat,
+    backpackTrayMesh,
+    vipCardMesh,
+    vipCardEmeraldMat,
+    vipCardBlackMat,
+    trolleyRoot,
+    trolleyGoldTrim,
+    trolleyHandsMesh,
+    trolleyCashInst,
+    TROLLEY_MAX_BUNDLES,
+    forkliftRoot,
+    forkliftHandsMesh,
+    palletCashInst,
+    PALLET_MAX_BUNDLES,
+    leftGadgetRoot,
+    scannerGroup,
+    scannerBeamMat,
+    turboCoilGroup,
+    turboCoilMat,
+    turboOverclockRing,
+    phoneGroup,
     applyBillStyle,
   };
 }
@@ -459,7 +1176,7 @@ export function createPlayerController(camera) {
     pitch = THREE.MathUtils.clamp(pitch - clampedDy * sensitivity, -1.3, 1.3);
   }
 
-  function resolveMovement(prevX, prevZ) {
+  function resolveMovement(prevX, prevZ, dynamicState = null) {
     surface = resolvePlayerSurfaceMovement(
       pos,
       surface,
@@ -467,6 +1184,7 @@ export function createPlayerController(camera) {
       prevZ,
       WORLD_CONFIG,
       escalatorObstacles,
+      dynamicState,
     );
   }
 
@@ -508,20 +1226,20 @@ export function createPlayerController(camera) {
     }
 
     // 4. Versteckte Geheimkammer-Slotmachine & Mall-Kaufvertrag-Pult hinter dem Huebenthaler-Poster!
+    //    Bei Überlappung gewinnt das nähere Objekt.
     const sz = WORLD_CONFIG.slotZone;
-    if (Math.abs(pos.y - sz.y) < 1.6) {
-      const dist = Math.hypot(pos.x - sz.x, pos.z - sz.z);
-      if (dist <= sz.radius) {
-        return { type: 'slotmachine', id: 'slotmachine' };
-      }
-    }
-
     const dz = WORLD_CONFIG.secretDealZone;
-    if (dz && Math.abs(pos.y - dz.y) < 1.6) {
-      const dist = Math.hypot(pos.x - dz.x, pos.z - dz.z);
-      if (dist <= dz.radius) {
+    const slotDist =
+      sz && Math.abs(pos.y - sz.y) < 1.6 ? Math.hypot(pos.x - sz.x, pos.z - sz.z) : Infinity;
+    const dealDist =
+      dz && Math.abs(pos.y - dz.y) < 1.6 ? Math.hypot(pos.x - dz.x, pos.z - dz.z) : Infinity;
+    const inSlot = sz && slotDist <= sz.radius;
+    const inDeal = dz && dealDist <= dz.radius;
+    if (inSlot || inDeal) {
+      if (inDeal && (!inSlot || dealDist < slotDist)) {
         return { type: 'secretDeal', id: 'secretDeal' };
       }
+      return { type: 'slotmachine', id: 'slotmachine' };
     }
 
     // 5. Any of the 7 Shops
@@ -537,9 +1255,101 @@ export function createPlayerController(camera) {
     return null;
   }
 
+  let equipMode = 'hand';
+
+  function syncEquipment(permUpgrades, buffs, action, dt, isMoving, swayX, swayY, thrust) {
+    const p = permUpgrades ?? {};
+    const hasForklift = (p.forkliftPallet ?? 0) >= 1;
+    const hasTrolley = !hasForklift && (p.moneyTrolley ?? 0) >= 1;
+    equipMode = hasForklift ? 'forklift' : hasTrolley ? 'trolley' : 'hand';
+
+    hand.handRoot.visible = equipMode === 'hand';
+    hand.trolleyRoot.visible = equipMode === 'trolley';
+    hand.forkliftRoot.visible = equipMode === 'forklift';
+
+    const isGolden = (p.hyperHands ?? 0) >= 1;
+    const skinMat = isGolden ? hand.goldSkinMat : hand.normalSkinMat;
+    hand.skinMesh.material = skinMat;
+    hand.trolleyHandsMesh.material = skinMat;
+    hand.forkliftHandsMesh.material = skinMat;
+
+    const hasTray = (p.capacity ?? 0) >= 1;
+    hand.backpackTrayMesh.visible = hasTray;
+    if (hasTray) {
+      hand.stackGroup.position.set(0, 0.034, -0.036);
+      hand.vipCardMesh.position.set(-0.155, 0.022, -0.055);
+    } else {
+      hand.stackGroup.position.set(0, -0.014, -0.015);
+      hand.vipCardMesh.position.set(-0.11, -0.005, -0.07);
+    }
+    const hasBlackCard = (p.blackCard ?? 0) >= 1;
+    const hasCashbackCard = (p.cashbackCard ?? 0) >= 1;
+    hand.vipCardMesh.visible = hasBlackCard || hasCashbackCard;
+    hand.vipCardMesh.material = hasBlackCard ? hand.vipCardBlackMat : hand.vipCardEmeraldMat;
+    hand.trolleyGoldTrim.visible = (p.moneyTrolley ?? 0) >= 3;
+
+    // Linke Gadgets
+    const hasScanner = (p.expressScanner ?? 0) >= 1;
+    hand.scannerGroup.visible = hasScanner;
+    if (hasScanner) {
+      const scanning = action === 'spend';
+      hand.scannerBeamMat.opacity = scanning ? 0.88 : 0.18;
+      hand.scannerBeamMat.color.set(scanning ? '#ef4444' : '#4ade80');
+    }
+
+    const hasTurbo = (p.turboSkill ?? 0) >= 1;
+    hand.turboCoilGroup.visible = hasTurbo;
+    hand.turboOverclockRing.visible = hasTurbo && (p.turboOverclock ?? 0) >= 1;
+    if (hasTurbo) {
+      const turboOn = (buffs?.turboActiveTimer ?? 0) > 0;
+      hand.turboCoilGroup.rotation.z += dt * (turboOn ? 12 : 2.2);
+      hand.turboCoilMat.emissive.set(turboOn ? '#f97316' : '#0284c7');
+      hand.turboCoilMat.emissiveIntensity = turboOn ? 2.8 : 1.05;
+    }
+
+    const hasPhone = (p.mobileBanking ?? 0) >= 1;
+    const showMountedPhone = hasPhone && equipMode !== 'hand';
+    hand.phoneGroup.visible = showMountedPhone;
+    if (showMountedPhone) {
+      if (equipMode === 'trolley') {
+        hand.phoneGroup.position.set(0.02 + swayX * 0.6, -0.14 - swayY * 0.6, -0.72 - thrust * 0.6);
+        hand.phoneGroup.rotation.set(-0.32, -0.06, 0.02);
+      } else {
+        hand.phoneGroup.position.set(0.02 + swayX * 0.6, -0.12 - swayY * 0.6, -0.76 - thrust * 0.6);
+        hand.phoneGroup.rotation.set(-0.28, -0.06, 0.02);
+      }
+    }
+
+    // Positionen & sanftes Schiebe-/Lauf-Wippen
+    hand.handRoot.position.set(0.42 + swayX, -0.35 - swayY + thrust * 0.35, -0.74 - thrust);
+    hand.handRoot.rotation.set(
+      0.18 + (action === 'spend' ? -0.14 : 0),
+      -0.26,
+      0.06 + swayX * 1.4,
+    );
+    hand.trolleyRoot.position.set(swayX * 0.6, -0.5 - swayY * 0.65, -0.96 - thrust * 0.75);
+    hand.trolleyRoot.rotation.set(0.08 + (action === 'spend' ? 0.06 : 0), -swayX * 0.8, swayX * 0.45);
+    hand.forkliftRoot.position.set(swayX * 0.5, -0.52 - swayY * 0.55, -1.04 - thrust * 0.65);
+    hand.forkliftRoot.rotation.set(0.07 + (action === 'spend' ? 0.05 : 0), -swayX * 0.6, swayX * 0.35);
+    hand.leftGadgetRoot.position.set(
+      -0.47 - swayX * 0.55,
+      -0.39 - swayY * 0.65 + thrust * 0.2,
+      -0.78 - thrust * 0.45,
+    );
+  }
+
   function update(
     dt,
-    { permUpgrades, buffs = null, billSizeLevel, carriedCash, maxCapacity, activeAction },
+    {
+      permUpgrades,
+      buffs = null,
+      billSizeLevel,
+      carriedCash,
+      maxCapacity,
+      activeAction,
+      shopAutomation = null,
+      unlockedShopIds = null,
+    },
   ) {
     const moveZ = THREE.MathUtils.clamp(
       (keys.forward ? 1 : 0) - (keys.backward ? 1 : 0) + virtualInput.moveZ,
@@ -574,14 +1384,14 @@ export function createPlayerController(camera) {
       playerVz = (rawZ / len) * speed;
     }
 
-    // Gegenläufige Rolltreppen-Physik mit weichem Einstiegs-Puffer (man ist am unteren/oberen Ende NIE gefangen!)
+    // Gegenläufige Rolltreppen-Physik mit weichem Einstiegs-Puffer (nur am Einstieg, am Ausstieg voller Schub!)
     let conveyorVz = getEscalatorConveyorVz(surface, permUpgrades);
     if (conveyorVz !== 0) {
       const distFromBottom = WORLD_CONFIG.rampStartZ - pos.z;
       const distFromTop = pos.z - WORLD_CONFIG.rampEndZ;
-      const nearEdge = Math.min(distFromBottom, distFromTop);
-      if (nearEdge < 1.35) {
-        const rampIn = THREE.MathUtils.clamp(nearEdge / 1.35, 0, 1);
+      const distFromEntry = conveyorVz < 0 ? distFromBottom : distFromTop;
+      if (distFromEntry < 1.35) {
+        const rampIn = THREE.MathUtils.clamp(distFromEntry / 1.35, 0, 1);
         // Wer am Einstieg sofort rückwärts/entgegensteuert, kommt ohne Sog direkt runter!
         if (Math.abs(playerVz) > 0.25 && Math.sign(playerVz) !== Math.sign(conveyorVz)) {
           conveyorVz = 0;
@@ -598,7 +1408,7 @@ export function createPlayerController(camera) {
       const prevZ = pos.z;
       pos.x += totalVx * dt;
       pos.z += totalVz * dt;
-      resolveMovement(prevX, prevZ);
+      resolveMovement(prevX, prevZ, { permUpgrades, shopAutomation, unlockedShopIds });
     }
 
     if (isMoving) {
@@ -610,11 +1420,9 @@ export function createPlayerController(camera) {
     const bobY = isMoving ? Math.sin(bobTimer) * 0.045 : 0;
     syncCamera(bobY);
 
-    // Animate First-Person hand & growing cash stack (1 Draw Call via InstancedMesh!)
+    // Animate First-Person equipment (hand / shopping cart / pallet jack + left gadgets)
     hand.applyBillStyle(billSizeLevel);
     const fillRatio = maxCapacity > 0 ? THREE.MathUtils.clamp(carriedCash / maxCapacity, 0, 1) : 0;
-    const visibleCount = carriedCash > 0.01 ? Math.max(1, Math.ceil(fillRatio * MAX_STACK_BUNDLES)) : 0;
-    hand.stackInstanced.count = visibleCount;
 
     if (activeAction === 'spend' || activeAction === 'pickup') {
       actionPulse += dt * 16;
@@ -626,23 +1434,50 @@ export function createPlayerController(camera) {
     const swayY = isMoving ? Math.abs(Math.sin(bobTimer * 0.5)) * 0.016 : 0;
     const thrust = activeAction ? Math.sin(actionPulse) * 0.032 : 0;
 
-    hand.handRoot.position.set(0.42 + swayX, -0.35 - swayY + thrust * 0.35, -0.74 - thrust);
-    hand.handRoot.rotation.set(
-      0.18 + (activeAction === 'spend' ? -0.14 : 0),
-      -0.26,
-      0.06 + swayX * 1.4,
-    );
+    syncEquipment(permUpgrades, buffs, activeAction, dt, isMoving, swayX, swayY, thrust);
+
+    const hasCash = carriedCash > 0.01;
+    hand.stackInstanced.count =
+      equipMode === 'hand' && hasCash ? Math.max(1, Math.ceil(fillRatio * MAX_STACK_BUNDLES)) : 0;
+    hand.trolleyCashInst.count =
+      equipMode === 'trolley' && hasCash
+        ? Math.max(1, Math.ceil(fillRatio * hand.TROLLEY_MAX_BUNDLES))
+        : 0;
+    hand.palletCashInst.count =
+      equipMode === 'forklift' && hasCash
+        ? Math.max(1, Math.ceil(fillRatio * hand.PALLET_MAX_BUNDLES))
+        : 0;
 
     return detectActiveZone();
   }
 
   function getHandWorldPosition(targetVec = new THREE.Vector3()) {
-    hand.handRoot.getWorldPosition(targetVec);
+    const activeTarget =
+      equipMode === 'forklift'
+        ? hand.forkliftRoot
+        : equipMode === 'trolley'
+          ? hand.trolleyRoot
+          : hand.handRoot;
+    activeTarget.getWorldPosition(targetVec);
     return targetVec;
   }
 
   function setHandVisible(visible) {
-    hand.handRoot.visible = Boolean(visible);
+    hand.equipRoot.visible = Boolean(visible);
+  }
+
+  function getEquipmentState() {
+    return {
+      mode: equipMode,
+      backpackTray: hand.backpackTrayMesh.visible,
+      vipCard: hand.vipCardMesh.visible,
+      goldenHands: hand.skinMesh.material === hand.goldSkinMat,
+      trolleyGoldTrim: hand.trolleyGoldTrim.visible,
+      phone: hand.phoneGroup.visible,
+      scanner: hand.scannerGroup.visible,
+      turboCoil: hand.turboCoilGroup.visible,
+      turboOverclock: hand.turboOverclockRing.visible,
+    };
   }
 
   resetToSpawn();
@@ -673,5 +1508,6 @@ export function createPlayerController(camera) {
     detectActiveZone,
     getHandWorldPosition,
     setHandVisible,
+    getEquipmentState,
   };
 }

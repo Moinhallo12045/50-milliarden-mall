@@ -99,6 +99,12 @@
   user-select: none;
 }
 
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 html,
 body {
   margin: 0;
@@ -178,15 +184,12 @@ body.virtual-cursor-active * {
 /* Hover-Spiegelung für den virtuellen In-Game-Cursor */
 button.vc-hover:not(:disabled):not(.skill-node),
 .btn.vc-hover:not(:disabled),
-.icon-btn.vc-hover:not(:disabled),
 .modal-tab-btn.vc-hover:not(:disabled),
-.tree-focus-btn.vc-hover:not(:disabled),
 .shop-stage-btn.vc-hover:not(:disabled),
 .crew-role-pill.vc-hover:not(:disabled),
 .slot-bet-btn.vc-hover:not(:disabled),
-.title-tip-box.vc-hover,
-.save-slot-card.vc-hover,
-.relic-card.vc-hover {
+.title-tip-plaque.vc-hover,
+.save-slot-card.vc-hover {
   filter: brightness(1.08);
   transform: translateY(-1px);
   box-shadow: 0 0 0 2px rgba(229, 185, 92, 0.65), 0 6px 16px rgba(0, 0, 0, 0.22);
@@ -421,28 +424,53 @@ button.vc-hover:not(:disabled):not(.skill-node),
   inset: 0;
   pointer-events: none;
   z-index: 4;
-  animation: policeFlash 0.65s infinite alternate;
+  overflow: hidden;
 }
 
-.police-vignette.intense {
-  animation: policeFlashIntense 0.24s infinite alternate;
+.police-vignette::before,
+.police-vignette::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: opacity;
 }
 
-@keyframes policeFlash {
+.police-vignette::before {
+  box-shadow: inset 0 0 110px rgba(185, 28, 28, 0.65);
+  animation: policeOpacityA 0.65s infinite alternate;
+}
+
+.police-vignette::after {
+  box-shadow: inset 0 0 110px rgba(29, 78, 216, 0.56);
+  animation: policeOpacityB 0.65s infinite alternate;
+}
+
+.police-vignette.intense::before {
+  box-shadow: inset 0 0 180px rgba(220, 38, 38, 0.85);
+  animation-duration: 0.24s;
+}
+
+.police-vignette.intense::after {
+  box-shadow: inset 0 0 180px rgba(37, 99, 235, 0.82);
+  animation-duration: 0.24s;
+}
+
+@keyframes policeOpacityA {
   0% {
-    box-shadow: inset 0 0 110px rgba(185, 28, 28, 0.62);
+    opacity: 1;
   }
   100% {
-    box-shadow: inset 0 0 110px rgba(29, 78, 216, 0.52);
+    opacity: 0;
   }
 }
 
-@keyframes policeFlashIntense {
+@keyframes policeOpacityB {
   0% {
-    box-shadow: inset 0 0 180px rgba(220, 38, 38, 0.85);
+    opacity: 0;
   }
   100% {
-    box-shadow: inset 0 0 180px rgba(37, 99, 235, 0.82);
+    opacity: 1;
   }
 }
 
@@ -500,7 +528,7 @@ button.vc-hover:not(:disabled):not(.skill-node),
   padding: 7px 11px;
   box-shadow: var(--shadow-card);
   color: var(--ink);
-  contain: layout style;
+  contain: layout style paint;
 }
 
 .hud-top-left {
@@ -619,9 +647,11 @@ button.vc-hover:not(:disabled):not(.skill-node),
 
 .progress-fill {
   height: 100%;
-  width: 0%;
+  width: 100%;
   border-radius: 999px;
-  transition: width 0.1s linear;
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
 }
 
 .goal-fill {
@@ -778,6 +808,7 @@ button.vc-hover:not(:disabled):not(.skill-node),
   padding: 8px 14px;
   text-align: center;
   box-shadow: var(--shadow-card);
+  contain: layout style paint;
 }
 
 .prompt-pill.locked {
@@ -812,9 +843,12 @@ button.vc-hover:not(:disabled):not(.skill-node),
 
 .prompt-bar {
   height: 100%;
-  width: 0%;
+  width: 100%;
   background: linear-gradient(90deg, var(--emerald), var(--brass-bright));
   border-radius: 999px;
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
 }
 
 /* Schlanke Bottom Cards */
@@ -1005,7 +1039,8 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  z-index: 25;
+  z-index: 75;
+  pointer-events: none;
   align-items: center;
 }
 
@@ -2632,7 +2667,9 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  overflow: hidden;
+  overflow-y: auto;
+  max-height: min(46vh, 340px);
+  padding-right: 2px;
 }
 
 .feedback-empty-box {
@@ -3003,22 +3040,31 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
+  gap: 6px;
+}
+
+.save-slot-top-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
 }
 
 .save-slot-name {
   font-size: 12px;
   font-weight: 900;
   color: var(--ink);
+  white-space: nowrap;
 }
 
 .save-slot-pill {
   font-size: 9.5px;
   font-weight: 800;
-  padding: 1px 5px;
+  padding: 2px 6px;
   border-radius: 999px;
   background: var(--emerald-fill);
   color: #f7f3e8;
+  line-height: 1.1;
 }
 
 .save-slot-meta {
@@ -3036,17 +3082,28 @@ kbd {
 }
 
 .save-slot-wipe-btn {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  border: 1px solid transparent;
-  background: transparent;
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--border-paper) 80%, transparent);
+  background: color-mix(in srgb, var(--paper) 70%, transparent);
   color: var(--ink-muted);
   border-radius: 6px;
-  font-size: 11px;
+  font-size: 10px;
+  font-weight: 800;
   line-height: 1;
-  padding: 2px 5px;
+  min-width: 22px;
+  height: 20px;
+  padding: 2px 4px;
   cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.save-slot-wipe-btn svg {
+  display: block;
+  width: 13px;
+  height: 13px;
 }
 
 .save-slot-wipe-btn:hover,
@@ -3054,6 +3111,10 @@ kbd {
   background: rgba(185, 28, 28, 0.16);
   border-color: rgba(185, 28, 28, 0.55);
   color: var(--crimson);
+}
+
+.save-slot-wipe-btn.armed {
+  padding: 2px 6px;
 }
 
 /* Euro-Scheinfarben-Swatch für HUD-Badge & Sammel-Buch */
@@ -3103,6 +3164,25 @@ kbd {
 /* Erst-Event-Pause-Modal */
 .event-modal {
   max-width: 500px;
+}
+
+.event-modal-wide {
+  max-width: 720px;
+  width: min(720px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+}
+
+.event-modal-cards {
+  margin: 0 0 14px;
+}
+
+.event-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .event-modal-head {
@@ -3245,7 +3325,7 @@ kbd {
 
 .setting-buttons-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 8px;
   margin-top: 8px;
 }
@@ -3344,7 +3424,7 @@ kbd {
 
 .crew-role-pills {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 4px;
 }
 
@@ -3404,8 +3484,9 @@ kbd {
 }
 
 .touch-look-pad {
-  position: absolute;
+  position: fixed;
   inset: 0;
+  z-index: 9;
   pointer-events: auto;
   touch-action: none;
 }
@@ -3717,7 +3798,7 @@ kbd {
   width: 112px;
   padding: 2px 6px;
   border-radius: 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-paper);
   background: var(--paper);
   color: var(--ink);
   font-size: 12px;
@@ -3912,10 +3993,6 @@ body.touch-active .hud-bottom-center {
     width: 102px;
     height: 102px;
   }
-  .touch-btn-interact {
-    width: 58px;
-    height: 58px;
-  }
 }
 
 /* Skilltree-Modal: Board schrumpft flexibel, Fußzeile (Run starten) bleibt immer sichtbar */
@@ -3938,4 +4015,223 @@ body.touch-active .hud-bottom-center {
   bottom: 0;
   padding-top: 6px;
   z-index: 3;
+}
+
+/* =========================================================================
+   ERSTSTART-BRIEFING & SKILLTREE-FÜHRUNG
+   ========================================================================= */
+.modal-guide {
+  width: min(680px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.guide-step-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.guide-lead {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.48;
+  color: var(--ink-soft);
+}
+
+.guide-goal-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.guide-goal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 11px;
+  background: var(--paper-alt);
+  border: 1.5px solid var(--border-paper);
+  font-size: 12.5px;
+  line-height: 1.42;
+  color: var(--ink-soft);
+}
+
+.guide-goal-card strong {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.guide-goal-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--emerald-fill);
+  color: #f7f3e8;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.guide-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.guide-ctrl-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--paper-alt);
+  border: 1px solid var(--border-paper);
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.guide-ctrl-item kbd {
+  flex-shrink: 0;
+  min-width: 44px;
+  text-align: center;
+}
+
+.guide-modal-foot,
+.tour-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tour-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.guide-step-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.guide-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink-muted) 42%, transparent);
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+
+.guide-dot.active {
+  background: var(--brass-bright);
+  transform: scale(1.25);
+}
+
+.skilltree-tour-card {
+  position: fixed;
+  z-index: 68;
+  pointer-events: auto;
+  width: min(390px, calc(100vw - 24px));
+  padding: 14px 16px;
+  border-radius: 13px;
+  background: linear-gradient(180deg, var(--paper) 0%, var(--paper-alt) 100%);
+  color: var(--ink);
+  border: 2px solid var(--brass-bright);
+  box-shadow:
+    inset 0 0 0 3px var(--paper),
+    inset 0 0 0 4px var(--border-brass),
+    0 18px 42px rgba(0, 0, 0, 0.52);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  right: 26px;
+  bottom: 24px;
+}
+
+.skilltree-tour-card[data-tour-step='0'] {
+  top: 168px;
+  right: 28px;
+  bottom: auto;
+}
+
+.skilltree-tour-card[data-tour-step='1'] {
+  left: 28px;
+  right: auto;
+  bottom: 92px;
+}
+
+.skilltree-tour-card[data-tour-step='2'] {
+  right: 28px;
+  bottom: 185px;
+}
+
+.skilltree-tour-card[data-tour-step='3'] {
+  top: 235px;
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  transform: translateX(-50%);
+}
+
+.tour-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tour-card-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.tour-card-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.46;
+  color: var(--ink-soft);
+}
+
+.tour-highlight {
+  position: relative;
+  z-index: 45 !important;
+  border-radius: 12px;
+  box-shadow: 0 0 0 3px var(--brass-bright), 0 0 26px color-mix(in srgb, var(--brass-bright) 68%, transparent) !important;
+  outline: 2px solid color-mix(in srgb, var(--brass-bright) 85%, white);
+  outline-offset: 2px;
+}
+
+@media (max-width: 720px), (max-height: 640px) {
+  .skilltree-tour-card,
+  .skilltree-tour-card[data-tour-step='0'],
+  .skilltree-tour-card[data-tour-step='1'],
+  .skilltree-tour-card[data-tour-step='2'],
+  .skilltree-tour-card[data-tour-step='3'] {
+    top: auto;
+    left: 12px;
+    right: 12px;
+    bottom: 14px;
+    transform: none;
+    width: auto;
+  }
+}
+
+@media (max-width: 720px) {
+  .guide-goal-grid,
+  .guide-controls-grid {
+    grid-template-columns: 1fr;
+  }
 }

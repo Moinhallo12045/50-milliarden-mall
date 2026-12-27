@@ -19,12 +19,13 @@ const WEB_URL = 'https://moinhallo12045.github.io/50-milliarden-mall/';
 
 function formatDisplayVersion(rawTag) {
   const cleaned = String(rawTag || '').trim().replace(/^v/i, '');
-  const parts = cleaned.split('.').map((p) => Number.parseInt(p, 10));
-  if (parts.some((n) => !Number.isFinite(n))) return cleaned;
+  const [core, suffix = ''] = cleaned.split(/(?=[-+])/);
+  if (!/^\d+(?:\.\d+){1,3}$/.test(core)) return cleaned;
+  const parts = core.split('.').map((p) => Number.parseInt(p, 10));
   while (parts.length > 2 && parts[parts.length - 1] === 0) {
     parts.pop();
   }
-  return parts.join('.');
+  return `${parts.join('.')}${suffix}`;
 }
 
 function extractChangelogSection(changelogText, rawTag) {
@@ -62,6 +63,9 @@ export function buildReleaseNotes({ tag, prevTag = '', includeChecksums = true }
     ? fs.readFileSync(changelogPath, 'utf8')
     : '';
   const section = extractChangelogSection(changelogText, cleanTag);
+  if (!section) {
+    console.warn(`[build-release-notes] Warnung: Kein CHANGELOG-Abschnitt für ${cleanTag} gefunden.`);
+  }
 
   const dl = (file) => `[${file}](https://github.com/${REPO}/releases/download/${cleanTag}/${file})`;
 

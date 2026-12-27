@@ -109,9 +109,19 @@ function readExistingTotalProcessed() {
 function readAppVersion() {
   try {
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-    return pkg.version || '3.7.0';
+    return pkg.version || '3.14.0';
   } catch {
-    return '3.7.0';
+    return '3.14.0';
+  }
+}
+
+function readExistingAppVersion() {
+  try {
+    const content = fs.readFileSync(creditsPath, 'utf8');
+    const match = content.match(/appVersion:\s*['"]([^'"]+)['"]/);
+    return match ? match[1] : '';
+  } catch {
+    return '';
   }
 }
 
@@ -174,16 +184,27 @@ function syncTokenStats() {
   const totalBilledTokens = stats.inputTokens + stats.outputTokens;
   const totalProcessedTokens = totalBilledTokens + stats.cacheReadTokens;
   const subagentsUsed = subagentIds.size;
+  const appVersion = readAppVersion();
   const existingTotal = readExistingTotalProcessed();
+  const existingVersion = readExistingAppVersion();
 
   if (totalProcessedTokens < existingTotal) {
-    console.log(
-      `[sync-tokens] Lokaler Stand (${totalProcessedTokens}) kleiner als bisheriger (${existingTotal}) – übersprungen.`,
-    );
+    if (existingVersion && existingVersion !== appVersion && fs.existsSync(creditsPath)) {
+      const currentContent = fs.readFileSync(creditsPath, 'utf8');
+      const nextContent = currentContent.replace(
+        /appVersion:\s*['"][^'"]+['"]/,
+        `appVersion: ${JSON.stringify(appVersion)}`,
+      );
+      fs.writeFileSync(creditsPath, nextContent, 'utf8');
+      console.log(`[sync-tokens] Version auf ${appVersion} aktualisiert (Token-Stand unverändert).`);
+    } else {
+      console.log(
+        `[sync-tokens] Lokaler Stand (${totalProcessedTokens}) kleiner als bisheriger (${existingTotal}) – übersprungen.`,
+      );
+    }
     return;
   }
 
-  const appVersion = readAppVersion();
   const updatedAt = new Date().toISOString().slice(0, 10);
   const output = `/**
  * Echte kumulative Token-Statistik aus den Antigravity-Session-Logs
@@ -197,8 +218,8 @@ export const CREDITS_TOKEN_STATS = {
   totalProcessedTokens: ${totalProcessedTokens},
   agentTurns: ${stats.agentTurns},
   subagentsUsed: ${subagentsUsed},
-  appVersion: '${appVersion}',
-  updatedAt: '${updatedAt}',
+  appVersion: ${JSON.stringify(appVersion)},
+  updatedAt: ${JSON.stringify(updatedAt)},
 };
 `;
 

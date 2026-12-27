@@ -1,12 +1,15 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   BELT_NETWORK_LAYOUT,
   JUNCTION_HALF,
   buildRibbonStripGeometry,
   computeJunctionOpenSides,
+  createAutomationSystem,
   subdivideRoundedPath,
 } from '../src/automation.js';
-import { WORLD_CONFIG } from '../src/world.js';
+import { createPlayerController } from '../src/player.js';
+import { WORLD_CONFIG, buildMallWorld } from '../src/world.js';
 import {
   detectDeviceProfile,
   isDocumentFullscreen,
@@ -251,5 +254,178 @@ describe('Geräte-Weiche (Phone / Tablet / Desktop) & abgerundete Fließband-Kur
       east: false,
       west: false,
     });
+  });
+
+  it('schaltet sichtbare 3D-Upgrades in Player-Ausrüstung, Automatisierung & Welt sauber um', () => {
+    const origDocument = globalThis.document;
+    const origImage = globalThis.Image;
+    const origWindow = globalThis.window;
+    const fakeCtx = new Proxy(
+      {},
+      {
+        get: (_, k) => {
+          if (k === 'measureText') return () => ({ width: 50 });
+          if (k === 'createLinearGradient' || k === 'createRadialGradient') {
+            return () => ({ addColorStop() {} });
+          }
+          return () => {};
+        },
+      },
+    );
+    globalThis.document = {
+      createElement: () => ({ width: 256, height: 256, getContext: () => fakeCtx }),
+    };
+    globalThis.Image = class {
+      set src(_) {}
+    };
+    globalThis.window = { devicePixelRatio: 1 };
+
+    try {
+      // 1) Player First-Person-Ausrüstung: Hand -> Einkaufswagen -> Hubwagen + Gadgets
+      const camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.1, 185);
+      const player = createPlayerController(camera);
+
+      player.update(0.016, {
+        permUpgrades: {},
+        billSizeLevel: 0,
+        carriedCash: 100,
+        maxCapacity: 500,
+        activeAction: null,
+      });
+      expect(player.getEquipmentState()).toMatchObject({
+        mode: 'hand',
+        backpackTray: false,
+        vipCard: false,
+        goldenHands: false,
+        phone: false,
+        scanner: false,
+        turboCoil: false,
+      });
+
+      // Im Hand-Modus bleibt die linke Hand frei (Smartphone erscheint erst am Einkaufswagen/Hubwagen)
+      player.update(0.016, {
+        permUpgrades: { mobileBanking: 1 },
+        billSizeLevel: 0,
+        carriedCash: 100,
+        maxCapacity: 500,
+        activeAction: null,
+      });
+      expect(player.getEquipmentState()).toMatchObject({
+        mode: 'hand',
+        phone: false,
+      });
+
+      player.update(0.016, {
+        permUpgrades: {
+          capacity: 2,
+          moneyTrolley: 3,
+          autoInteract: 1,
+          bulkScoop: 1,
+          mobileBanking: 1,
+          expressScanner: 1,
+          turboSkill: 1,
+          turboOverclock: 1,
+          cashbackCard: 1,
+        },
+        buffs: { turboActiveTimer: 2 },
+        billSizeLevel: 2,
+        carriedCash: 500,
+        maxCapacity: 1000,
+        activeAction: 'spend',
+      });
+      expect(player.getEquipmentState()).toMatchObject({
+        mode: 'trolley',
+        backpackTray: true,
+        vipCard: true,
+        trolleyGoldTrim: true,
+        goldenHands: false,
+        phone: true,
+        scanner: true,
+        turboCoil: true,
+        turboOverclock: true,
+      });
+
+      player.update(0.016, {
+        permUpgrades: {
+          forkliftPallet: 1,
+          hyperHands: 1,
+          blackCard: 1,
+          mobileBanking: 1,
+        },
+        billSizeLevel: 4,
+        carriedCash: 900,
+        maxCapacity: 1000,
+        activeAction: 'pickup',
+      });
+      expect(player.getEquipmentState()).toMatchObject({
+        mode: 'forklift',
+        goldenHands: true,
+        vipCard: true,
+        phone: true,
+      });
+
+      // 2) Automatisierungs-Stufen (Trichter Lv. 1-5, Zubringer, Puffer, Auto-Kasse, Drohnen, Turbo-Rohrpost)
+      const scene = new THREE.Scene();
+      const auto = createAutomationSystem(scene);
+      const shopAutomation = {
+        kiosk: { stage1Level: 1, bufferLevel: 5, stage2Level: 5, stage3Level: 5 },
+      };
+      const baseStats = {
+        beltsActive: true,
+        elevatorActive: true,
+        fullAutoInfra: true,
+        fullAutoActive: true,
+        quantumActive: true,
+        speedMult: 2.0,
+        funnelBufferCap: 5000,
+      };
+      for (const lv of [1, 2, 4, 5]) {
+        expect(() =>
+          auto.update(0.05, {
+            stats: baseStats,
+            unlockedShopIds: ['kiosk'],
+            billSizeLevel: 2,
+            activeZoneId: 'belt',
+            spentThisTick: 100,
+            shopAutomation,
+            shopBuffers: { kiosk: 2000 },
+            funnelBuffer: 1200,
+            permUpgrades: {
+              conveyorEG: lv,
+              moneyElevator: 1,
+              fullAutomation: 1,
+              funnelFeeder: lv,
+              logisticsSpeed: lv,
+              logisticsCapacity: lv,
+            },
+          }),
+        ).not.toThrow();
+      }
+      expect(() => auto.reset()).not.toThrow();
+
+      // 3) Welt-Upgrades (Rolltreppen-Express, Pylonen, Straßen-Absperrung)
+      const world = buildMallWorld(new THREE.Scene());
+      expect(world.getUpgradeVisualState()).toEqual({
+        escalatorExpress: false,
+        policeCones: false,
+        trafficJamBarrier: false,
+      });
+      world.syncPermUpgrades({ escalatorExpress: 1, policeDelay: 1, trafficJam: 1 });
+      expect(world.getUpgradeVisualState()).toEqual({
+        escalatorExpress: true,
+        policeCones: true,
+        trafficJamBarrier: true,
+      });
+      world.syncPermUpgrades({});
+      expect(world.getUpgradeVisualState()).toEqual({
+        escalatorExpress: false,
+        policeCones: false,
+        trafficJamBarrier: false,
+      });
+    } finally {
+      globalThis.document = origDocument;
+      globalThis.Image = origImage;
+      globalThis.window = origWindow;
+    }
   });
 });

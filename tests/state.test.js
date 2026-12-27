@@ -14,9 +14,11 @@ import {
   TRAFFIC_JAM_DELAY_PER_LEVEL,
   calculateLegacyV4Invested,
   calculateTotalInvested,
+  getFunnelBufferCapacity,
   getFunnelFeederShare,
   getFunnelUnloadRate,
   getShopAutoStageCost,
+  getShopBufferCapacity,
   getUpgradeCost,
 } from '../src/economy.js';
 import {
@@ -392,6 +394,54 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
     expect(gs.run.shopBuffers.kiosk).toBe(0); // Kiosk hat aktive Stufe 3 -> übersprungen
     expect(gs.run.shopBuffers.sneaker).toBeCloseTo(expectedFeederTotal / 2, 4);
     expect(gs.run.shopBuffers.supercar).toBeCloseTo(expectedFeederTotal / 2, 4);
+  });
+
+  it('stores overflow in funnelBuffer when shop buffers are full and drains it automatically', () => {
+    const storage = createMemoryStorage();
+    const gs = createGameState(storage);
+    gs.startNewRun();
+    gs.spendBotCashAtShop('kiosk', 10_000_000);
+    expect(gs.buyPermUpgrade('conveyorEG').ok).toBe(true);
+
+    const kioskShop = SHOPS.find((s) => s.id === 'kiosk');
+    const kioskCap = getShopBufferCapacity(kioskShop, 1, gs.meta.permUpgrades, 0);
+    const funnelCap = getFunnelBufferCapacity(gs.meta.permUpgrades);
+    const rate = getFunnelUnloadRate(gs.meta.permUpgrades);
+    expect(funnelCap).toBeGreaterThan(0);
+
+    // Kiosk-Puffer randvoll -> Einwurf am Trichter landet vollständig im Trichter-Puffer
+    gs.run.shopBuffers.kiosk = kioskCap;
+    gs.run.carriedCash = rate * 2;
+    const storeRes = gs.autoUnloadAtBelt(1.0);
+    expect(storeRes.transferredToShops).toBe(0);
+    expect(storeRes.storedInFunnel).toBeCloseTo(rate, 4);
+    expect(storeRes.transferred).toBeCloseTo(rate, 4);
+    expect(storeRes.shopsFull).toBe(true);
+    expect(storeRes.funnelFull).toBe(false);
+    expect(storeRes.bufferFull).toBe(false);
+    expect(gs.run.funnelBuffer).toBeCloseTo(rate, 4);
+    expect(gs.run.carriedCash).toBeCloseTo(rate, 4);
+
+    // Ist der Trichter-Puffer ebenfalls voll, wird gedeckelt und funnelFull/bufferFull gesetzt
+    gs.run.funnelBuffer = funnelCap - 10;
+    gs.run.carriedCash = 500;
+    const fullRes = gs.autoUnloadAtBelt(1.0);
+    expect(fullRes.storedInFunnel).toBeCloseTo(10, 4);
+    expect(fullRes.funnelBufferAfter).toBeCloseTo(funnelCap, 4);
+    expect(fullRes.funnelFull).toBe(true);
+    expect(fullRes.bufferFull).toBe(true);
+    expect(gs.run.carriedCash).toBeCloseTo(490, 4);
+
+    // Sobald Platz im Laden-Puffer frei wird, leert spendAutomationCash den Trichter-Puffer automatisch
+    gs.run.shopBuffers.kiosk = 0;
+    const drainRes = gs.spendAutomationCash(1.0);
+    expect(drainRes.funnelDrained).toBeCloseTo(rate, 4);
+    expect(gs.run.shopBuffers.kiosk).toBeCloseTo(rate, 4);
+    expect(gs.run.funnelBuffer).toBeCloseTo(funnelCap - rate, 4);
+
+    // Ein neuer Run setzt den Trichter-Puffer sauber auf 0 zurück
+    gs.startNewRun();
+    expect(gs.run.funnelBuffer).toBe(0);
   });
 
   it('migrates signed v9 saves with stage1Level > 1 to stage1Level 1 and refunds excess cashback', () => {
@@ -816,7 +866,15 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
     gs.setMouseSensitivity(1.75);
     gs.setTheme('light');
     gs.setFpsLimit(30);
-    gs.toggleHighQuality(); // -> false
+    expect(gs.setGraphicsQuality('ultra')).toBe('ultra');
+    expect(gs.meta.graphicsQuality).toBe('ultra');
+    expect(gs.meta.highQuality).toBe(true);
+    gs.toggleHighQuality(); // -> low
+    expect(gs.meta.graphicsQuality).toBe('low');
+    expect(gs.meta.highQuality).toBe(false);
+    expect(gs.setGraphicsQuality('high')).toBe('high');
+    expect(gs.meta.highQuality).toBe(true);
+    gs.toggleHighQuality(); // -> low (for downstream slot assertions)
 
     // Slot 1 mit vollem Fortschritt befüllen
     gs.startNewRun();
@@ -960,12 +1018,151 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
     expect(botFeederRes.funnelFed).toBeCloseTo(expectedBotFeed, 4);
     expect(reloaded.run.shopBuffers.kiosk).toBeCloseTo(expectedBotFeed, 4);
 
-    // Wenn kein Puffer mehr frei ist, liefert funnelFed 0 zurück
+    // Bei vollem Laden-Puffer lagert der Trichter-Füller-Bot zuerst in den Trichter-Puffer ein
     reloaded.run.shopBuffers.kiosk = 1e15;
+    const overflowBotFeedRes = reloaded.spendAutomationCash(1.0);
+    expect(overflowBotFeedRes.funnelFed).toBeCloseTo(expectedBotFeed, 4);
+    expect(reloaded.run.funnelBuffer).toBeCloseTo(expectedBotFeed, 4);
+
+    // Wenn Laden- UND Trichter-Puffer voll sind, liefert funnelFed 0 zurück
+    reloaded.run.funnelBuffer = getFunnelBufferCapacity(reloaded.meta.permUpgrades);
     expect(reloaded.spendAutomationCash(1.0).funnelFed).toBe(0);
 
     reloaded.wipeSlot(1);
     expect(reloaded.meta.botRoles[0]).toBe('allrounder');
     expect(reloaded.meta.inputMode).toBe('touch');
+  });
+
+  it('prevents infinite cashback farming by rolling back unfinished runs on abandon or mid-run reload', () => {
+    const storage = createMemoryStorage();
+    const gs = createGameState(storage);
+
+    // 1. Regulären Ausgangsstand erzeugen (100 Cashback, capacity Lv. 1)
+    gs.startNewRun();
+    gs.spendBotCashAtShop('kiosk', 1_500); // +150 Cashback
+    gs.finishRunToPrestige('police');
+    expect(gs.meta.cashback).toBeCloseTo(150, 5);
+    expect(gs.buyPermUpgrade('capacity').ok).toBe(true); // -50 Cashback -> 100
+    expect(gs.meta.cashback).toBeCloseTo(100, 5);
+    const savedRunNum = gs.meta.runNumber;
+    const savedKk = gs.meta.kronkorken;
+
+    // 2. Laufenden Run starten, Cashback farmen, Upgrade kaufen & abbrechen -> exakt zurückgerollt!
+    gs.startNewRun();
+    expect(gs.hasActiveUnfinishedRun()).toBe(true);
+    gs.spendBotCashAtShop('kiosk', 5_000); // +500 Cashback
+    expect(gs.meta.cashback).toBeCloseTo(600, 5);
+    expect(gs.buyPermUpgrade('speed').ok).toBe(true); // -70 Cashback
+    expect(gs.meta.permUpgrades.speed).toBe(1);
+
+    gs.abandonActiveRun();
+    expect(gs.hasActiveUnfinishedRun()).toBe(false);
+    expect(gs.phase).toBe('title');
+    expect(gs.meta.cashback).toBeCloseTo(100, 5);
+    expect(gs.meta.kronkorken).toBe(savedKk);
+    expect(gs.meta.permUpgrades.speed).toBe(0);
+    expect(gs.meta.permUpgrades.capacity).toBe(1);
+    expect(gs.meta.runNumber).toBe(savedRunNum);
+
+    // 3. Simulierter App-Neustart mitten im Run (save() ohne Abschluss) -> darf kein Cashback speichern!
+    gs.startNewRun();
+    gs.spendBotCashAtShop('kiosk', 4_000); // +400 Cashback
+    expect(gs.buyPermUpgrade('speed').ok).toBe(true);
+    gs.save(); // z. B. beim Öffnen des Terminals
+
+    const reloadedMidRun = createGameState(storage);
+    expect(reloadedMidRun.tamperDetected).toBe(false);
+    expect(reloadedMidRun.meta.cashback).toBeCloseTo(100, 5);
+    expect(reloadedMidRun.meta.permUpgrades.speed).toBe(0);
+    expect(reloadedMidRun.meta.permUpgrades.capacity).toBe(1);
+
+    // 4. Regulärer Abschluss speichert alles sauber!
+    reloadedMidRun.startNewRun();
+    reloadedMidRun.spendBotCashAtShop('kiosk', 2_000); // +200 Cashback -> 300
+    reloadedMidRun.finishRunToPrestige('police');
+    expect(reloadedMidRun.hasActiveUnfinishedRun()).toBe(false);
+
+    const reloadedFinished = createGameState(storage);
+    expect(reloadedFinished.meta.cashback).toBeCloseTo(300, 5);
+    expect(reloadedFinished.meta.runNumber).toBe(savedRunNum + 1);
+  });
+
+  it('rollt discoveredShopIds bei Run-Abbruch zurück, migriert alte conveyorEG-Saves sauber, rechnet Endlos-Siege ohne Verlust ab & leert funnelBuffer bei Respec', () => {
+    // 1. discoveredShopIds-Rollback bei abandonActiveRun
+    const storage1 = createMemoryStorage();
+    const gs1 = createGameState(storage1);
+    gs1.startNewRun();
+    expect(gs1.meta.discoveredShopIds).toEqual(['kiosk']);
+    gs1.spendBotCashAtShop('kiosk', 5_000); // schaltet Sneaker frei -> discoveredShopIds enthält 'sneaker'
+    expect(gs1.meta.discoveredShopIds).toContain('sneaker');
+    gs1.abandonActiveRun();
+    expect(gs1.meta.discoveredShopIds).toEqual(['kiosk']);
+
+    // 2. Migration: v6-Save mit conveyorEG >= 1 und ohne shopAutomation setzt kiosk.stage1Level = 1 (und fehlendes highQuality -> 'high')
+    const storage2 = createMemoryStorage();
+    const legacyPerms = Object.fromEntries(PERM_UPGRADE_IDS.map((id) => [id, 0]));
+    legacyPerms.conveyorEG = 1;
+    const legacyMeta = {
+      version: 6,
+      kronkorken: 0,
+      cashback: 0,
+      runNumber: 2,
+      bestRunSpent: 10_000,
+      totalLifetimeSpent: 10_000,
+      victories: 0,
+      permUpgrades: legacyPerms,
+    };
+    storage2.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        format: 'mall50b_v3',
+        data: legacyMeta,
+        sig: computeSaveSignature(legacyMeta),
+      }),
+    );
+    const gs2 = createGameState(storage2);
+    expect(gs2.meta.shopAutomation.kiosk.stage1Level).toBe(1);
+    expect(gs2.meta.graphicsQuality).toBe('high');
+
+    // 3. Endlos-Modus nach Sieg: settleWonRun verbucht Kronkorken/Lifetime exakt einmal (auch ohne Prestige-Button)
+    const storage3 = createMemoryStorage();
+    const gs3 = createGameState(storage3);
+    gs3.startNewRun();
+    gs3.spendBotCashAtShop('kiosk', GOAL_AMOUNT);
+    expect(gs3.hasUnsettledWonRun()).toBe(true);
+    const kkBeforeSettle = gs3.meta.kronkorken;
+    const settled = gs3.settleWonRun();
+    expect(settled.settled).toBe(true);
+    expect(settled.kronkorkenEarned).toBeGreaterThan(7_000);
+    expect(gs3.meta.kronkorken).toBe(kkBeforeSettle + settled.kronkorkenEarned);
+    expect(gs3.hasUnsettledWonRun()).toBe(false);
+    // Zweiter Aufruf oder späteres finishRunToPrestige darf NICHT doppelt gutschreiben
+    const kkAfterSettle = gs3.meta.kronkorken;
+    const runNumAfterSettle = gs3.meta.runNumber;
+    expect(gs3.settleWonRun().settled).toBe(false);
+    gs3.finishRunToPrestige('victory');
+    expect(gs3.meta.kronkorken).toBe(kkAfterSettle);
+    expect(gs3.meta.runNumber).toBe(runNumAfterSettle);
+
+    // 4. Respec (außerhalb des aktiven Runs) leert funnelBuffer, sodass kein Geld im deaktivierten Trichter stecken bleibt
+    gs3.startNewRun();
+    gs3.spendBotCashAtShop('kiosk', 100_000);
+    gs3.finishRunToPrestige('police');
+    expect(gs3.buyPermUpgrade('conveyorEG').ok).toBe(true);
+    gs3.run.funnelBuffer = 500;
+    expect(gs3.respecPermUpgrades().ok).toBe(true);
+    expect(gs3.run.funnelBuffer).toBe(0);
+
+    // 5. Automatisierungs-Erst-Erklärungen werden pro Slot persistiert & beim Slot-Wipe zurückgesetzt
+    expect(gs3.hasSeenEvent('automationUnlocked')).toBe(false);
+    expect(gs3.markEventSeen('automationUnlocked')).toBe(true);
+    expect(gs3.markEventSeen('moneyElevatorUnlocked')).toBe(true);
+    expect(gs3.markEventSeen('fullAutomationUnlocked')).toBe(true);
+    const reloadedEvents = createGameState(storage3);
+    expect(reloadedEvents.hasSeenEvent('automationUnlocked')).toBe(true);
+    expect(reloadedEvents.hasSeenEvent('moneyElevatorUnlocked')).toBe(true);
+    expect(reloadedEvents.hasSeenEvent('fullAutomationUnlocked')).toBe(true);
+    reloadedEvents.wipeSlot(0);
+    expect(reloadedEvents.hasSeenEvent('automationUnlocked')).toBe(false);
   });
 });

@@ -28,17 +28,19 @@ export function isTextEditingElement(activeEl) {
  */
 export function shouldAllowPointerLock({
   phase,
+  openSubModal = null,
   useTouchControls = false,
   needsLandscape = false,
 }) {
   if (useTouchControls || needsLandscape) return false;
   if (phase === 'paused' || phase === 'title') return false;
+  if (openSubModal === 'firstRunIntro' || openSubModal === 'skilltreeTour') return false;
   return true;
 }
 
 /**
  * Prüft, ob der gestylte In-Game-Cursor angezeigt werden soll.
- * Aktiv immer bei aktivem PointerLock außerhalb von Haupt- & Pause-Menü, sofern wir nicht im freien 3D-Look sind.
+ * Aktiv immer bei aktivem PointerLock außerhalb von Haupt-, Pause-Menü & Cutscenes, sofern wir nicht im freien 3D-Look sind.
  */
 export function shouldShowVirtualCursor({
   phase,
@@ -48,7 +50,7 @@ export function shouldShowVirtualCursor({
   needsLandscape = false,
 }) {
   if (!isPointerLocked || useTouchControls || needsLandscape) return false;
-  if (phase === 'paused' || phase === 'title') return false;
+  if (phase === 'paused' || phase === 'title' || phase === 'intro' || phase === 'busted') return false;
   if (phase === 'playing' && !openSubModal) return false;
   return true;
 }
@@ -195,6 +197,15 @@ export function resolveMenuKeyAction({
     }
   }
 
+  // Bei mehrstufigen Einführungen (Erststart-Briefing & Skilltree-Führung) schalten Space & Enter weiter
+  if (
+    (openSubModal === 'firstRunIntro' || openSubModal === 'skilltreeTour') &&
+    !repeat &&
+    (code === 'Space' || code === 'Enter')
+  ) {
+    return { type: 'advanceSubModal', modal: openSubModal, preventDefault: true };
+  }
+
   // Bei offenem Erst-Event- oder Akten-Modal schließen auch Space & Enter das Modal direkt
   if (
     (openSubModal === 'event' || openSubModal === 'relicDoc') &&
@@ -204,8 +215,21 @@ export function resolveMenuKeyAction({
     return { type: 'closeSubModal', modal: openSubModal, preventDefault: true };
   }
 
-  // Bei offenem Untermenü keine Spiel-Hotkeys (U / Tab / F / Q / M / WASD) durchreichen!
+  // Bei offenem Untermenü keine Spiel-Hotkeys durchreichen – Ausnahme: Skilltree-Führung sperrt niemals das Verlassen per [U]/[Tab]/[F]
   if (openSubModal) {
+    if (openSubModal === 'skilltreeTour' && !repeat) {
+      if (code === 'Tab' || code === 'KeyU') {
+        if (phase === 'upgrades') {
+          return { type: 'closeUpgrades', fromKeyboard: true, preventDefault: code === 'Tab' };
+        }
+        if (phase === 'prestige' && skilltreeContext === 'title') {
+          return { type: 'returnToMainMenu', preventDefault: code === 'Tab' };
+        }
+      }
+      if (code === 'KeyF' && phase === 'upgrades') {
+        return { type: 'closeUpgrades', fromKeyboard: true, preventDefault: false };
+      }
+    }
     return { type: 'noop', preventDefault: code === 'Tab' };
   }
 

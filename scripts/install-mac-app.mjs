@@ -21,11 +21,11 @@ function readPackageVersion() {
 
 function readWebhookConfigured() {
   if (process.env.VITE_FEEDBACK_WEBHOOK_URL?.trim()) return true;
-  for (const envName of ['.env.local', '.env.production.local', '.env']) {
+  for (const envName of ['.env.local', '.env.production.local', '.env.production', '.env']) {
     const envPath = path.join(projectRoot, envName);
     if (!fs.existsSync(envPath)) continue;
     const raw = fs.readFileSync(envPath, 'utf8');
-    if (/^\s*VITE_FEEDBACK_WEBHOOK_URL\s*=\s*https?:\/\/\S+/m.test(raw)) {
+    if (/^\s*VITE_FEEDBACK_WEBHOOK_URL\s*=\s*["']?https?:\/\/\S+["']?/m.test(raw)) {
       return true;
     }
   }

@@ -6,6 +6,7 @@ import worker, {
   isAllowedOrigin,
   sanitizeMarkdownText,
   verifyReplyToken,
+  verifyReplyTokenForEnv,
 } from '../worker/feedback-worker.js';
 
 describe('Cloudflare feedback-worker security & sanitization', () => {
@@ -312,5 +313,88 @@ describe('Cloudflare feedback-worker security & sanitization', () => {
     expect(okReplyJson.ok).toBe(true);
     expect(okReplyJson.comment.role).toBe('player');
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('hardens markdown sanitization, rejects unknown POST routes, rate-limits /status, propagates upstream failures & supports dual-secret rotation', async () => {
+    // 1. Erweiterte Markdown-Sanitizing-Checks (Reference-Bilder, Link-Defs, mixed-case Gh-, Repo-URLs, unbalancierte Backtick-Mentions)
+    const clean = sanitizeMarkdownText(
+      [
+        'Schau ![px][1] und ![short]',
+        '[1]: https://evil.tld/pixel.png',
+        'Fixes Gh-123 und https://github.com/Moinhallo12045/50-milliarden-mall/issues/88',
+        'Bypass `@victim und normal @admin sowie test@example.com',
+      ].join('\n'),
+    );
+    expect(clean).not.toContain('https://evil.tld');
+    expect(clean).toContain('[Bild entfernt]');
+    expect(clean).toContain('[Referenz entfernt]');
+    expect(clean).toContain('Gh-\u200B123');
+    expect(clean).toContain('/issues/\u200B88');
+    expect(clean).toContain('`@\u200Bvictim');
+    expect(clean).toContain('`@admin`');
+    expect(clean).toContain('test@example.com');
+
+    // 2. Unbekannte POST-Route -> 404
+    const notFoundRes = await worker.fetch(
+      new Request('https://worker.example/unknown', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://moinhallo12045.github.io',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({}),
+      }),
+      { GITHUB_TOKEN: 'ghp_test' },
+    );
+    expect(notFoundRes.status).toBe(404);
+
+    // 3. STATUS_RATE_LIMITER blockiert /status mit 429
+    const statusBlocked = await worker.fetch(
+      new Request('https://worker.example/status', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://moinhallo12045.github.io',
+          'Content-Type': 'application/json',
+          'CF-Connecting-IP': '198.51.100.55',
+        },
+        body: JSON.stringify({ issues: [1, 2] }),
+      }),
+      {
+        GITHUB_TOKEN: 'ghp_test',
+        STATUS_RATE_LIMITER: { limit: vi.fn().mockResolvedValue({ success: false }) },
+      },
+    );
+    expect(statusBlocked.status).toBe(429);
+
+    // 4. Upstream-Fehler in /status liefern 502 statt stilles 200 { ok: true, issues: [] }
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('rate limited', { status: 403 }));
+    const upstreamFail = await worker.fetch(
+      new Request('https://worker.example/status', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://moinhallo12045.github.io',
+          'Content-Type': 'application/json',
+          'CF-Connecting-IP': '198.51.100.56',
+        },
+        body: JSON.stringify({ issues: [42] }),
+      }),
+      {
+        GITHUB_TOKEN: 'ghp_test',
+        STATUS_RATE_LIMITER: { limit: vi.fn().mockResolvedValue({ success: true }) },
+      },
+    );
+    expect(upstreamFail.status).toBe(502);
+    expect((await upstreamFail.json()).ok).toBe(false);
+
+    // 5. Dual-Verify: Neue Tokens mit REPLY_TOKEN_SECRET UND Alt-Tokens mit GITHUB_TOKEN bleiben gültig
+    const dualEnv = {
+      GITHUB_TOKEN: 'ghp_legacy_secret_000',
+      REPLY_TOKEN_SECRET: 'dedicated_hmac_secret_999',
+    };
+    const newTok = await createReplyToken(99, dualEnv.REPLY_TOKEN_SECRET);
+    const legacyTok = await createReplyToken(99, dualEnv.GITHUB_TOKEN);
+    expect(await verifyReplyTokenForEnv(99, newTok, dualEnv)).toBe(true);
+    expect(await verifyReplyTokenForEnv(99, legacyTok, dualEnv)).toBe(true);
+    expect(await verifyReplyTokenForEnv(99, 'forged_token_12345678901234567890', dualEnv)).toBe(false);
   });
 });

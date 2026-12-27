@@ -11,3 +11,7 @@ release/
 *.pem
 *.p12
 *.key
+*.swp
+*.swo
+.*.swp
+*~

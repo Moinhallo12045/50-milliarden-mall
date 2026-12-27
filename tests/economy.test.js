@@ -61,6 +61,7 @@ import {
   getRunDuration,
   getShopAutoStageCost,
   getShopAutoStageMaxLevel,
+  getFunnelBufferCapacity,
   getFunnelUnloadRate,
   getShopBufferCapacity,
   getShopBuyMachineRate,
@@ -422,6 +423,20 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
       getAutomationStats(permEG, 50_000_000_000, null, null, shopAuto).beltUnloadRate,
     );
 
+    // Trichter-Puffer-Kapazität: 0 ohne conveyorEG, skaliert mit conveyorEG & logisticsCapacity, stets >= 2x Hand-Kapazität
+    expect(getFunnelBufferCapacity(basePerm)).toBe(0);
+    const capLv1 = getFunnelBufferCapacity(permEG);
+    const capLv2 = getFunnelBufferCapacity({ ...basePerm, conveyorEG: 2 });
+    const capLog = getFunnelBufferCapacity({ ...basePerm, conveyorEG: 2, logisticsCapacity: 2 });
+    expect(capLv1).toBeGreaterThanOrEqual(getMaxCapacity(permEG) * 2);
+    expect(capLv2).toBeGreaterThan(capLv1);
+    expect(capLog).toBeGreaterThan(capLv2);
+    expect(stInfraOnly.funnelBufferCap).toBe(capLv1);
+    const permHugeHand = { ...basePerm, conveyorEG: 1, carryCap: 5 };
+    expect(getFunnelBufferCapacity(permHugeHand)).toBeGreaterThanOrEqual(
+      getMaxCapacity(permHugeHand) * 2,
+    );
+
     // Stufe 2 erfordert Stufe 1 am selben Laden
     expect(isShopAutoStageUnlocked('kiosk', 2, shopAuto, permEG)).toMatchObject({
       ok: false,
@@ -608,9 +623,14 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
       5,
     );
 
-    // Trophäen- & Sammel-Fortschritt (0 % -> 100 %)
+    // Trophäen- & Sammel-Fortschritt (Startet ohne Basis-Ausstattung bei exakt 0 % -> 100 %)
     const emptyCol = computeCollectionProgress({ permUpgrades: empty });
-    expect(emptyCol.counts.percent).toBeLessThan(15);
+    expect(emptyCol.counts.percent).toBe(0);
+    expect(emptyCol.counts.completedItems).toBe(0);
+    expect(emptyCol.counts.shopsDone).toBe(0);
+    expect(emptyCol.counts.shopsTotal).toBe(6);
+    expect(emptyCol.counts.billsDone).toBe(0);
+    expect(emptyCol.counts.billsTotal).toBe(9);
     expect(emptyCol.counts.endingsTotal).toBe(2);
     expect(emptyCol.counts.relicsTotal).toBe(5);
 
@@ -662,11 +682,22 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
         'firstShopUnlock',
         'turboUnlocked',
         'endlessMode',
+        'firstRunIntro',
+        'skilltreeTour',
+        'automationUnlocked',
+        'moneyElevatorUnlocked',
+        'fullAutomationUnlocked',
       ]),
     );
     for (const id of FIRST_TIME_EVENT_IDS) {
       expect(FIRST_TIME_EVENTS[id].title.length).toBeGreaterThan(3);
       expect(FIRST_TIME_EVENTS[id].text.length).toBeGreaterThan(10);
+    }
+    expect(FIRST_TIME_EVENTS.automationUnlocked.cards).toHaveLength(3);
+    for (const card of FIRST_TIME_EVENTS.automationUnlocked.cards) {
+      expect(card.num).toBeTruthy();
+      expect(card.title.length).toBeGreaterThan(3);
+      expect(card.text.length).toBeGreaterThan(15);
     }
 
     // Spoilerfreie Geheimnisse: unentdecktes 2. Ending & unentdeckter Geheimkammer-Automat zeigen ??? ohne Poster-/Vertrag-Spoiler
@@ -747,5 +778,28 @@ describe('Trichter-Zubringer', () => {
     expect(lv5).toBeGreaterThan(lv1);
     expect(getFunnelFeederShare({ funnelFeeder: 1 }, 2)).toBeGreaterThan(lv1);
     expect(getFunnelFeederShare({ funnelFeeder: 5 }, 12)).toBeLessThanOrEqual(0.45);
+  });
+
+  it('lässt fullAutoActive bei nur gesperrten Stufe-3-Läden inaktiv, sichert NaN-Guards ab und gleicht Tooltips an Formeln an', () => {
+    const basePerm = Object.fromEntries(PERM_UPGRADE_IDS.map((k) => [k, 0]));
+    const fullInfra = { ...basePerm, conveyorEG: 1, moneyElevator: 1, fullAutomation: 1 };
+    const lockedStage3Only = createDefaultShopAutomation();
+    lockedStage3Only.space = { stage1Level: 1, bufferLevel: 0, stage2Level: 1, stage3Level: 1 };
+
+    // Bei 0 HT Umsatz ist 'space' gesperrt -> fullAutoActive muss false sein
+    const statsLocked = getAutomationStats(fullInfra, 0, null, null, lockedStage3Only);
+    expect(statsLocked.fullAutoActive).toBe(false);
+    expect(statsLocked.highestFullAutoShop).toBeNull();
+
+    // NaN-/Infinity-Guards
+    expect(calculateMaxAffordableUpgrade(NaN, 100, 1.5, 0, 5)).toEqual({ count: 0, totalCost: 0 });
+    expect(calculateMaxAffordableUpgrade(1000, 0, 1.5, 0, 5)).toEqual({ count: 0, totalCost: 0 });
+    expect(calculateMaxAffordableUpgrade(1000, 100, 1.5, NaN, 5)).toEqual({ count: 0, totalCost: 0 });
+    expect(formatTimer(NaN)).toBe('00:00.0');
+    expect(formatTimer(-5)).toBe('00:00.0');
+
+    // Tooltips stimmen exakt mit den Puffer-Multiplikatoren überein (+8,5 % / +14 %)
+    expect(PERM_UPGRADES.logisticsCapacity.effectLabel).toContain('8,5 %');
+    expect(PERM_UPGRADES.quantumLogistics.effectLabel).toContain('14 %');
   });
 });

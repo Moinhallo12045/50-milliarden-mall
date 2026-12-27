@@ -9,6 +9,7 @@ import {
   collectAnonymousTechInfo,
   countUnreadFeedbackUpdates,
   fetchTrackedIssuesStatus,
+  getAppVersion,
   getConfiguredWebhookUrl,
   loadTrackedIssues,
   markTrackedIssuesSeen,
@@ -17,7 +18,7 @@ import {
   saveTrackedIssue,
   submitFeedback,
 } from './feedback.js';
-import { checkForAppUpdate } from './updates.js';
+import { checkForAppUpdate, formatDisplayVersion } from './updates.js';
 import {
   BILL_TIERS,
   BOT_ROLES,
@@ -200,7 +201,7 @@ function setWidthPctCached(el, pct) {
   const rounded = Math.max(0, Math.min(100, Math.round(pct * 5) / 5));
   if (el.__hudWidthPct === rounded) return;
   el.__hudWidthPct = rounded;
-  el.style.width = `${rounded}%`;
+  el.style.transform = `scaleX(${(rounded / 100).toFixed(4)})`;
 }
 
 function setMoney(el, amount, { prefix = '', suffix = '' } = {}) {
@@ -267,6 +268,7 @@ export function createUIController({
   onThemeChange,
   onFpsLimitChange,
   onInputModeChange,
+  onGraphicsQualityChange,
   onToggleGraphics,
   onTouchMove,
   onTouchLook,
@@ -290,6 +292,8 @@ export function createUIController({
   onCloseCollection,
   onCloseEventModal,
   onCloseRelicDoc,
+  onCloseFirstRunIntro,
+  onCloseSkilltreeTour,
   onModalStateChange,
   onQuitApp,
 }) {
@@ -353,6 +357,7 @@ export function createUIController({
     // Hauptmenü
     overlayTitle: document.getElementById('overlay-title'),
     titlePbBanner: document.getElementById('title-pb-banner'),
+    titleVersionBadge: document.getElementById('title-version-badge'),
     titleSlotsBar: document.getElementById('title-slots-bar'),
     titleSaveSummary: document.getElementById('title-save-summary'),
     titleUpdateBanner: document.getElementById('title-update-banner'),
@@ -430,8 +435,8 @@ export function createUIController({
     settingInputVal: document.getElementById('setting-input-val'),
     settingThemeVal: document.getElementById('setting-theme-val'),
     settingFpsVal: document.getElementById('setting-fps-val'),
+    settingGraphicsVal: document.getElementById('setting-graphics-val'),
     btnSettingsMute: document.getElementById('btn-settings-mute'),
-    btnSettingsGraphics: document.getElementById('btn-settings-graphics'),
     settingsBotNamesList: document.getElementById('settings-bot-names-list'),
 
     // Vereinheitlichter 2D-Skilltree (Terminal im Run & Prestige-Auswertung)
@@ -503,7 +508,19 @@ export function createUIController({
     terminalCrewPageLabel: document.getElementById('terminal-crew-page-label'),
     terminalCrewAllBtns: Array.from(document.querySelectorAll('.terminal-crew-all-btn')),
     btnSkilltreeCollection: document.getElementById('btn-skilltree-collection'),
+    btnSkilltreeTour: document.getElementById('btn-skilltree-tour'),
+    skilltreeTourCard: document.getElementById('skilltree-tour-card'),
+    skilltreeTourStep: document.getElementById('skilltree-tour-step'),
+    skilltreeTourTitle: document.getElementById('skilltree-tour-title'),
+    skilltreeTourText: document.getElementById('skilltree-tour-text'),
+    skilltreeTourDots: Array.from(document.querySelectorAll('#skilltree-tour-dots .guide-dot')),
+    btnSkilltreeTourSkip: document.getElementById('btn-skilltree-tour-skip'),
+    btnSkilltreeTourPrev: document.getElementById('btn-skilltree-tour-prev'),
+    btnSkilltreeTourNext: document.getElementById('btn-skilltree-tour-next'),
+    skilltreeBalancePair: document.querySelector('#overlay-prestige .balance-pair'),
+    skilltreeSectionHeading: document.querySelector('#overlay-prestige .section-heading'),
     skilltreeBoard: document.getElementById('skilltree-board'),
+    skilltreeInspector: document.getElementById('skilltree-inspector'),
     skilltreeStage: document.getElementById('skilltree-stage'),
     skilltreeCore: document.getElementById('skilltree-core'),
     skilltreeSvg: document.getElementById('skilltree-svg'),
@@ -570,11 +587,29 @@ export function createUIController({
 
     // Erst-Event-Pause-Modal
     overlayEventModal: document.getElementById('overlay-event-modal'),
+    eventModalBox: document.getElementById('event-modal-box'),
     eventModalIcon: document.getElementById('event-modal-icon'),
     eventModalKicker: document.getElementById('event-modal-kicker'),
     eventModalTitle: document.getElementById('event-modal-title'),
     eventModalText: document.getElementById('event-modal-text'),
+    eventModalCards: document.getElementById('event-modal-cards'),
+    eventModalFootNote: document.getElementById('event-modal-foot-note'),
+    btnEventModalAction: document.getElementById('btn-event-modal-action'),
     btnCloseEventModal: document.getElementById('btn-close-event-modal'),
+
+    // Erststart-Briefing (Run #1)
+    overlayFirstRunIntro: document.getElementById('overlay-first-run-intro'),
+    firstRunIcon: document.getElementById('first-run-icon'),
+    firstRunStepPill: document.getElementById('first-run-step-pill'),
+    firstRunTitle: document.getElementById('first-run-title'),
+    firstRunStepGoal: document.getElementById('first-run-step-goal'),
+    firstRunStepControls: document.getElementById('first-run-step-controls'),
+    firstRunControlsDesktop: document.getElementById('first-run-controls-desktop'),
+    firstRunControlsTouch: document.getElementById('first-run-controls-touch'),
+    firstRunDots: Array.from(document.querySelectorAll('#first-run-dots .guide-dot')),
+    btnFirstRunSkip: document.getElementById('btn-first-run-skip'),
+    btnFirstRunPrev: document.getElementById('btn-first-run-prev'),
+    btnFirstRunNext: document.getElementById('btn-first-run-next'),
 
     // Lesbare Mall-Akte Dokument-Modal
     overlayRelicDoc: document.getElementById('overlay-relic-doc'),
@@ -634,6 +669,7 @@ export function createUIController({
   let menuConfirmTimerId = null;
   let selectedSkillId = 'capacity';
   let clickedSkillId = null;
+  let lastSkillNodeBuyAt = 0;
   let justBoughtSkillId = null;
   let justBoughtTimerId = null;
   let workshopView = 'skilltree'; // 'skilltree' | 'logistics'
@@ -649,8 +685,14 @@ export function createUIController({
   let crewRolesOpen = false;
   let crewRolesPage = 0;
   let eventModalOpen = false;
+  let eventModalActionHandler = null;
   let relicDocOpen = false;
   let relicDocFromCollection = false;
+  let firstRunIntroOpen = false;
+  let firstRunIntroStep = 0;
+  let skilltreeTourOpen = false;
+  let skilltreeTourStep = 0;
+  let tourHighlightEl = null;
   let touchModeActive = false;
   let needsLandscapeLock = false;
   let feedbackCategory = 'bug';
@@ -690,13 +732,17 @@ export function createUIController({
         collectionOpen ||
         crewRolesOpen ||
         eventModalOpen ||
-        relicDocOpen;
+        relicDocOpen ||
+        firstRunIntroOpen ||
+        skilltreeTourOpen;
       el.overlayPause.classList.toggle('hidden', anySub);
     }
     onModalStateChange?.();
   }
 
   function getOpenSubModal() {
+    if (firstRunIntroOpen) return 'firstRunIntro';
+    if (skilltreeTourOpen) return 'skilltreeTour';
     if (relicDocOpen) return 'relicDoc';
     if (eventModalOpen) return 'event';
     if (crewRolesOpen) return 'crewRoles';
@@ -709,7 +755,9 @@ export function createUIController({
   }
 
   function closeSubModal(modalName = getOpenSubModal()) {
-    if (modalName === 'relicDoc') closeRelicDoc();
+    if (modalName === 'firstRunIntro') closeFirstRunIntro();
+    else if (modalName === 'skilltreeTour') closeSkilltreeTour();
+    else if (modalName === 'relicDoc') closeRelicDoc();
     else if (modalName === 'event') closeEventModal();
     else if (modalName === 'crewRoles') closeCrewRoles();
     else if (modalName === 'collection') closeCollection();
@@ -865,6 +913,8 @@ export function createUIController({
     updateTouchControlsVisibility();
   }
 
+  let lastTouchControlsVisible = null;
+
   function updateTouchControlsVisibility() {
     if (!el.touchControls) return;
     const show =
@@ -872,10 +922,12 @@ export function createUIController({
       !needsLandscapeLock &&
       gameState.phase === 'playing' &&
       !getOpenSubModal();
+    if (show === lastTouchControlsVisible) return;
+    lastTouchControlsVisible = show;
     el.touchControls.classList.toggle('hidden', !show);
+    el.touchLookPad?.classList.toggle('hidden', !show);
     if (!show) {
       resetTouchJoystickVisual();
-      el.btnTouchInteract?.classList.remove('pressed');
     }
   }
 
@@ -885,9 +937,20 @@ export function createUIController({
     }
   }
 
-  function openEventModal(eventDef, { customTitle = null, customText = null } = {}) {
+  function openEventModal(
+    eventDef,
+    {
+      customTitle = null,
+      customText = null,
+      footNote = null,
+      actionLabel = null,
+      onAction = null,
+      closeLabel = null,
+    } = {},
+  ) {
     if (!eventDef || !el.overlayEventModal) return;
     eventModalOpen = true;
+    eventModalActionHandler = typeof onAction === 'function' ? onAction : null;
     if (el.eventModalIcon) el.eventModalIcon.textContent = eventDef.icon || '✨';
     if (el.eventModalKicker) {
       el.eventModalKicker.textContent = eventDef.kicker || 'NEUES EVENT';
@@ -895,6 +958,63 @@ export function createUIController({
     }
     if (el.eventModalTitle) el.eventModalTitle.textContent = customTitle || eventDef.title;
     if (el.eventModalText) el.eventModalText.textContent = customText || eventDef.text;
+
+    const cards = Array.isArray(eventDef.cards) ? eventDef.cards : [];
+    const hasCards = cards.length > 0;
+    el.eventModalBox?.classList.toggle('event-modal-wide', hasCards);
+    if (el.eventModalCards) {
+      el.eventModalCards.textContent = '';
+      if (hasCards) {
+        for (const card of cards) {
+          const cardEl = document.createElement('div');
+          cardEl.className = 'guide-goal-card';
+          if (card.num) {
+            const numEl = document.createElement('span');
+            numEl.className = 'guide-goal-num';
+            numEl.textContent = String(card.num);
+            cardEl.appendChild(numEl);
+          }
+          const strongEl = document.createElement('strong');
+          strongEl.textContent = card.title || '';
+          const descEl = document.createElement('span');
+          descEl.textContent = card.text || '';
+          cardEl.append(strongEl, descEl);
+          el.eventModalCards.appendChild(cardEl);
+        }
+        el.eventModalCards.classList.remove('hidden');
+      } else {
+        el.eventModalCards.classList.add('hidden');
+      }
+    }
+
+    if (el.eventModalFootNote) {
+      el.eventModalFootNote.textContent =
+        footNote ||
+        (gameState.phase === 'playing'
+          ? 'Der Timer ist pausiert, bis du fortfährst.'
+          : 'Einmalige Erklärung beim ersten Freischalten.');
+    }
+
+    if (el.btnEventModalAction) {
+      if (actionLabel && eventModalActionHandler) {
+        el.btnEventModalAction.textContent = actionLabel;
+        el.btnEventModalAction.classList.remove('hidden');
+      } else {
+        el.btnEventModalAction.textContent = '';
+        el.btnEventModalAction.classList.add('hidden');
+      }
+    }
+
+    if (el.btnCloseEventModal) {
+      const label =
+        closeLabel || (gameState.phase === 'playing' ? 'Verstanden & Weiter' : 'Verstanden');
+      el.btnCloseEventModal.textContent = '';
+      el.btnCloseEventModal.append(document.createTextNode(`${label} `));
+      const kbd = document.createElement('kbd');
+      kbd.textContent = 'Leertaste';
+      el.btnCloseEventModal.appendChild(kbd);
+    }
+
     el.overlayEventModal.classList.remove('hidden');
     syncPauseSubModalVisibility();
   }
@@ -902,9 +1022,172 @@ export function createUIController({
   function closeEventModal() {
     if (!eventModalOpen) return;
     eventModalOpen = false;
+    eventModalActionHandler = null;
     el.overlayEventModal?.classList.add('hidden');
+    el.btnEventModalAction?.classList.add('hidden');
     syncPauseSubModalVisibility();
     onCloseEventModal?.();
+  }
+
+  function clearTourHighlight() {
+    if (tourHighlightEl) {
+      tourHighlightEl.classList.remove('tour-highlight');
+      tourHighlightEl = null;
+    }
+  }
+
+  function setTourHighlight(targetEl) {
+    clearTourHighlight();
+    if (targetEl) {
+      tourHighlightEl = targetEl;
+      tourHighlightEl.classList.add('tour-highlight');
+    }
+  }
+
+  const SKILLTREE_TOUR_STEPS = [
+    {
+      title: 'Deine zwei Währungen',
+      text: 'Gold ist Cashback – damit kaufst du Upgrades im Run und nach dem Run. Smaragd sind Kronkorken für dauerhafte Perks und Respec nach dem Run.',
+      getTarget: () => el.skilltreeBalancePair,
+    },
+    {
+      title: 'Der Skilltree-Campus',
+      text: 'Vier Äste bündeln alle Upgrades: Komfort, Kasse, Automation & Crew sowie Kraft. Ziehe zum Verschieben, zoome per Mausrad – gestrichelte Linien zeigen Synergien.',
+      getTarget: () => el.skilltreeBoard,
+      onEnter: () => {
+        setWorkshopView('skilltree');
+        focusTreeFit({ smooth: true });
+      },
+    },
+    {
+      title: 'Auswählen & Kaufen',
+      text: 'Der 1. Klick wählt einen Knoten aus, der 2. Klick oder die Buttons rechts kaufen (+1 / MAX). Hier siehst du Wirkung, Stufe und den nächsten Effekt.',
+      getTarget: () => el.skilltreeInspector,
+      onEnter: () => {
+        setWorkshopView('skilltree');
+        focusTreeCenter({ smooth: true });
+      },
+    },
+    {
+      title: 'Logistik, Crew & Trophäen',
+      text: 'Oben wechselst du zwischen Skilltree, Laden-Logistik (Bänder, Puffer, Maschinen), Crew-Kontrolle und Trophäen. Über „❓ Führung“ startest du diesen Rundgang jederzeit neu.',
+      getTarget: () => el.skilltreeSectionHeading,
+    },
+  ];
+
+  function renderFirstRunIntroStep() {
+    const isControls = firstRunIntroStep >= 1;
+    if (el.firstRunIcon) el.firstRunIcon.textContent = isControls ? '⌨️' : '🎯';
+    if (el.firstRunStepPill) el.firstRunStepPill.textContent = `Schritt ${isControls ? 2 : 1} / 2`;
+    if (el.firstRunTitle) {
+      el.firstRunTitle.textContent = isControls
+        ? 'Steuerung auf einen Blick'
+        : '50 Milliarden vor der Polizei ausgeben!';
+    }
+    el.firstRunStepGoal?.classList.toggle('hidden', isControls);
+    el.firstRunStepControls?.classList.toggle('hidden', !isControls);
+    el.firstRunControlsDesktop?.classList.toggle('hidden', touchModeActive);
+    el.firstRunControlsTouch?.classList.toggle('hidden', !touchModeActive);
+    el.btnFirstRunPrev?.classList.toggle('hidden', !isControls);
+    el.firstRunDots?.forEach((dot, idx) => {
+      dot.classList.toggle('active', idx === firstRunIntroStep);
+    });
+    if (el.btnFirstRunNext) {
+      el.btnFirstRunNext.textContent = '';
+      el.btnFirstRunNext.append(
+        document.createTextNode(isControls ? 'Los geht’s! ' : 'Weiter zur Steuerung '),
+      );
+      const kbd = document.createElement('kbd');
+      kbd.textContent = 'Leertaste';
+      el.btnFirstRunNext.appendChild(kbd);
+    }
+  }
+
+  function openFirstRunIntro() {
+    if (!el.overlayFirstRunIntro) return;
+    firstRunIntroOpen = true;
+    firstRunIntroStep = 0;
+    renderFirstRunIntroStep();
+    el.overlayFirstRunIntro.classList.remove('hidden');
+    syncPauseSubModalVisibility();
+  }
+
+  function closeFirstRunIntro() {
+    if (!firstRunIntroOpen) return;
+    firstRunIntroOpen = false;
+    el.overlayFirstRunIntro?.classList.add('hidden');
+    syncPauseSubModalVisibility();
+    onCloseFirstRunIntro?.();
+  }
+
+  function renderSkilltreeTourStep() {
+    const stepIdx = Math.max(0, Math.min(SKILLTREE_TOUR_STEPS.length - 1, skilltreeTourStep));
+    skilltreeTourStep = stepIdx;
+    const def = SKILLTREE_TOUR_STEPS[stepIdx];
+    def.onEnter?.();
+    if (el.skilltreeTourCard) {
+      el.skilltreeTourCard.setAttribute('data-tour-step', String(stepIdx));
+    }
+    if (el.skilltreeTourStep) {
+      el.skilltreeTourStep.textContent = `Schritt ${stepIdx + 1} / ${SKILLTREE_TOUR_STEPS.length}`;
+    }
+    if (el.skilltreeTourTitle) el.skilltreeTourTitle.textContent = def.title;
+    if (el.skilltreeTourText) el.skilltreeTourText.textContent = def.text;
+    el.skilltreeTourDots?.forEach((dot, idx) => {
+      dot.classList.toggle('active', idx === stepIdx);
+    });
+    if (el.btnSkilltreeTourPrev) {
+      el.btnSkilltreeTourPrev.disabled = stepIdx === 0;
+    }
+    if (el.btnSkilltreeTourNext) {
+      el.btnSkilltreeTourNext.textContent =
+        stepIdx >= SKILLTREE_TOUR_STEPS.length - 1 ? 'Fertig' : 'Weiter';
+    }
+    setTourHighlight(def.getTarget?.() || null);
+  }
+
+  function openSkilltreeTour({ force = false } = {}) {
+    if (!el.skilltreeTourCard) return;
+    const inSkilltree = gameState.phase === 'upgrades' || gameState.phase === 'prestige';
+    if (!inSkilltree) return;
+    if (!force && gameState.hasSeenEvent?.('skilltreeTour')) return;
+    skilltreeTourOpen = true;
+    skilltreeTourStep = 0;
+    setWorkshopView('skilltree');
+    el.skilltreeTourCard.classList.remove('hidden');
+    renderSkilltreeTourStep();
+    onModalStateChange?.();
+  }
+
+  function closeSkilltreeTour() {
+    if (!skilltreeTourOpen && !tourHighlightEl) return;
+    skilltreeTourOpen = false;
+    el.skilltreeTourCard?.classList.add('hidden');
+    clearTourHighlight();
+    onCloseSkilltreeTour?.();
+    onModalStateChange?.();
+  }
+
+  function advanceSubModal(modalName = getOpenSubModal()) {
+    if (modalName === 'firstRunIntro') {
+      if (firstRunIntroStep < 1) {
+        firstRunIntroStep += 1;
+        renderFirstRunIntroStep();
+      } else {
+        closeFirstRunIntro();
+      }
+      return;
+    }
+    if (modalName === 'skilltreeTour') {
+      if (skilltreeTourStep < SKILLTREE_TOUR_STEPS.length - 1) {
+        skilltreeTourStep += 1;
+        renderSkilltreeTourStep();
+      } else {
+        closeSkilltreeTour();
+      }
+      return;
+    }
+    closeSubModal(modalName);
   }
 
   function openRelicDoc(relic, { fromCollection = false, isFirstFind = false } = {}) {
@@ -1046,7 +1329,7 @@ export function createUIController({
 
     if (el.colShopsChips) {
       el.colShopsChips.textContent = '';
-      for (const shop of SHOPS) {
+      for (const shop of SHOPS.filter((s) => s.unlockThreshold > 0)) {
         const done = progress.discoveredShops.includes(shop.id);
         const chip = document.createElement('span');
         chip.className = `collection-chip${done ? ' done' : ''}`;
@@ -1058,6 +1341,7 @@ export function createUIController({
     if (el.colBillsChips) {
       el.colBillsChips.textContent = '';
       BILL_TIERS.forEach((tier, idx) => {
+        if (idx === 0) return;
         const done = idx <= progress.highestBillTier;
         const chip = document.createElement('span');
         chip.className = `collection-chip${done ? ' done' : ''}`;
@@ -1098,6 +1382,7 @@ export function createUIController({
   }
 
   function openCollection() {
+    if (skilltreeTourOpen) closeSkilltreeTour();
     collectionOpen = true;
     renderCollectionModal();
     el.overlayCollection?.classList.remove('hidden');
@@ -1158,7 +1443,8 @@ export function createUIController({
     el.creditsTokensOutput.textContent = formatInteger(CREDITS_TOKEN_STATS.outputTokens);
     el.creditsTokensCache.textContent = formatInteger(CREDITS_TOKEN_STATS.cacheReadTokens);
     el.creditsTokensTotal.textContent = formatInteger(CREDITS_TOKEN_STATS.totalProcessedTokens);
-    const versionTag = CREDITS_TOKEN_STATS.appVersion ? ` • v${CREDITS_TOKEN_STATS.appVersion}` : '';
+    const currentDisplayVer = formatDisplayVersion(getAppVersion());
+    const versionTag = currentDisplayVer ? ` • v${currentDisplayVer}` : '';
     const dateTag = CREDITS_TOKEN_STATS.updatedAt ? ` (${CREDITS_TOKEN_STATS.updatedAt})` : '';
     el.creditsTokensMeta.textContent =
       `Direkte neue Tokens (Input + Output): ${formatInteger(CREDITS_TOKEN_STATS.totalBilledTokens)} • ` +
@@ -1563,6 +1849,7 @@ export function createUIController({
     const techInfo = collectAnonymousTechInfo({
       theme: gameState.meta.theme || 'dark',
       highQuality: gameState.meta.highQuality,
+      graphicsQuality: gameState.meta.graphicsQuality,
     });
 
     const result = await submitFeedback({
@@ -1785,9 +2072,10 @@ export function createUIController({
     if (!menuConfirmArmed) {
       menuConfirmArmed = true;
       const runKk = calculateKronkorken(gameState.run?.runSpent ?? 0);
+      const runCb = gameState.run?.runCashbackEarned ?? 0;
       el.btnPauseMainmenu.textContent =
-        runKk > 0
-          ? `Run abbrechen (+${formatInteger(runKk)} KK verfallen)? Nochmal klicken!`
+        runKk > 0 || runCb > 0
+          ? 'Run abbrechen (Cashback & KK dieses Runs verfallen)? Nochmal klicken!'
           : 'Laufenden Run wirklich abbrechen? Nochmal klicken!';
       if (menuConfirmTimerId) window.clearTimeout(menuConfirmTimerId);
       menuConfirmTimerId = window.setTimeout(() => {
@@ -1822,6 +2110,34 @@ export function createUIController({
   el.btnTitleCollection?.addEventListener('click', openCollection);
   el.btnPauseCollection?.addEventListener('click', openCollection);
   el.btnSkilltreeCollection?.addEventListener('click', openCollection);
+  el.skilltreeTourCard?.addEventListener('click', (e) => e.stopPropagation());
+  el.btnSkilltreeTour?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openSkilltreeTour({ force: true });
+  });
+  el.btnSkilltreeTourSkip?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeSkilltreeTour();
+  });
+  el.btnSkilltreeTourPrev?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (skilltreeTourStep > 0) {
+      skilltreeTourStep -= 1;
+      renderSkilltreeTourStep();
+    }
+  });
+  el.btnSkilltreeTourNext?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    advanceSubModal('skilltreeTour');
+  });
+  el.btnFirstRunSkip?.addEventListener('click', closeFirstRunIntro);
+  el.btnFirstRunPrev?.addEventListener('click', () => {
+    if (firstRunIntroStep > 0) {
+      firstRunIntroStep -= 1;
+      renderFirstRunIntroStep();
+    }
+  });
+  el.btnFirstRunNext?.addEventListener('click', () => advanceSubModal('firstRunIntro'));
   el.btnCloseCollection?.addEventListener('click', closeCollection);
   el.colTabBtns?.forEach((btn) => {
     btn.addEventListener('click', () => setCollectionTab(btn.dataset.colTab));
@@ -1882,6 +2198,11 @@ export function createUIController({
   el.btnInboxNext?.addEventListener('click', () => {
     feedbackInboxPage += 1;
     renderFeedbackInbox();
+  });
+  el.btnEventModalAction?.addEventListener('click', () => {
+    const handler = eventModalActionHandler;
+    closeEventModal();
+    handler?.();
   });
   el.btnCloseEventModal?.addEventListener('click', closeEventModal);
   el.btnCloseRelicDoc?.addEventListener('click', closeRelicDoc);
@@ -2097,6 +2418,10 @@ export function createUIController({
   });
   el.overlayPrestige.addEventListener('click', (e) => {
     if (e.target !== el.overlayPrestige) return;
+    if (skilltreeTourOpen) {
+      closeSkilltreeTour();
+      return;
+    }
     if (gameState.phase === 'upgrades') {
       onCloseUpgrades();
     } else if (gameState.phase === 'prestige' && gameState.skilltreeContext === 'title') {
@@ -2120,10 +2445,12 @@ export function createUIController({
     onToggleMute();
     renderSettingsModal();
   });
-  el.btnSettingsGraphics.addEventListener('click', () => {
-    onToggleGraphics();
-    renderSettingsModal();
-  });
+  for (const btn of document.querySelectorAll('.graphics-opt-btn')) {
+    btn.addEventListener('click', () => {
+      onGraphicsQualityChange?.(btn.dataset.graphicsOpt);
+      renderSettingsModal();
+    });
+  }
 
   for (const btn of document.querySelectorAll('.theme-opt-btn')) {
     btn.addEventListener('click', () => {
@@ -2247,9 +2574,21 @@ export function createUIController({
     el.settingSens.value = String(sensPct);
     el.settingSensVal.textContent = `${sensPct} %`;
     el.btnSettingsMute.textContent = meta.muted ? 'Sound: Aus' : 'Sound: An';
-    el.btnSettingsGraphics.textContent = meta.highQuality
-      ? 'Grafik: Hoch (Bloom & Schatten)'
-      : 'Grafik: Leistung';
+    const curGraphics =
+      meta.graphicsQuality ?? (meta.highQuality ? 'high' : 'low');
+    const graphicsLabels = {
+      low: 'Leistung (Ohne Schatten)',
+      high: 'Hoch (Empfohlen · Kühl)',
+      ultra: 'Ultra (GTAO & Bloom)',
+    };
+    if (el.settingGraphicsVal) {
+      el.settingGraphicsVal.textContent = graphicsLabels[curGraphics] ?? graphicsLabels.high;
+    }
+    for (const btn of document.querySelectorAll('.graphics-opt-btn')) {
+      const active = btn.dataset.graphicsOpt === curGraphics;
+      btn.classList.toggle('btn-emerald', active);
+      btn.classList.toggle('btn-ivory', !active);
+    }
 
     const themeLabels = { dark: 'Dunkel', light: 'Hell', system: 'System' };
     const curTheme = meta.theme || 'dark';
@@ -2333,6 +2672,7 @@ export function createUIController({
     activeFocus: 'center',
     pointerId: null,
     dragging: false,
+    startedOnNode: false,
     startX: 0,
     startY: 0,
     originX: 0,
@@ -2441,6 +2781,12 @@ export function createUIController({
     focusTreePoint(b.focusX, b.focusY, branchScale, { smooth, focusTag: branchId });
   }
 
+  function focusSkillNode(skillId, { smooth = true } = {}) {
+    const def = PERM_UPGRADES[skillId];
+    if (!def) return;
+    focusTreePoint(def.x, def.y, Math.max(treeCam.scale, 0.9), { smooth, focusTag: null });
+  }
+
   function zoomTreeAt(factor, clientX = null, clientY = null, { smooth = false } = {}) {
     if (!el.skilltreeBoard) return;
     const rect = el.skilltreeBoard.getBoundingClientRect();
@@ -2484,6 +2830,7 @@ export function createUIController({
       if (ev.target.closest('.skilltree-nav-bar, .skilltree-zoom-controls')) return;
       treeCam.pointerId = ev.pointerId;
       treeCam.dragging = false;
+      treeCam.startedOnNode = Boolean(ev.target?.closest?.('.skill-node'));
       treeCam.startX = ev.clientX;
       treeCam.startY = ev.clientY;
       treeCam.originX = treeCam.x;
@@ -2494,7 +2841,8 @@ export function createUIController({
       if (treeCam.pointerId === null || ev.pointerId !== treeCam.pointerId) return;
       const dx = ev.clientX - treeCam.startX;
       const dy = ev.clientY - treeCam.startY;
-      if (!treeCam.dragging && Math.hypot(dx, dy) > 8) {
+      const dragThreshold = treeCam.startedOnNode ? 16 : 8;
+      if (!treeCam.dragging && Math.hypot(dx, dy) > dragThreshold) {
         treeCam.dragging = true;
         el.skilltreeBoard.classList.add('dragging');
       }
@@ -2515,6 +2863,7 @@ export function createUIController({
       }
       treeCam.pointerId = null;
       treeCam.dragging = false;
+      treeCam.startedOnNode = false;
     };
     window.addEventListener('pointerup', endTreeDrag);
     window.addEventListener('pointercancel', endTreeDrag);
@@ -2794,9 +3143,17 @@ export function createUIController({
     }, 520);
   }
 
+  function openLogisticsTab(floor = 1) {
+    logisticsFloor = floor === 2 ? 2 : 1;
+    setWorkshopView('logistics');
+  }
+
   function setWorkshopView(nextView) {
     workshopView =
       nextView === 'logistics' ? 'logistics' : nextView === 'crew' ? 'crew' : 'skilltree';
+    if (workshopView !== 'skilltree' && skilltreeTourOpen) {
+      closeSkilltreeTour();
+    }
     const isTree = workshopView === 'skilltree';
     const isLog = workshopView === 'logistics';
     const isCrew = workshopView === 'crew';
@@ -2869,6 +3226,10 @@ export function createUIController({
         input.className = 'crew-role-name-input';
         input.value = botName;
         input.setAttribute('aria-label', `Name für Bot ${i + 1}`);
+        input.addEventListener('keydown', (ev) => {
+          ev.stopPropagation();
+          if (ev.key === 'Enter' || ev.key === 'Escape') input.blur();
+        });
         input.addEventListener('change', () => {
           onBotNameChange?.(i, input.value);
           input.value = gameState.meta.botNames[i] ?? DEFAULT_BOT_NAMES[i];
@@ -3224,7 +3585,11 @@ export function createUIController({
     }
   }
 
+  let affordCacheKey = '';
+  let affordCacheResult = false;
+
   function renderPrestigeModal() {
+    affordCacheKey = '';
     const { meta, run, phase } = gameState;
     const ctx = phase === 'upgrades' ? 'terminal' : (gameState.skilltreeContext || 'police');
     const isTerminalMode = ctx === 'terminal';
@@ -3454,6 +3819,7 @@ export function createUIController({
         clickedSkillId = id;
         renderSkillInspector(id);
         if (alreadyClicked && affordable) {
+          lastSkillNodeBuyAt = performance.now();
           triggerSkillBuyFeedback(id);
           onBuyPermUpgrade(id);
           renderPrestigeModal();
@@ -3461,9 +3827,11 @@ export function createUIController({
       });
       btn.addEventListener('dblclick', () => {
         if (performance.now() < treeCam.suppressClickUntil) return;
+        if (performance.now() - lastSkillNodeBuyAt < 350) return;
         clickedSkillId = id;
         renderSkillInspector(id);
         if (affordable) {
+          lastSkillNodeBuyAt = performance.now();
           triggerSkillBuyFeedback(id);
           onBuyPermUpgrade(id);
           renderPrestigeModal();
@@ -3538,11 +3906,76 @@ export function createUIController({
       name.textContent = slot.label;
       top.appendChild(name);
 
+      const topRight = document.createElement('div');
+      topRight.className = 'save-slot-top-right';
+
       if (slot.active) {
         const pill = document.createElement('span');
         pill.className = 'save-slot-pill';
         pill.textContent = 'Aktiv';
-        top.appendChild(pill);
+        topRight.appendChild(pill);
+      }
+
+      if (!slot.isEmpty) {
+        const wipeBtn = document.createElement('button');
+        wipeBtn.type = 'button';
+        const isArmed = armedWipeSlot === slot.slotIndex;
+        wipeBtn.className = `save-slot-wipe-btn${isArmed ? ' armed' : ''}`;
+        wipeBtn.title = isArmed
+          ? `${slot.label} endgültig löschen (erneut klicken)`
+          : `${slot.label} löschen`;
+        wipeBtn.setAttribute('aria-label', wipeBtn.title);
+        if (isArmed) {
+          wipeBtn.textContent = 'Löschen?';
+        } else {
+          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('viewBox', '0 0 24 24');
+          svg.setAttribute('width', '13');
+          svg.setAttribute('height', '13');
+          svg.setAttribute('fill', 'none');
+          svg.setAttribute('stroke', 'currentColor');
+          svg.setAttribute('stroke-width', '2');
+          svg.setAttribute('stroke-linecap', 'round');
+          svg.setAttribute('stroke-linejoin', 'round');
+          svg.setAttribute('aria-hidden', 'true');
+          for (const d of [
+            'M3 6h18',
+            'M8 6V4h8v2',
+            'M19 6l-1 14H6L5 6',
+            'M10 11v6',
+            'M14 11v6',
+          ]) {
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            path.setAttribute('d', d);
+            svg.appendChild(path);
+          }
+          wipeBtn.appendChild(svg);
+        }
+        wipeBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (armedWipeSlot !== slot.slotIndex) {
+            armedWipeSlot = slot.slotIndex;
+            if (armedWipeSlotTimerId) window.clearTimeout(armedWipeSlotTimerId);
+            armedWipeSlotTimerId = window.setTimeout(() => {
+              armedWipeSlot = -1;
+              armedWipeSlotTimerId = null;
+              renderTitleSlots();
+            }, 4000);
+            renderTitleSlots();
+            return;
+          }
+          armedWipeSlot = -1;
+          if (armedWipeSlotTimerId) {
+            window.clearTimeout(armedWipeSlotTimerId);
+            armedWipeSlotTimerId = null;
+          }
+          onWipeSlot?.(slot.slotIndex);
+        });
+        topRight.appendChild(wipeBtn);
+      }
+
+      if (topRight.childNodes.length > 0) {
+        top.appendChild(topRight);
       }
 
       const metaLine = document.createElement('div');
@@ -3566,43 +3999,12 @@ export function createUIController({
       };
       card.addEventListener('click', triggerSelect);
       card.addEventListener('keydown', (e) => {
+        if (e.target !== card) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           triggerSelect();
         }
       });
-
-      if (!slot.isEmpty) {
-        const wipeBtn = document.createElement('button');
-        wipeBtn.type = 'button';
-        const isArmed = armedWipeSlot === slot.slotIndex;
-        wipeBtn.className = `save-slot-wipe-btn${isArmed ? ' armed' : ''}`;
-        wipeBtn.textContent = isArmed ? 'Löschen?' : '🗑';
-        wipeBtn.title = isArmed
-          ? `${slot.label} endgültig löschen (erneut klicken)`
-          : `${slot.label} löschen`;
-        wipeBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (armedWipeSlot !== slot.slotIndex) {
-            armedWipeSlot = slot.slotIndex;
-            if (armedWipeSlotTimerId) window.clearTimeout(armedWipeSlotTimerId);
-            armedWipeSlotTimerId = window.setTimeout(() => {
-              armedWipeSlot = -1;
-              armedWipeSlotTimerId = null;
-              renderTitleSlots();
-            }, 4000);
-            renderTitleSlots();
-            return;
-          }
-          armedWipeSlot = -1;
-          if (armedWipeSlotTimerId) {
-            window.clearTimeout(armedWipeSlotTimerId);
-            armedWipeSlotTimerId = null;
-          }
-          onWipeSlot?.(slot.slotIndex);
-        });
-        card.appendChild(wipeBtn);
-      }
 
       el.titleSlotsBar.appendChild(card);
     }
@@ -3621,6 +4023,9 @@ export function createUIController({
     el.titleSaveSummary.classList.toggle('hidden', !hasProgress);
     el.btnTitlePrestige.classList.toggle('hidden', !hasProgress);
 
+    if (el.titleVersionBadge) {
+      el.titleVersionBadge.textContent = `v${formatDisplayVersion(getAppVersion())}`;
+    }
     el.titlePbBanner.textContent = '';
     if (meta.bestVictorySeconds !== null) {
       const isSub30 = meta.bestVictorySeconds < SPEEDRUN_LEGEND_SECONDS;
@@ -3694,6 +4099,7 @@ export function createUIController({
   }
 
   function syncPhase() {
+    affordCacheKey = '';
     const { phase, meta } = gameState;
     const isBusted = phase === 'busted';
     const inCutscene = phase === 'intro' || isBusted;
@@ -3733,7 +4139,11 @@ export function createUIController({
     if (phase !== 'paused' && !inSkilltree) {
       closeCrewRoles();
     }
+    if (!inSkilltree) {
+      closeSkilltreeTour();
+    }
     if (phase !== 'playing') {
+      closeFirstRunIntro();
       closeEventModal();
       if (!collectionOpen) {
         closeRelicDoc();
@@ -3751,6 +4161,14 @@ export function createUIController({
     updateCollectionBadges();
 
     if (phase === 'title') renderTitleSummary();
+    if (!inSkilltree || !treeCam.wasOpen) {
+      treeCam.pointerId = null;
+      treeCam.dragging = false;
+      treeCam.startedOnNode = false;
+      treeCam.suppressClickUntil = 0;
+      clickedSkillId = null;
+      el.skilltreeBoard?.classList.remove('dragging');
+    }
     if (inSkilltree) {
       if (!treeCam.wasOpen) {
         treeCam.initialized = false;
@@ -3963,32 +4381,38 @@ export function createUIController({
 
     // Im Run: nur Cashback-Upgrades & Laden-Logistik als „Upgrade bereit“ werten (Kronkorken erst nach dem Run!)
     const inRunNow = gameState.isRunActivePhase();
-    let anyAffordable = false;
-    for (const id of PERM_UPGRADE_IDS) {
-      const def = PERM_UPGRADES[id];
-      if (inRunNow && def.currency === 'kronkorken') continue;
-      const level = meta.permUpgrades[id] ?? 0;
-      if (level >= def.maxLevel || !isPermUpgradeUnlocked(id, meta.permUpgrades)) continue;
-      const cost = getPermUpgradeCost(id, level);
-      const budget = def.currency === 'cashback' ? meta.cashback : meta.kronkorken;
-      if (budget + 1e-6 >= cost) {
-        anyAffordable = true;
-        break;
-      }
-    }
-    if (!anyAffordable) {
-      for (const shop of SHOPS) {
-        for (const stage of [1, 4, 2, 3]) {
-          const lv = meta.shopAutomation?.[shop.id]?.[SHOP_AUTO_STAGE_DEFS[stage].key] ?? 0;
-          if (lv >= getShopAutoStageMaxLevel(stage)) continue;
-          if (!isShopAutoStageUnlocked(shop.id, stage, meta.shopAutomation, meta.permUpgrades).ok) continue;
-          if (meta.cashback + 1e-6 >= getShopAutoStageCost(shop.id, stage, lv)) {
-            anyAffordable = true;
-            break;
-          }
+    const nextAffordKey = `${inRunNow ? 1 : 0}|${Math.floor(meta.cashback)}|${meta.kronkorken}`;
+    let anyAffordable = affordCacheResult;
+    if (nextAffordKey !== affordCacheKey) {
+      affordCacheKey = nextAffordKey;
+      anyAffordable = false;
+      for (const id of PERM_UPGRADE_IDS) {
+        const def = PERM_UPGRADES[id];
+        if (inRunNow && def.currency === 'kronkorken') continue;
+        const level = meta.permUpgrades[id] ?? 0;
+        if (level >= def.maxLevel || !isPermUpgradeUnlocked(id, meta.permUpgrades)) continue;
+        const cost = getPermUpgradeCost(id, level);
+        const budget = def.currency === 'cashback' ? meta.cashback : meta.kronkorken;
+        if (budget + 1e-6 >= cost) {
+          anyAffordable = true;
+          break;
         }
-        if (anyAffordable) break;
       }
+      if (!anyAffordable) {
+        for (const shop of SHOPS) {
+          for (const stage of [1, 4, 2, 3]) {
+            const lv = meta.shopAutomation?.[shop.id]?.[SHOP_AUTO_STAGE_DEFS[stage].key] ?? 0;
+            if (lv >= getShopAutoStageMaxLevel(stage)) continue;
+            if (!isShopAutoStageUnlocked(shop.id, stage, meta.shopAutomation, meta.permUpgrades).ok) continue;
+            if (meta.cashback + 1e-6 >= getShopAutoStageCost(shop.id, stage, lv)) {
+              anyAffordable = true;
+              break;
+            }
+          }
+          if (anyAffordable) break;
+        }
+      }
+      affordCacheResult = anyAffordable;
     }
 
     // Unten Links: Bargeld & Aufhebe-Rate (Euro-Scheinfarbe direkt am HUD-Badge!)
@@ -4154,32 +4578,63 @@ export function createUIController({
           ? `${activeBandShops.length} Läden`
           : activeBandShops[0].name;
         const allFull = totalCap > 0 && totalBuf >= totalCap - 0.01;
+        const funnelBuf = run.funnelBuffer ?? 0;
+        const funnelCap = autoStats.funnelBufferCap ?? 0;
+        const hasFunnelStored = funnelBuf > 0.05;
+        const funnelFull = funnelCap > 0 && funnelBuf >= funnelCap - 0.01;
         if (run.carriedCash <= 0.01) {
-          setTextCached(el.promptText, `📦 Band-Einwurf → ${targetLabel} (${funnelRateTxt})`);
-          setTextCached(
-            el.promptSub,
-            multi
-              ? 'Verteilt gleichmäßig auf alle angebundenen Laden-Puffer!'
-              : (meta.shopAutomation?.[activeBandShops[0].id]?.stage2Level ?? 0) >= 1
-                ? 'Mit Bargeld hier einwerfen → Kaufmaschine am Laden kauft automatisch aus!'
-                : 'Mit Bargeld hier einwerfen → füllt den 3D-Laden-Puffer (am Laden kassieren!)',
-          );
-          el.promptBarWrap.classList.add('hidden');
+          if (hasFunnelStored) {
+            setTextCached(
+              el.promptText,
+              funnelFull
+                ? `⚠️ Trichter-Puffer voll → ${targetLabel} (${funnelRateTxt})`
+                : `📦 Trichter-Puffer aktiv → ${targetLabel} (${funnelRateTxt})`,
+            );
+            setTextCached(
+              el.promptSub,
+              `Trichter-Puffer: ${formatAmountNumber(funnelBuf)} / ${formatAmountNumber(funnelCap)} HT • ${multi ? 'Gesamt-Puffer' : 'Laden-Puffer'}: ${formatAmountNumber(totalBuf)} / ${formatAmountNumber(totalCap)} HT`,
+            );
+            el.promptBarWrap.classList.remove('hidden');
+            setWidthPctCached(el.promptBar, funnelCap > 0 ? (funnelBuf / funnelCap) * 100 : 0);
+          } else {
+            setTextCached(el.promptText, `📦 Band-Einwurf → ${targetLabel} (${funnelRateTxt})`);
+            setTextCached(
+              el.promptSub,
+              multi
+                ? 'Verteilt gleichmäßig auf alle angebundenen Laden-Puffer!'
+                : (meta.shopAutomation?.[activeBandShops[0].id]?.stage2Level ?? 0) >= 1
+                  ? 'Mit Bargeld hier einwerfen → Kaufmaschine am Laden kauft automatisch aus!'
+                  : 'Mit Bargeld hier einwerfen → füllt den 3D-Laden-Puffer (am Laden kassieren!)',
+            );
+            el.promptBarWrap.classList.add('hidden');
+          }
         } else {
           setTextCached(
             el.promptText,
-            allFull
+            allFull && funnelFull
               ? multi
-                ? '⚠️ Alle Laden-Puffer voll – dort kassieren oder Stufe 2 (Kaufmaschine) bauen!'
-                : `⚠️ Puffer bei ${activeBandShops[0].shortName} voll – dort kassieren oder Stufe 2 (Kaufmaschine) bauen!`
-              : `➡️ Verteilt auf ${targetLabel} (${funnelRateTxt})…`,
+                ? '⚠️ Trichter- & Laden-Puffer voll – dort kassieren oder Stufe 2 (Kaufmaschine) bauen!'
+                : `⚠️ Trichter- & ${activeBandShops[0].shortName}-Puffer voll – dort kassieren oder Stufe 2 bauen!`
+              : allFull
+                ? `📦 Lagert im Trichter-Puffer (${funnelRateTxt})…`
+                : `➡️ Verteilt auf ${targetLabel} (${funnelRateTxt})…`,
           );
           setTextCached(
             el.promptSub,
-            `${multi ? 'Gesamt-Puffer' : 'Laden-Puffer'}: ${formatAmountNumber(totalBuf)} / ${formatAmountNumber(totalCap)} HT`,
+            hasFunnelStored || allFull
+              ? `Trichter-Puffer: ${formatAmountNumber(funnelBuf)} / ${formatAmountNumber(funnelCap)} HT • ${multi ? 'Gesamt-Puffer' : 'Laden-Puffer'}: ${formatAmountNumber(totalBuf)} / ${formatAmountNumber(totalCap)} HT`
+              : `${multi ? 'Gesamt-Puffer' : 'Laden-Puffer'}: ${formatAmountNumber(totalBuf)} / ${formatAmountNumber(totalCap)} HT`,
           );
           el.promptBarWrap.classList.remove('hidden');
-          setWidthPctCached(el.promptBar, totalCap > 0 ? (totalBuf / totalCap) * 100 : 0);
+          const barPct =
+            hasFunnelStored || allFull
+              ? funnelCap > 0
+                ? (funnelBuf / funnelCap) * 100
+                : 0
+              : totalCap > 0
+                ? (totalBuf / totalCap) * 100
+                : 0;
+          setWidthPctCached(el.promptBar, barPct);
         }
       }
     } else if (activeZone.type === 'elevator') {
@@ -4218,32 +4673,63 @@ export function createUIController({
         const multi = activeBandShops.length >= 2;
         const targetLabel = multi ? `${activeBandShops.length} Läden` : activeBandShops[0].name;
         const allFull = totalCap > 0 && totalBuf >= totalCap - 0.01;
+        const funnelBuf = run.funnelBuffer ?? 0;
+        const funnelCap = autoStats.funnelBufferCap ?? 0;
+        const hasFunnelStored = funnelBuf > 0.05;
+        const funnelFull = funnelCap > 0 && funnelBuf >= funnelCap - 0.01;
         if (run.carriedCash <= 0.01) {
           el.prompt.classList.remove('locked');
-          setTextCached(el.promptText, `🛗 Geld-Aufzug bereit → ${targetLabel} (${funnelRateTxt})`);
-          setTextCached(
-            el.promptSub,
-            multi
-              ? 'Mit Bargeld hier einwerfen → verteilt gleichmäßig auf alle Laden-Puffer!'
-              : 'Mit Bargeld hier einwerfen → füllt den Laden-Puffer!',
-          );
-          el.promptBarWrap.classList.add('hidden');
+          if (hasFunnelStored) {
+            setTextCached(
+              el.promptText,
+              funnelFull
+                ? `⚠️ Trichter-Puffer voll → ${targetLabel} (${funnelRateTxt})`
+                : `🛗 Trichter-Puffer aktiv → ${targetLabel} (${funnelRateTxt})`,
+            );
+            setTextCached(
+              el.promptSub,
+              `Trichter-Puffer: ${formatAmountNumber(funnelBuf)} / ${formatAmountNumber(funnelCap)} HT • ${multi ? 'Gesamt-Puffer' : 'Laden-Puffer'}: ${formatAmountNumber(totalBuf)} / ${formatAmountNumber(totalCap)} HT`,
+            );
+            el.promptBarWrap.classList.remove('hidden');
+            setWidthPctCached(el.promptBar, funnelCap > 0 ? (funnelBuf / funnelCap) * 100 : 0);
+          } else {
+            setTextCached(el.promptText, `🛗 Geld-Aufzug bereit → ${targetLabel} (${funnelRateTxt})`);
+            setTextCached(
+              el.promptSub,
+              multi
+                ? 'Mit Bargeld hier einwerfen → verteilt gleichmäßig auf alle Laden-Puffer!'
+                : 'Mit Bargeld hier einwerfen → füllt den Laden-Puffer!',
+            );
+            el.promptBarWrap.classList.add('hidden');
+          }
         } else {
           el.prompt.classList.remove('locked');
           setTextCached(
             el.promptText,
-            allFull
+            allFull && funnelFull
               ? multi
-                ? '⚠️ Alle Laden-Puffer voll – dort kassieren oder Stufe 2 bauen!'
-                : `⚠️ Puffer bei ${activeBandShops[0].shortName} voll – dort kassieren!`
-              : `🛗 Verteilt auf ${targetLabel} (${funnelRateTxt})…`,
+                ? '⚠️ Trichter- & Laden-Puffer voll – dort kassieren oder Stufe 2 bauen!'
+                : `⚠️ Trichter- & ${activeBandShops[0].shortName}-Puffer voll – dort kassieren!`
+              : allFull
+                ? `📦 Lagert im Trichter-Puffer (${funnelRateTxt})…`
+                : `🛗 Verteilt auf ${targetLabel} (${funnelRateTxt})…`,
           );
           setTextCached(
             el.promptSub,
-            `${multi ? 'Gesamt-Puffer' : 'Laden-Puffer'}: ${formatAmountNumber(totalBuf)} / ${formatAmountNumber(totalCap)} HT`,
+            hasFunnelStored || allFull
+              ? `Trichter-Puffer: ${formatAmountNumber(funnelBuf)} / ${formatAmountNumber(funnelCap)} HT • ${multi ? 'Gesamt-Puffer' : 'Laden-Puffer'}: ${formatAmountNumber(totalBuf)} / ${formatAmountNumber(totalCap)} HT`
+              : `${multi ? 'Gesamt-Puffer' : 'Laden-Puffer'}: ${formatAmountNumber(totalBuf)} / ${formatAmountNumber(totalCap)} HT`,
           );
           el.promptBarWrap.classList.remove('hidden');
-          setWidthPctCached(el.promptBar, totalCap > 0 ? (totalBuf / totalCap) * 100 : 0);
+          const barPct =
+            hasFunnelStored || allFull
+              ? funnelCap > 0
+                ? (funnelBuf / funnelCap) * 100
+                : 0
+              : totalCap > 0
+                ? (totalBuf / totalCap) * 100
+                : 0;
+          setWidthPctCached(el.promptBar, barPct);
         }
       }
     } else if (activeZone.type === 'shop') {
@@ -4298,14 +4784,25 @@ export function createUIController({
   for (let i = 0; i < MAX_FLOATS; i++) {
     const node = document.createElement('div');
     node.className = 'float-tag hidden';
+    const textNode = document.createTextNode('');
+    const ueSpan = createUESymbolSpan();
+    ueSpan.classList.add('hidden');
+    node.append(textNode, ueSpan);
     el.floatingLayer.appendChild(node);
     floats.push({
       node,
+      textNode,
+      ueSpan,
       active: false,
+      visible: false,
       age: 0,
       life: 1.2,
       worldPos: new THREE.Vector3(),
       riseSpeed: 1.2,
+      lastOpacity: '',
+      lastTransform: '',
+      lastColor: '',
+      lastIsSpeech: false,
     });
   }
   let floatCursor = 0;
@@ -4315,17 +4812,27 @@ export function createUIController({
     const item = floats[floatCursor];
     floatCursor = (floatCursor + 1) % MAX_FLOATS;
     item.active = true;
+    item.visible = false;
     item.age = 0;
     item.life = isSpeech ? 2.4 : 1.15;
     item.riseSpeed = isSpeech ? 0.3 : 1.35;
     item.worldPos.copy(worldPos);
-    item.node.textContent = text;
-    if (appendUE) {
-      item.node.appendChild(createUESymbolSpan());
-    }
+    item.textNode.nodeValue = text;
+    item.ueSpan.classList.toggle('hidden', !appendUE);
     // null -> nutzt kontraststarke Theme-CSS-Farbe (--bubble-ink / --emerald) statt unlesbarem Weiß-auf-Hell!
-    item.node.style.color = colorHex || '';
-    item.node.className = isSpeech ? 'float-tag speech' : 'float-tag';
+    const nextColor = colorHex || '';
+    if (nextColor !== item.lastColor) {
+      item.lastColor = nextColor;
+      item.node.style.color = nextColor;
+    }
+    const nextSpeech = Boolean(isSpeech);
+    if (nextSpeech !== item.lastIsSpeech) {
+      item.lastIsSpeech = nextSpeech;
+      item.node.classList.toggle('speech', nextSpeech);
+    }
+    item.node.classList.add('hidden');
+    item.lastOpacity = '';
+    item.lastTransform = '';
   }
 
   function updateFloatingTexts(dt, camera) {
@@ -4339,7 +4846,10 @@ export function createUIController({
       item.age += dt;
       if (item.age >= item.life || hideAll) {
         item.active = false;
-        item.node.classList.add('hidden');
+        if (item.visible) {
+          item.visible = false;
+          item.node.classList.add('hidden');
+        }
         continue;
       }
 
@@ -4347,26 +4857,42 @@ export function createUIController({
       projVec.copy(item.worldPos).project(camera);
 
       if (projVec.z > 1) {
-        item.node.classList.add('hidden');
+        if (item.visible) {
+          item.visible = false;
+          item.node.classList.add('hidden');
+        }
         continue;
       }
 
       const sx = (projVec.x * 0.5 + 0.5) * width;
       const sy = (-projVec.y * 0.5 + 0.5) * height;
       const t = item.age / item.life;
-      const opacity = t < 0.7 ? 1 : Math.max(0, (1 - t) / 0.3);
+      const opacityStr = (t < 0.7 ? 1 : Math.max(0, (1 - t) / 0.3)).toFixed(2);
       const scale = t < 0.12 ? 0.75 + (t / 0.12) * 0.35 : 1.0;
+      const transformStr = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(2)})`;
 
-      item.node.classList.remove('hidden');
-      item.node.style.opacity = opacity.toFixed(2);
-      item.node.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%) scale(${scale.toFixed(2)})`;
+      if (!item.visible) {
+        item.visible = true;
+        item.node.classList.remove('hidden');
+      }
+      if (opacityStr !== item.lastOpacity) {
+        item.lastOpacity = opacityStr;
+        item.node.style.opacity = opacityStr;
+      }
+      if (transformStr !== item.lastTransform) {
+        item.lastTransform = transformStr;
+        item.node.style.transform = transformStr;
+      }
     }
   }
 
   function clearFloatingTexts() {
     for (const item of floats) {
       item.active = false;
-      item.node.classList.add('hidden');
+      if (item.visible) {
+        item.visible = false;
+        item.node.classList.add('hidden');
+      }
     }
   }
 
@@ -4382,6 +4908,7 @@ export function createUIController({
     applyTheme,
     getOpenSubModal,
     closeSubModal,
+    advanceSubModal,
     openHowto,
     closeHowto,
     isHowtoOpen: () => howtoOpen,
@@ -4402,10 +4929,17 @@ export function createUIController({
     isCrewRolesOpen: () => crewRolesOpen,
     openEventModal,
     closeEventModal,
+    openLogisticsTab,
     isEventModalOpen: () => eventModalOpen,
     openRelicDoc,
     closeRelicDoc,
     isRelicDocOpen: () => relicDocOpen,
+    openFirstRunIntro,
+    closeFirstRunIntro,
+    isFirstRunIntroOpen: () => firstRunIntroOpen,
+    openSkilltreeTour,
+    closeSkilltreeTour,
+    isSkilltreeTourOpen: () => skilltreeTourOpen,
     syncDeviceProfile,
     syncFullscreenButton,
     updateTouchControlsVisibility,

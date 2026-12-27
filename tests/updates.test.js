@@ -116,4 +116,26 @@ describe('Update-Check Versionsvergleich & URL-Sicherheit', () => {
     expect(res2.status).toBe('error');
     expect(res2.hasUpdate).toBe(false);
   });
+
+  it('wertet stabile Releases höher als gleichnummerige Prereleases, prüft currentVersion & blockt Pfad-Präfix-Kollisionen', async () => {
+    expect(compareVersions('3.14.0', '3.14.0-rc.1')).toBe(1);
+    expect(compareVersions('3.14.0-rc.1', '3.14.0')).toBe(-1);
+    expect(compareVersions('3.14.0-rc.2', '3.14.0-rc.1')).toBe(1);
+    expect(compareVersions('3.14.0-rc.10', '3.14.0-rc.2')).toBe(1);
+    expect(formatDisplayVersion('v3.14.0-rc.1')).toBe('3.14-rc.1');
+
+    expect(
+      sanitizeReleaseUrl('https://github.com/Moinhallo12045/50-milliarden-mall/releases-fake/v9.9.9'),
+    ).toBe(GITHUB_RELEASES_PAGE_URL);
+    expect(
+      sanitizeReleaseUrl('https://github.com/Moinhallo12045/50-milliarden-mall/releases'),
+    ).toBe('https://github.com/Moinhallo12045/50-milliarden-mall/releases');
+
+    const invalidCurrent = await checkForAppUpdate({
+      currentVersion: 'invalid-version',
+      fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ tag_name: 'v3.14.0' }) }),
+    });
+    expect(invalidCurrent.status).toBe('error');
+    expect(invalidCurrent.hasUpdate).toBe(false);
+  });
 });

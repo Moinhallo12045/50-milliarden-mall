@@ -27,7 +27,7 @@
 
 - `Kosten(Level) = round(Basis * Faktor^Level)`
 
-### Tiefer 38-Knoten-Skilltree (4 Äste + 4 Synergie-Brücken, 4–5 Tiefenstufen, max. Lv. 1–5)
+### Tiefer 40-Knoten-Skilltree (4 Äste + 4 Synergie-Brücken, 4–5 Tiefenstufen, max. Lv. 1–5)
 
 Alle 4 Äste entspringen mit einem Cashback-Einstiegsknoten am zentralen Kronkorken-Kern und verzweigen über spezialisierte Cashback- und Kronkorken-Knoten bis zu 4 Endgame-Meilensteinen (`✦`). Zusätzlich verknüpfen **4 goldene Synergie-Brücken (`🔗`)** jeweils zwei benachbarte Äste.
 
@@ -68,16 +68,18 @@ Alle 4 Äste entspringen mit einem Cashback-Einstiegsknoten am zentralen Kronkor
 | 3 | Hubwagen-Palette | Cashback | ×3,0 Kapazität & ×2,4 Aufhebe-Tempo | 120.000 | 4,0 | 4 |
 | 4 ✦ | Goldene Hände | Kronkorken | ×2,5 Tragekapazität & ×3,0 Aufhebe-Tempo | 110 | 1,0 | 1 |
 
-#### Ast 4 – Automation & Crew (9 Knoten, Tiefe 5)
+#### Ast 4 – Automation & Crew (11 Knoten, Tiefe 5)
 | Stufe | Knoten | Währung | Effekt | Basis | Faktor | Max |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | EG-Einwurf-Trichter | Cashback | Einwurf-Trichter inkl. Kiosk-Band & Band-/Kaufmaschinen-Infrastruktur EG; ×3 Abgabetempo pro Level | 650 | 2,8 | 5 |
 | 2 | 1.-OG-Geld-Aufzug | Cashback | Gläserner Aufzug & OG-Bänder | 4.500 | 1,0 | 1 |
-| 3 | Vollautomatik ab Van | Cashback | Rohrpost & Drohnen liefern ab Van (18 % Basis) | 24.000 | 1,0 | 1 |
+| 3 | Van-Ansaugbrücke | Cashback | Rohrpost & Drohnen liefern ab Van (18 % Basis) | 24.000 | 1,0 | 1 |
 | 4 | Turbo-Rohrpost | Kronkorken | +45 % Tempo für Bänder, Aufzug & Drohnen | 7 | 2,15 | 5 |
+| 5 | Trichter-Zubringer | Kronkorken | Befüllt den Einwurf-Trichter automatisch ab Van (+6 % Tempo pro Level) | 9 | 2,2 | 5 |
 | 4 | Drohnen-Schwarm | Kronkorken | +65 % Logistik-Kapa & +8,5 % Vollauto-Basis | 10 | 2,3 | 5 |
 | 5 ✦ | Quanten-Logistik | Kronkorken | +14 % Vollauto-Basis & halbe Laden-Umschaltzeit | 140 | 1,0 | 1 |
 | 2 | Thomas & Starter-Crew | Kronkorken | +1 NPC-Helfer (Thomas + bis zu 3 Bots) | 6 | 2,05 | 4 |
+| 3 | Crew-Kontrolle | Cashback | Schaltet den Tab „Crew-Kontrolle“ im Terminal frei (Aufgaben & Namen) | 3.200 | 1,0 | 1 |
 | 3 | Spezi-Koffein | Kronkorken | +25 % Bot-Stats & kürzere Thomas-Pausen | 24 | 2,4 | 3 |
 | 3 | Profi-Crew | Kronkorken | +2 weitere Helfer pro Level (bis 12 Bots) | 55 | 2,3 | 4 |
 

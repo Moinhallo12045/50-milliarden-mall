@@ -22,7 +22,8 @@ const MAX_BODY_BYTES = 16_384;
 const GITHUB_TIMEOUT_MS = 8_000;
 const ALLOWED_WEB_ORIGIN = 'https://moinhallo12045.github.io';
 const MAX_STATUS_ISSUES = 15;
-const MAX_COMMENTS_PER_ISSUE = 30;
+const MAX_COMMENTS_PER_ISSUE = 100;
+const STATUS_FETCH_BATCH_SIZE = 3; // 3 Issues × 2 Requests = max. 6 parallele Subrequests (Cloudflare-Limit)
 
 // Sekundäres Sliding-Window pro Isolate (LRU-begrenzt, niemals .clear()!)
 const writeRateBuckets = new Map();
@@ -114,8 +115,17 @@ async function checkWriteRateLimit(ip, env) {
   return checkBucketRateLimit(writeRateBuckets, key, WRITE_RATE_MAX);
 }
 
-function checkReadRateLimit(ip) {
-  return checkBucketRateLimit(readRateBuckets, ip, READ_RATE_MAX);
+async function checkReadRateLimit(ip, env) {
+  const key = ip || 'unknown';
+  if (env?.STATUS_RATE_LIMITER && typeof env.STATUS_RATE_LIMITER.limit === 'function') {
+    try {
+      const res = await env.STATUS_RATE_LIMITER.limit({ key });
+      if (!res?.success) return false;
+    } catch (err) {
+      console.warn(JSON.stringify({ event: 'status_ratelimiter_binding_error', message: String(err?.message || err) }));
+    }
+  }
+  return checkBucketRateLimit(readRateBuckets, key, READ_RATE_MAX);
 }
 
 function toBase64Url(bytes) {
@@ -234,16 +244,25 @@ export function sanitizeMarkdownText(raw, maxLen = 2000) {
     .slice(0, maxLen);
 
   return base
-    // Externe Markdown-Bilder blocken (verhindert IP-/Tracking-Pixel in GitHub Issues)
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, '[Bild entfernt]')
+    // Markdown-Link-/Bild-Referenzdefinitionen am Zeilenanfang zuerst entfernen (verhindert Reference-/Shortcut-Bilder)
+    .replace(/^[ \t]{0,3}\[[^\]]+\]:[ \t]*\S.*$/gm, '[Referenz entfernt]')
+    // Externe Markdown-Bilder (Inline & Reference-Style) blocken (verhindert IP-/Tracking-Pixel in GitHub Issues)
+    .replace(/!\[[^\]]*\]\((?:[^()]*|\([^()]*\))*\)/g, '[Bild entfernt]')
+    .replace(/!\[[^\]]*\][ \t]*\[[^\]]*\]/g, '[Bild entfernt]')
     // Rohe HTML-Tags neutralisieren
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    // @mentions neutralisieren (verhindert Benachrichtigungs-Spam auf GitHub)
-    .replace(/(^|[^\w`])@([a-zA-Z0-9](?:[a-zA-Z0-9-]{0,38}))/g, '$1`@$2`')
-    // Auto-Close-/Issue-Cross-References (#123, GH-123) entschärfen
+    // @mentions neutralisieren (verhindert Benachrichtigungs-Spam auf GitHub – inkl. unbalancierter Backtick-Bypasses)
+    .replace(/(^|[^\w])@([a-zA-Z0-9](?:[a-zA-Z0-9-]{0,38}))/g, (_, prefix, user) =>
+      prefix === '`' ? `${prefix}@\u200B${user}` : `${prefix}\`@${user}\``,
+    )
+    // Auto-Close-/Issue-Cross-References (#123, GH-123, GitHub-Issue-/PR-URLs) entschärfen
     .replace(/#(\d{1,7})\b/g, '#\u200B$1')
-    .replace(/\b(GH|gh)-(\d{1,7})\b/g, '$1-\u200B$2');
+    .replace(/\b(gh)-(\d{1,7})\b/gi, '$1-\u200B$2')
+    .replace(
+      /(https?:\/\/github\.com\/[^/\s]+\/[^/\s]+\/(?:issues|pull)\/)(\d{1,7})\b/gi,
+      '$1\u200B$2',
+    );
 }
 
 function sanitizeInlineField(raw, maxLen = 64) {
@@ -343,12 +362,45 @@ function getReplySecret(env) {
   return env.GITHUB_TOKEN;
 }
 
+/**
+ * Verifiziert einen Spieler-Antwort-Token mit sauberer Rotation/Dual-Verify:
+ * 1. Primäres `REPLY_TOKEN_SECRET`
+ * 2. Optionales vorheriges `REPLY_TOKEN_SECRET_PREV` (bei Secret-Rotation)
+ * 3. Legacy-Fallback `GITHUB_TOKEN`, damit ältere lokal gespeicherte Spieler-Tokens nicht brechen.
+ */
+export async function verifyReplyTokenForEnv(issueNumber, token, env = {}) {
+  const candidates = [];
+  if (env.REPLY_TOKEN_SECRET) {
+    candidates.push({ secret: env.REPLY_TOKEN_SECRET, legacy: false });
+  }
+  if (env.REPLY_TOKEN_SECRET_PREV && env.REPLY_TOKEN_SECRET_PREV !== env.REPLY_TOKEN_SECRET) {
+    candidates.push({ secret: env.REPLY_TOKEN_SECRET_PREV, legacy: true });
+  }
+  if (
+    env.GITHUB_TOKEN &&
+    env.GITHUB_TOKEN !== env.REPLY_TOKEN_SECRET &&
+    env.GITHUB_TOKEN !== env.REPLY_TOKEN_SECRET_PREV
+  ) {
+    candidates.push({ secret: env.GITHUB_TOKEN, legacy: Boolean(env.REPLY_TOKEN_SECRET) });
+  }
+
+  for (const candidate of candidates) {
+    if (await verifyReplyToken(issueNumber, token, candidate.secret)) {
+      if (candidate.legacy) {
+        console.log(JSON.stringify({ event: 'reply_token_verified_legacy', issueNumber }));
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
 function githubHeaders(token) {
   return {
     Authorization: `Bearer ${token}`,
     Accept: 'application/vnd.github+json',
     'Content-Type': 'application/json',
-    'User-Agent': '50-Milliarden-Mall-Feedback-Worker/2.1',
+    'User-Agent': '50-Milliarden-Mall-Feedback-Worker/2.2',
     'X-GitHub-Api-Version': '2022-11-28',
   };
 }
@@ -370,7 +422,7 @@ async function handleStatusRequest(payload, clientIp, origin, env) {
     return jsonResponse({ ok: true, issues: [] }, 200, origin, env);
   }
 
-  if (!checkReadRateLimit(clientIp)) {
+  if (!(await checkReadRateLimit(clientIp, env))) {
     return jsonResponse(
       { ok: false, error: 'Zu viele Status-Abfragen – bitte warte kurz.' },
       429,
@@ -393,44 +445,99 @@ async function handleStatusRequest(payload, clientIp, origin, env) {
   const baseApi = `https://api.github.com/repos/${encodeURIComponent(repoOwner)}/${encodeURIComponent(repoName)}/issues`;
   const headers = githubHeaders(env.GITHUB_TOKEN);
 
-  const results = await Promise.all(
-    issueNums.map(async (num) => {
-      try {
-        const [issueRes, commentsRes] = await Promise.all([
-          fetch(`${baseApi}/${num}`, {
-            method: 'GET',
-            headers,
-            signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
-          }),
-          fetch(`${baseApi}/${num}/comments?per_page=${MAX_COMMENTS_PER_ISSUE}`, {
-            method: 'GET',
-            headers,
-            signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
-          }),
-        ]);
-        if (!issueRes.ok) return null;
-        const issue = await issueRes.json().catch(() => null);
-        if (!issue || issue.pull_request) return null;
-        const rawComments = commentsRes.ok ? await commentsRes.json().catch(() => []) : [];
-        const comments = Array.isArray(rawComments)
-          ? rawComments.map(normalizeCommentForClient).filter((c) => c.body.length > 0)
-          : [];
-        return {
-          number: Number(issue.number) || num,
-          title: String(issue.title || '').slice(0, 140),
-          state: issue.state === 'closed' ? 'closed' : 'open',
-          stateReason: issue.state_reason || null,
-          url: String(issue.html_url || ''),
-          updatedAt: String(issue.updated_at || ''),
-          comments,
-        };
-      } catch {
-        return null;
-      }
-    }),
-  );
+  const loadedIssues = [];
+  let upstreamErrors = 0;
+  let timeoutErrors = 0;
 
-  return jsonResponse({ ok: true, issues: results.filter(Boolean) }, 200, origin, env);
+  for (let i = 0; i < issueNums.length; i += STATUS_FETCH_BATCH_SIZE) {
+    const batch = issueNums.slice(i, i + STATUS_FETCH_BATCH_SIZE);
+    const batchResults = await Promise.all(
+      batch.map(async (num) => {
+        try {
+          const [issueRes, commentsRes] = await Promise.all([
+            fetch(`${baseApi}/${num}`, {
+              method: 'GET',
+              headers,
+              signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
+            }),
+            fetch(`${baseApi}/${num}/comments?per_page=${MAX_COMMENTS_PER_ISSUE}`, {
+              method: 'GET',
+              headers,
+              signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
+            }),
+          ]);
+          if (issueRes.status === 404 || issueRes.status === 410) {
+            return { kind: 'missing' };
+          }
+          if (!issueRes.ok) {
+            return { kind: 'error', isTimeout: false, status: issueRes.status };
+          }
+          const issue = await issueRes.json().catch(() => null);
+          if (!issue || issue.pull_request) return { kind: 'missing' };
+          const rawComments = commentsRes.ok ? await commentsRes.json().catch(() => []) : [];
+          const comments = Array.isArray(rawComments)
+            ? rawComments.map(normalizeCommentForClient).filter((c) => c.body.length > 0)
+            : [];
+          return {
+            kind: 'ok',
+            issue: {
+              number: Number(issue.number) || num,
+              title: String(issue.title || '').slice(0, 140),
+              state: issue.state === 'closed' ? 'closed' : 'open',
+              stateReason: issue.state_reason || null,
+              url: String(issue.html_url || ''),
+              updatedAt: String(issue.updated_at || ''),
+              comments,
+            },
+          };
+        } catch (err) {
+          return {
+            kind: 'error',
+            isTimeout: err?.name === 'TimeoutError' || err?.name === 'AbortError',
+          };
+        }
+      }),
+    );
+
+    for (const entry of batchResults) {
+      if (entry.kind === 'ok') {
+        loadedIssues.push(entry.issue);
+      } else if (entry.kind === 'error') {
+        upstreamErrors += 1;
+        if (entry.isTimeout) timeoutErrors += 1;
+      }
+    }
+  }
+
+  if (loadedIssues.length === 0 && upstreamErrors > 0) {
+    console.error(
+      JSON.stringify({
+        event: 'status_upstream_failed',
+        requested: issueNums.length,
+        upstreamErrors,
+        timeoutErrors,
+      }),
+    );
+    const isAllTimeout = timeoutErrors === upstreamErrors;
+    return jsonResponse(
+      {
+        ok: false,
+        error: isAllTimeout
+          ? 'GitHub-API antwortet gerade zu langsam. Bitte kurz später erneut versuchen.'
+          : 'Meldungen konnten aktuell nicht von GitHub geladen werden.',
+      },
+      isAllTimeout ? 504 : 502,
+      origin,
+      env,
+    );
+  }
+
+  return jsonResponse(
+    { ok: true, issues: loadedIssues, ...(upstreamErrors > 0 ? { partial: true } : {}) },
+    200,
+    origin,
+    env,
+  );
 }
 
 async function handleReplyRequest(payload, clientIp, origin, env) {
@@ -463,8 +570,7 @@ async function handleReplyRequest(payload, clientIp, origin, env) {
     );
   }
 
-  const secret = getReplySecret(env);
-  const tokenValid = await verifyReplyToken(issueNumber, replyToken, secret);
+  const tokenValid = await verifyReplyTokenForEnv(issueNumber, replyToken, env);
   if (!tokenValid) {
     console.warn(JSON.stringify({ event: 'reply_token_rejected', issueNumber }));
     return jsonResponse(
@@ -589,6 +695,9 @@ export default {
     }
     if (url.pathname === '/reply') {
       return handleReplyRequest(payload, clientIp, origin, env);
+    }
+    if (url.pathname !== '/') {
+      return jsonResponse({ ok: false, error: 'Route nicht gefunden.' }, 404, origin, env);
     }
 
     // Standard-Route: Neues Issue anlegen (POST /)

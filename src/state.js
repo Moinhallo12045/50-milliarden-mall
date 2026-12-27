@@ -43,6 +43,7 @@ import {
   getRunDuration,
   getShopAutoStageCost,
   getShopAutoStageMaxLevel,
+  getFunnelBufferCapacity,
   getFunnelUnloadRate,
   getShopBufferCapacity,
   getShopBuyMachineRate,
@@ -105,6 +106,7 @@ function createDefaultGlobalSettings() {
     muted: false,
     volume: 0.75,
     mouseSensitivity: 1.0,
+    graphicsQuality: 'high', // 'low' | 'high' | 'ultra'
     highQuality: true,
     fpsLimit: 60, // 30 | 60 | 0 (Unbegrenzt)
     theme: 'dark', // 'dark' | 'light' | 'system'
@@ -122,6 +124,15 @@ function sanitizeGlobalSettings(raw) {
     raw.theme === 'light' || raw.theme === 'system' || raw.theme === 'dark' ? raw.theme : 'dark';
   const validFpsLimit =
     raw.fpsLimit === 30 || raw.fpsLimit === 0 || raw.fpsLimit === 60 ? raw.fpsLimit : 60;
+  const fallbackHigh = raw.highQuality === undefined ? true : Boolean(raw.highQuality);
+  const validGraphicsQuality =
+    raw.graphicsQuality === 'low' ||
+    raw.graphicsQuality === 'high' ||
+    raw.graphicsQuality === 'ultra'
+      ? raw.graphicsQuality
+      : fallbackHigh
+        ? 'high'
+        : 'low';
   const validInputMode =
     raw.inputMode === 'desktop' || raw.inputMode === 'touch' || raw.inputMode === 'auto'
       ? raw.inputMode
@@ -130,7 +141,8 @@ function sanitizeGlobalSettings(raw) {
     muted: Boolean(raw.muted),
     volume: Math.round(clamp(raw.volume, 0, 1, 0.75) * 100) / 100,
     mouseSensitivity: Math.round(clamp(raw.mouseSensitivity, 0.4, 2.5, 1.0) * 100) / 100,
-    highQuality: raw.highQuality === undefined ? true : Boolean(raw.highQuality),
+    graphicsQuality: validGraphicsQuality,
+    highQuality: validGraphicsQuality !== 'low',
     fpsLimit: validFpsLimit,
     theme: validTheme,
     inputMode: validInputMode,
@@ -191,6 +203,7 @@ function createDefaultMeta(settings = createDefaultGlobalSettings()) {
     muted: settings.muted,
     volume: settings.volume,
     mouseSensitivity: settings.mouseSensitivity,
+    graphicsQuality: settings.graphicsQuality,
     highQuality: settings.highQuality,
     fpsLimit: settings.fpsLimit,
     theme: settings.theme,
@@ -240,12 +253,13 @@ function calculateShopAutomationInvested(shopAutomation) {
 function sanitizeShopAutomation(rawAuto, permUpgrades, intFn) {
   const out = createDefaultShopAutomation();
   let refundedStage1Cashback = 0;
-  if (!rawAuto || typeof rawAuto !== 'object' || Array.isArray(rawAuto)) {
-    return { shopAutomation: out, refundedStage1Cashback };
-  }
   const hasEG = (permUpgrades?.conveyorEG ?? 0) >= 1;
   const hasOG = hasEG && (permUpgrades?.moneyElevator ?? 0) >= 1;
   const hasFull = hasOG && (permUpgrades?.fullAutomation ?? 0) >= 1;
+  if (!rawAuto || typeof rawAuto !== 'object' || Array.isArray(rawAuto)) {
+    if (hasEG) out.kiosk.stage1Level = 1;
+    return { shopAutomation: out, refundedStage1Cashback };
+  }
   const maxS1 = getShopAutoStageMaxLevel(1);
   const maxBuf = getShopAutoStageMaxLevel(4);
   const maxS2 = getShopAutoStageMaxLevel(2);
@@ -253,7 +267,12 @@ function sanitizeShopAutomation(rawAuto, permUpgrades, intFn) {
 
   for (const shop of SHOPS) {
     const src = rawAuto[shop.id];
-    if (!src || typeof src !== 'object') continue;
+    if (!src || typeof src !== 'object') {
+      if (shop.id === 'kiosk' && hasEG) {
+        out.kiosk.stage1Level = 1;
+      }
+      continue;
+    }
     const floorOk = shop.floor === 1 ? hasEG : hasOG;
     const rawS1 = floorOk ? Math.min(SHOP_AUTO_MAX_LEVEL, intFn(src.stage1Level, 0)) : 0;
     if (rawS1 > maxS1) {
@@ -269,6 +288,9 @@ function sanitizeShopAutomation(rawAuto, permUpgrades, intFn) {
     const s2 = s1 >= 1 ? Math.min(maxS2, intFn(src.stage2Level, 0)) : 0;
     const s3 = s2 >= 1 && hasFull ? Math.min(maxS3, intFn(src.stage3Level, 0)) : 0;
     out[shop.id] = { stage1Level: s1, bufferLevel: bufLv, stage2Level: s2, stage3Level: s3 };
+  }
+  if (hasEG) {
+    out.kiosk.stage1Level = Math.max(1, out.kiosk.stage1Level);
   }
   return { shopAutomation: out, refundedStage1Cashback };
 }
@@ -302,10 +324,12 @@ function createRunState(meta) {
     totalDuration: duration,
     elapsed: 0,
     carriedCash: 0,
+    funnelBuffer: 0,
     shopBuffers: createEmptyShopBuffers(),
     runSpent: 0,
     botSpent: 0,
     automationSpent: 0,
+    runCashbackEarned: 0,
     unlockedShopIds: ['kiosk'],
     victoryTriggered: false,
     victoryIsNewPB: false,
@@ -577,6 +601,17 @@ function sanitizeMeta(raw) {
     finalCashback = Math.min(MAX_SAFE_SAVE_NUMBER, finalCashback + refundedStage1Cashback);
   }
 
+  const fallbackHighQuality =
+    raw.version >= 3 && raw.highQuality !== undefined ? Boolean(raw.highQuality) : true;
+  const resolvedGraphicsQuality =
+    raw.graphicsQuality === 'low' ||
+    raw.graphicsQuality === 'high' ||
+    raw.graphicsQuality === 'ultra'
+      ? raw.graphicsQuality
+      : fallbackHighQuality
+        ? 'high'
+        : 'low';
+
   return {
     meta: {
       version: 10,
@@ -595,7 +630,8 @@ function sanitizeMeta(raw) {
       muted: Boolean(raw.muted),
       volume: clamp(raw.volume, 0, 1, 0.75),
       mouseSensitivity: clamp(raw.mouseSensitivity, 0.4, 2.5, 1.0),
-      highQuality: raw.version >= 3 ? Boolean(raw.highQuality) : true,
+      graphicsQuality: resolvedGraphicsQuality,
+      highQuality: resolvedGraphicsQuality !== 'low',
       fpsLimit: validFpsLimit,
       theme: validTheme,
       inputMode: validInputMode,
@@ -630,11 +666,73 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     migrationSummary: null,
   };
 
+  let runStartMetaSnapshot = null;
+
+  function cloneShopAutomation(src) {
+    const out = {};
+    for (const [k, v] of Object.entries(src || {})) {
+      out[k] = {
+        stage1Level: v?.stage1Level ?? 0,
+        bufferLevel: v?.bufferLevel ?? 0,
+        stage2Level: v?.stage2Level ?? 0,
+        stage3Level: v?.stage3Level ?? 0,
+      };
+    }
+    return out;
+  }
+
+  function snapshotRunMeta(meta) {
+    return {
+      cashback: meta.cashback,
+      kronkorken: meta.kronkorken,
+      permUpgrades: { ...(meta.permUpgrades || {}) },
+      shopAutomation: cloneShopAutomation(meta.shopAutomation),
+      totalLifetimeSpent: meta.totalLifetimeSpent,
+      bestRunSpent: meta.bestRunSpent,
+      victories: meta.victories,
+      bestVictorySeconds: meta.bestVictorySeconds,
+      secretEndingUnlocked: meta.secretEndingUnlocked,
+      foundRelics: Array.isArray(meta.foundRelics) ? [...meta.foundRelics] : [],
+      discoveredShopIds: Array.isArray(meta.discoveredShopIds) ? [...meta.discoveredShopIds] : ['kiosk'],
+      flashSalesClaimed: meta.flashSalesClaimed,
+      totalSlotSpins: meta.totalSlotSpins,
+    };
+  }
+
+  function restoreMetaFromSnapshot(targetMeta, snap) {
+    if (!targetMeta || !snap) return;
+    targetMeta.cashback = snap.cashback;
+    targetMeta.kronkorken = snap.kronkorken;
+    targetMeta.permUpgrades = { ...snap.permUpgrades };
+    targetMeta.shopAutomation = cloneShopAutomation(snap.shopAutomation);
+    targetMeta.totalLifetimeSpent = snap.totalLifetimeSpent;
+    targetMeta.bestRunSpent = snap.bestRunSpent;
+    targetMeta.victories = snap.victories;
+    targetMeta.bestVictorySeconds = snap.bestVictorySeconds;
+    targetMeta.secretEndingUnlocked = snap.secretEndingUnlocked;
+    targetMeta.foundRelics = [...snap.foundRelics];
+    targetMeta.discoveredShopIds = Array.isArray(snap.discoveredShopIds)
+      ? [...snap.discoveredShopIds]
+      : ['kiosk'];
+    targetMeta.flashSalesClaimed = snap.flashSalesClaimed;
+    targetMeta.totalSlotSpins = snap.totalSlotSpins;
+  }
+
+  function buildMetaForPersistence(meta, slotIndex) {
+    if (runStartMetaSnapshot !== null && slotIndex === state.activeSlot) {
+      const safe = { ...meta };
+      restoreMetaFromSnapshot(safe, runStartMetaSnapshot);
+      return safe;
+    }
+    return meta;
+  }
+
   function applyGlobalSettingsToMeta(meta = state.meta) {
     if (!meta) return;
     meta.muted = state.settings.muted;
     meta.volume = state.settings.volume;
     meta.mouseSensitivity = state.settings.mouseSensitivity;
+    meta.graphicsQuality = state.settings.graphicsQuality;
     meta.highQuality = state.settings.highQuality;
     meta.fpsLimit = state.settings.fpsLimit;
     meta.theme = state.settings.theme;
@@ -735,10 +833,11 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     if (!storage) return false;
     try {
       applyGlobalSettingsToMeta(state.meta);
+      const dataToSave = buildMetaForPersistence(state.meta, slotIndex);
       const envelope = {
         format: 'mall50b_v3',
-        data: state.meta,
-        sig: computeSaveSignature(state.meta),
+        data: dataToSave,
+        sig: computeSaveSignature(dataToSave),
       };
       storage.setItem(getSlotStorageKey(slotIndex), JSON.stringify(envelope));
       saveSettings();
@@ -784,6 +883,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
 
   function selectSlot(slotIndex) {
     const nextIdx = clampSlotIndex(slotIndex);
+    runStartMetaSnapshot = null;
     state.activeSlot = nextIdx;
     state.settings.activeSlot = nextIdx;
     saveSettings();
@@ -802,6 +902,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       }
     }
     if (idx === state.activeSlot) {
+      runStartMetaSnapshot = null;
       state.tamperDetected = false;
       state.migrationSummary = null;
       state.meta = createDefaultMeta(state.settings);
@@ -875,9 +976,25 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
   }
 
   function startNewRun() {
+    runStartMetaSnapshot = snapshotRunMeta(state.meta);
     state.run = createRunState(state.meta);
     state.phase = 'playing';
     return state.run;
+  }
+
+  function hasActiveUnfinishedRun() {
+    return runStartMetaSnapshot !== null;
+  }
+
+  function abandonActiveRun() {
+    if (runStartMetaSnapshot !== null) {
+      restoreMetaFromSnapshot(state.meta, runStartMetaSnapshot);
+      runStartMetaSnapshot = null;
+    }
+    state.run = createRunState(state.meta);
+    state.phase = 'title';
+    save();
+    return { abandoned: true };
   }
 
   function markIntroSeen() {
@@ -893,7 +1010,9 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     }
 
     state.run.runSpent += spent;
-    state.meta.cashback += spent * getCashbackRate(state.meta.permUpgrades, { inFlashSale });
+    const earnedCashback = spent * getCashbackRate(state.meta.permUpgrades, { inFlashSale });
+    state.meta.cashback += earnedCashback;
+    state.run.runCashbackEarned += earnedCashback;
 
     const newlyUnlocked = [];
     for (const shop of SHOPS) {
@@ -927,6 +1046,8 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
         state.meta.bestRunSpent = state.run.runSpent;
       }
       state.phase = 'victory';
+      state.run.wonRunUnsettled = true;
+      runStartMetaSnapshot = null;
       save();
       triggeredVictory = true;
     }
@@ -1107,9 +1228,64 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     return { totalTransferred, filledShops };
   }
 
+  function collectEligibleFunnelTargets({ allowUpperFloor = false, excludeFullAuto = false } = {}) {
+    const perm = state.meta.permUpgrades;
+    const hasOG = (perm.moneyElevator ?? 0) >= 1;
+    const fullAutoInfra = hasOG && (perm.fullAutomation ?? 0) >= 1;
+    const eligibleShops = [];
+    const targets = [];
+    let totalCap = 0;
+    let totalBefore = 0;
+
+    for (const shop of SHOPS) {
+      if (!isShopUnlocked(shop, state.run.runSpent)) continue;
+      if (shop.floor === 2 && (!hasOG || !allowUpperFloor)) continue;
+      const entry = state.meta.shopAutomation?.[shop.id];
+      const s1 = entry?.stage1Level ?? 0;
+      if (s1 < 1) continue;
+      if (excludeFullAuto && fullAutoInfra && (entry?.stage2Level ?? 0) >= 1 && (entry?.stage3Level ?? 0) >= 1) {
+        continue;
+      }
+      const bufLv = entry?.bufferLevel ?? 0;
+      const cap = getShopBufferCapacity(shop, s1, perm, bufLv);
+      const cur = state.run.shopBuffers?.[shop.id] ?? 0;
+      const free = Math.max(0, cap - cur);
+      eligibleShops.push(shop);
+      totalCap += cap;
+      totalBefore += cur;
+      if (free > 0.01) {
+        targets.push({ shop, free, cap });
+      }
+    }
+
+    return { eligibleShops, targets, totalCap, totalBefore };
+  }
+
+  /**
+   * Reicht zwischengespeichertes Geld aus dem Trichter-Puffer automatisch
+   * gleichmäßig an freie Laden-Puffer weiter.
+   */
+  function drainFunnelBuffer(dt) {
+    const perm = state.meta.permUpgrades;
+    const curFunnel = state.run.funnelBuffer ?? 0;
+    if (dt <= 0 || curFunnel <= 1e-6 || (perm.conveyorEG ?? 0) < 1) return 0;
+    const { targets } = collectEligibleFunnelTargets({
+      allowUpperFloor: (perm.moneyElevator ?? 0) >= 1,
+      excludeFullAuto: false,
+    });
+    if (targets.length === 0) return 0;
+    const budget = Math.min(curFunnel, getFunnelUnloadRate(perm) * dt);
+    const { totalTransferred } = distributeEvenlyToShopBuffers(targets, budget);
+    if (totalTransferred > 0) {
+      state.run.funnelBuffer = Math.max(0, curFunnel - totalTransferred);
+    }
+    return totalTransferred;
+  }
+
   /**
    * Trichter-Zubringer (Skill + Crew-Aufgabe): wirft vom Geldtransporter aus automatisch Geld
    * gleichmäßig in die Puffer aller freigeschalteten Läden ohne aktive Stufe-3-Vollautomatik.
+   * Überschuss landet im Trichter-Puffer (bis zur Kapazitätsgrenze).
    */
   function feedFunnelFromVan(dt, buffs, stats) {
     const perm = state.meta.permUpgrades;
@@ -1123,28 +1299,25 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     }
     const share = getFunnelFeederShare(perm, feederBots);
     if (share <= 0) return 0;
-    const hasOG = (perm.moneyElevator ?? 0) >= 1;
-    const fullAutoInfra = hasOG && (perm.fullAutomation ?? 0) >= 1;
-    const targets = [];
-    for (const shop of SHOPS) {
-      if (!isShopUnlocked(shop, state.run.runSpent)) continue;
-      if (shop.floor === 2 && !hasOG) continue;
-      const entry = state.meta.shopAutomation?.[shop.id];
-      const s1 = entry?.stage1Level ?? 0;
-      if (s1 < 1) continue;
-      if (fullAutoInfra && (entry?.stage2Level ?? 0) >= 1 && (entry?.stage3Level ?? 0) >= 1) continue;
-      const bufLv = entry?.bufferLevel ?? 0;
-      const cap = getShopBufferCapacity(shop, s1, perm, bufLv);
-      const cur = state.run.shopBuffers?.[shop.id] ?? 0;
-      const free = Math.max(0, cap - cur);
-      if (free > 0.01) {
-        targets.push({ shop, free, cap });
+    const { eligibleShops, targets } = collectEligibleFunnelTargets({
+      allowUpperFloor: (perm.moneyElevator ?? 0) >= 1,
+      excludeFullAuto: true,
+    });
+    if (eligibleShops.length === 0) return 0;
+    const budget = getFunnelUnloadRate(perm) * share * dt;
+    const { totalTransferred } = distributeEvenlyToShopBuffers(targets, budget);
+    const overflow = Math.max(0, budget - totalTransferred);
+    let storedInFunnel = 0;
+    if (overflow > 1e-6) {
+      const funnelCap = getFunnelBufferCapacity(perm);
+      const curFunnel = state.run.funnelBuffer ?? 0;
+      const freeFunnel = Math.max(0, funnelCap - curFunnel);
+      storedInFunnel = Math.min(overflow, freeFunnel);
+      if (storedInFunnel > 0) {
+        state.run.funnelBuffer = curFunnel + storedInFunnel;
       }
     }
-    if (targets.length === 0) return 0;
-    const rate = getFunnelUnloadRate(perm) * share;
-    const { totalTransferred } = distributeEvenlyToShopBuffers(targets, rate * dt);
-    return totalTransferred;
+    return totalTransferred + storedInFunnel;
   }
 
   /**
@@ -1158,6 +1331,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
         machineSpent: 0,
         fullAutoSpent: 0,
         funnelFed: 0,
+        funnelDrained: 0,
         activeShopIds: [],
         targetShop: null,
         newlyUnlocked: [],
@@ -1173,9 +1347,13 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     );
 
     const startRamp = Math.min(1, 0.15 + 0.85 * (state.run.elapsed / AUTOMATION_STARTUP_RAMP_SEC));
-    const tierRamp = Math.min(1, 0.15 + 0.85 * (state.run.tierRampTimer / stats.tierRampSec));
-    const rampFactor = Math.min(startRamp, tierRamp);
+    const computeRampFactor = () => {
+      const tierRamp = Math.min(1, 0.15 + 0.85 * (state.run.tierRampTimer / stats.tierRampSec));
+      return Math.min(startRamp, tierRamp);
+    };
+    let rampFactor = computeRampFactor();
 
+    const funnelDrained = drainFunnelBuffer(dt);
     const funnelFed = feedFunnelFromVan(dt, buffs, stats);
 
     let totalMachineSpent = 0;
@@ -1186,6 +1364,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     let lastShop = stats.targetShop;
 
     for (const shop of SHOPS) {
+      if (triggeredVictory) break;
       if (!isShopUnlocked(shop, state.run.runSpent)) continue;
       const entry = state.meta.shopAutomation?.[shop.id];
       if (!entry) continue;
@@ -1208,8 +1387,14 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
           activeShopIds.push(shop.id);
           lastShop = shop;
           const res = applySpentAmount(mSpent, { inFlashSale });
-          if (res.newlyUnlocked.length > 0) allUnlocked.push(...res.newlyUnlocked);
-          if (res.triggeredVictory) triggeredVictory = true;
+          if (res.newlyUnlocked.length > 0) {
+            allUnlocked.push(...res.newlyUnlocked);
+            rampFactor = computeRampFactor();
+          }
+          if (res.triggeredVictory) {
+            triggeredVictory = true;
+            break;
+          }
         }
       }
 
@@ -1228,8 +1413,14 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
           if (!activeShopIds.includes(shop.id)) activeShopIds.push(shop.id);
           lastShop = shop;
           const res = applySpentAmount(fAmount, { inFlashSale });
-          if (res.newlyUnlocked.length > 0) allUnlocked.push(...res.newlyUnlocked);
-          if (res.triggeredVictory) triggeredVictory = true;
+          if (res.newlyUnlocked.length > 0) {
+            allUnlocked.push(...res.newlyUnlocked);
+            rampFactor = computeRampFactor();
+          }
+          if (res.triggeredVictory) {
+            triggeredVictory = true;
+            break;
+          }
         }
       }
     }
@@ -1239,6 +1430,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       machineSpent: totalMachineSpent,
       fullAutoSpent: totalFullAutoSpent,
       funnelFed,
+      funnelDrained,
       activeShopIds,
       targetShop: lastShop,
       newlyUnlocked: allUnlocked,
@@ -1247,31 +1439,45 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
   }
 
   function transferCashToBeltBuffer(dt, { allowUpperFloor = false } = {}) {
+    const perm = state.meta.permUpgrades;
+    const funnelCap = getFunnelBufferCapacity(perm);
+    const curFunnel = state.run.funnelBuffer ?? 0;
     if (dt <= 0 || state.run.carriedCash <= 0) {
       return {
         transferred: 0,
+        transferredToShops: 0,
+        storedInFunnel: 0,
         spent: 0,
         targetShop: null,
         targetShops: [],
         bufferAfter: 0,
         bufferCap: 0,
         bufferFull: false,
+        shopsFull: false,
+        funnelBufferAfter: curFunnel,
+        funnelBufferCap: funnelCap,
+        funnelFull: funnelCap > 0 && curFunnel >= funnelCap - 0.01,
         noShopUnlocked: false,
         newlyUnlocked: [],
         triggeredVictory: false,
       };
     }
-    const hasEG = (state.meta.permUpgrades.conveyorEG ?? 0) >= 1;
-    const hasOG = hasEG && (state.meta.permUpgrades.moneyElevator ?? 0) >= 1;
+    const hasEG = (perm.conveyorEG ?? 0) >= 1;
     if (!hasEG) {
       return {
         transferred: 0,
+        transferredToShops: 0,
+        storedInFunnel: 0,
         spent: 0,
         targetShop: null,
         targetShops: [],
         bufferAfter: 0,
         bufferCap: 0,
         bufferFull: false,
+        shopsFull: false,
+        funnelBufferAfter: curFunnel,
+        funnelBufferCap: funnelCap,
+        funnelFull: false,
         noShopUnlocked: true,
         newlyUnlocked: [],
         triggeredVictory: false,
@@ -1279,72 +1485,69 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     }
 
     // Alle freigeschalteten Läden auf erlaubter Etage mit Stufe 1 sammeln & gleichmäßig befüllen!
-    const eligibleShops = [];
-    const targets = [];
-    let totalCap = 0;
-    let totalBefore = 0;
-
-    for (const shop of SHOPS) {
-      if (!isShopUnlocked(shop, state.run.runSpent)) continue;
-      if (shop.floor === 2 && (!hasOG || !allowUpperFloor)) continue;
-      const s1 = state.meta.shopAutomation?.[shop.id]?.stage1Level ?? 0;
-      if (s1 < 1) continue;
-      const bufLv = state.meta.shopAutomation?.[shop.id]?.bufferLevel ?? 0;
-      const cap = getShopBufferCapacity(shop, s1, state.meta.permUpgrades, bufLv);
-      const cur = state.run.shopBuffers?.[shop.id] ?? 0;
-      const free = Math.max(0, cap - cur);
-      eligibleShops.push(shop);
-      totalCap += cap;
-      totalBefore += cur;
-      if (free > 0.01) {
-        targets.push({ shop, free, cap });
-      }
-    }
+    const { eligibleShops, targets, totalCap, totalBefore } = collectEligibleFunnelTargets({
+      allowUpperFloor,
+      excludeFullAuto: false,
+    });
 
     if (eligibleShops.length === 0) {
       return {
         transferred: 0,
+        transferredToShops: 0,
+        storedInFunnel: 0,
         spent: 0,
         targetShop: null,
         targetShops: [],
         bufferAfter: 0,
         bufferCap: 0,
         bufferFull: false,
+        shopsFull: false,
+        funnelBufferAfter: curFunnel,
+        funnelBufferCap: funnelCap,
+        funnelFull: funnelCap > 0 && curFunnel >= funnelCap - 0.01,
         noShopUnlocked: true,
         newlyUnlocked: [],
         triggeredVictory: false,
       };
     }
 
-    if (targets.length === 0) {
-      return {
-        transferred: 0,
-        spent: 0,
-        targetShop: eligibleShops[eligibleShops.length - 1],
-        targetShops: [],
-        bufferAfter: totalBefore,
-        bufferCap: totalCap,
-        bufferFull: true,
-        noShopUnlocked: false,
-        newlyUnlocked: [],
-        triggeredVictory: false,
-      };
+    const rate = getFunnelUnloadRate(perm);
+    const budget = Math.min(state.run.carriedCash, rate * dt);
+    const { totalTransferred: transferredToShops, filledShops } =
+      distributeEvenlyToShopBuffers(targets, budget);
+
+    // Überlauf, der gerade nicht in die Laden-Puffer passt, wird im Trichter-Puffer zwischengespeichert!
+    const overflow = Math.max(0, budget - transferredToShops);
+    let storedInFunnel = 0;
+    if (overflow > 1e-6 && funnelCap > 0) {
+      const freeFunnel = Math.max(0, funnelCap - curFunnel);
+      storedInFunnel = Math.min(overflow, freeFunnel);
+      if (storedInFunnel > 0) {
+        state.run.funnelBuffer = curFunnel + storedInFunnel;
+      }
     }
 
-    const rate = getFunnelUnloadRate(state.meta.permUpgrades);
-    const budget = Math.min(state.run.carriedCash, rate * dt);
-    const { totalTransferred, filledShops } = distributeEvenlyToShopBuffers(targets, budget);
+    const totalTransferred = transferredToShops + storedInFunnel;
     state.run.carriedCash = Math.max(0, state.run.carriedCash - totalTransferred);
-    const totalAfter = totalBefore + totalTransferred;
+    const totalAfter = totalBefore + transferredToShops;
+    const funnelAfter = state.run.funnelBuffer ?? 0;
+    const shopsFull = totalCap > 0 && totalAfter >= totalCap - 0.01;
+    const funnelFull = funnelCap > 0 && funnelAfter >= funnelCap - 0.01;
 
     return {
       transferred: totalTransferred,
+      transferredToShops,
+      storedInFunnel,
       spent: 0,
       targetShop: filledShops[filledShops.length - 1] ?? eligibleShops[eligibleShops.length - 1],
       targetShops: filledShops,
       bufferAfter: totalAfter,
       bufferCap: totalCap,
-      bufferFull: totalAfter >= totalCap - 0.01,
+      bufferFull: shopsFull && (funnelCap <= 0 || funnelFull),
+      shopsFull,
+      funnelBufferAfter: funnelAfter,
+      funnelBufferCap: funnelCap,
+      funnelFull,
       noShopUnlocked: false,
       newlyUnlocked: [],
       triggeredVictory: false,
@@ -1485,7 +1688,9 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     const firstTime = !state.meta.secretEndingUnlocked;
     state.meta.secretEndingUnlocked = true;
     state.run.secretEndingTriggered = true;
+    state.run.wonRunUnsettled = true;
     state.phase = 'secretEnding';
+    runStartMetaSnapshot = null;
     save();
     return {
       ok: true,
@@ -1697,6 +1902,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
         getMaxCapacity(state.meta.permUpgrades),
       );
       state.run.shopBuffers = createEmptyShopBuffers();
+      state.run.funnelBuffer = 0;
       state.run.goldCaseTimer = 0;
       state.run.turboActiveTimer = 0;
       state.run.turboCooldown = 0;
@@ -1802,19 +2008,60 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     return { expired: false };
   }
 
-  function finishRunToPrestige(context = 'police') {
-    const earned = calculateKronkorken(state.run.runSpent);
-    state.run.lastKronkorkenEarned = earned;
-    state.meta.kronkorken += earned;
-    state.meta.totalLifetimeSpent += state.run.runSpent;
+  function hasUnsettledWonRun() {
+    if (!state.run) return false;
+    if (state.run.wonRunUnsettled) return true;
+    const isWon = Boolean(state.run.hasWon || state.run.secretEndingTriggered);
+    return isWon && state.run.runSpent > (state.run.settledSpent || 0);
+  }
+
+  function settleWonRun() {
+    if (!hasUnsettledWonRun()) {
+      return { kronkorkenEarned: 0, totalKronkorkenEarned: 0, settled: false };
+    }
+    const totalEarned = calculateKronkorken(state.run.runSpent);
+    const deltaKk = Math.max(0, totalEarned - (state.run.settledKronkorken || 0));
+    const deltaSpent = Math.max(0, state.run.runSpent - (state.run.settledSpent || 0));
+    state.run.lastKronkorkenEarned = totalEarned;
+    state.run.settledKronkorken = totalEarned;
+    state.run.settledSpent = state.run.runSpent;
+    state.run.wonRunUnsettled = false;
+    state.meta.kronkorken += deltaKk;
+    state.meta.totalLifetimeSpent += deltaSpent;
     if (state.run.runSpent > state.meta.bestRunSpent) {
       state.meta.bestRunSpent = state.run.runSpent;
     }
-    state.meta.runNumber += 1;
+    if (!state.run.settledRunCounted) {
+      state.meta.runNumber += 1;
+      state.run.settledRunCounted = true;
+    }
+    runStartMetaSnapshot = null;
+    save();
+    return { kronkorkenEarned: deltaKk, totalKronkorkenEarned: totalEarned, settled: true };
+  }
+
+  function finishRunToPrestige(context = 'police') {
+    const totalEarned = calculateKronkorken(state.run.runSpent);
+    const deltaKk = Math.max(0, totalEarned - (state.run.settledKronkorken || 0));
+    const deltaSpent = Math.max(0, state.run.runSpent - (state.run.settledSpent || 0));
+    state.run.lastKronkorkenEarned = totalEarned;
+    state.run.settledKronkorken = totalEarned;
+    state.run.settledSpent = state.run.runSpent;
+    state.run.wonRunUnsettled = false;
+    state.meta.kronkorken += deltaKk;
+    state.meta.totalLifetimeSpent += deltaSpent;
+    if (state.run.runSpent > state.meta.bestRunSpent) {
+      state.meta.bestRunSpent = state.run.runSpent;
+    }
+    if (!state.run.settledRunCounted) {
+      state.meta.runNumber += 1;
+      state.run.settledRunCounted = true;
+    }
     state.skilltreeContext = context;
     state.phase = 'prestige';
+    runStartMetaSnapshot = null;
     save();
-    return { kronkorkenEarned: earned };
+    return { kronkorkenEarned: totalEarned };
   }
 
   function setSkilltreeContext(context) {
@@ -1845,10 +2092,20 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     return state.meta.theme;
   }
 
-  function toggleHighQuality() {
-    state.settings.highQuality = !state.settings.highQuality;
+  function setGraphicsQuality(nextQuality) {
+    if (nextQuality !== 'low' && nextQuality !== 'high' && nextQuality !== 'ultra') {
+      return state.meta.graphicsQuality;
+    }
+    state.settings.graphicsQuality = nextQuality;
+    state.settings.highQuality = nextQuality !== 'low';
     applyGlobalSettingsToMeta();
     saveSettings();
+    return state.meta.graphicsQuality;
+  }
+
+  function toggleHighQuality() {
+    const next = state.settings.graphicsQuality === 'low' ? 'high' : 'low';
+    setGraphicsQuality(next);
     return state.meta.highQuality;
   }
 
@@ -1913,6 +2170,10 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     markEventSeen,
     resetSave,
     startNewRun,
+    hasActiveUnfinishedRun,
+    hasUnsettledWonRun,
+    settleWonRun,
+    abandonActiveRun,
     markIntroSeen,
     pickupCash,
     spendCashAtShop,
@@ -1945,6 +2206,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     finishRunToPrestige,
     continueEndlessAfterVictory,
     toggleMute,
+    setGraphicsQuality,
     toggleHighQuality,
     setFpsLimit,
   };

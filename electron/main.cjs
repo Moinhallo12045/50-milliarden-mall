@@ -1,11 +1,13 @@
 const { app, BrowserWindow, Menu, ipcMain, session, shell } = require('electron');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
+const { fileURLToPath, pathToFileURL } = require('node:url');
 
 const isMac = process.platform === 'darwin';
-const DIST_INDEX_PATH = path.join(__dirname, '..', 'dist', 'index.html');
+const isWin = process.platform === 'win32';
+const DIST_INDEX_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
 const DIST_INDEX_URL = pathToFileURL(DIST_INDEX_PATH).href;
 const ALLOWED_FEEDBACK_HOST = 'mall50b-feedback-webhook.22144.workers.dev';
+const ALLOWED_FEEDBACK_PATHS = new Set(['/', '/status', '/reply']);
 
 function getDevUrl() {
   if (app.isPackaged) return '';
@@ -30,8 +32,11 @@ function isAllowedNavigation(rawUrl) {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol === 'file:') {
-      const distParsed = new URL(DIST_INDEX_URL);
-      return parsed.pathname === distParsed.pathname;
+      if (parsed.hostname && parsed.hostname !== 'localhost') return false;
+      const targetPath = path.resolve(fileURLToPath(parsed));
+      return isWin
+        ? targetPath.toLowerCase() === DIST_INDEX_PATH.toLowerCase()
+        : targetPath === DIST_INDEX_PATH;
     }
     const devUrl = getDevUrl();
     if (devUrl) {
@@ -61,7 +66,14 @@ function isAllowedWebhookUrl(rawUrl) {
   if (typeof rawUrl !== 'string') return false;
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol === 'https:' && parsed.hostname === ALLOWED_FEEDBACK_HOST) {
+    if (!ALLOWED_FEEDBACK_PATHS.has(parsed.pathname)) {
+      return false;
+    }
+    if (
+      parsed.protocol === 'https:' &&
+      parsed.hostname === ALLOWED_FEEDBACK_HOST &&
+      parsed.port === ''
+    ) {
       return true;
     }
     if (
@@ -109,9 +121,14 @@ function createMainWindow() {
     },
   });
 
-  // Sicherheits-Härtung: Keine Popups oder fremde Navigationen zulassen
+  // Sicherheits-Härtung: Keine Popups oder fremde Navigationen / Redirects zulassen
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event, targetUrl) => {
+    if (!isAllowedNavigation(targetUrl)) {
+      event.preventDefault();
+    }
+  });
+  win.webContents.on('will-redirect', (event, targetUrl) => {
     if (!isAllowedNavigation(targetUrl)) {
       event.preventDefault();
     }
@@ -152,6 +169,18 @@ function setupMenu() {
               { role: 'quit', label: 'Beenden' },
             ],
           },
+          {
+            label: 'Bearbeiten',
+            submenu: [
+              { role: 'undo', label: 'Widerrufen' },
+              { role: 'redo', label: 'Wiederholen' },
+              { type: 'separator' },
+              { role: 'cut', label: 'Ausschneiden' },
+              { role: 'copy', label: 'Kopieren' },
+              { role: 'paste', label: 'Einsetzen' },
+              { role: 'selectAll', label: 'Alles auswählen' },
+            ],
+          },
         ]
       : []),
     {
@@ -189,7 +218,7 @@ app.whenReady().then(() => {
   // Automatisches PointerLock-Capturing in der Desktop-App (statisch, gedrosselt, nur Haupt-Frame & Fokus)
   ipcMain.on('desktop:lockPointer', (event) => {
     const senderWin = isTrustedIpcSender(event);
-    if (!senderWin || !senderWin.isFocused()) return;
+    if (!senderWin || !senderWin.isFocused() || event.sender.isDevToolsFocused?.()) return;
     const now = Date.now();
     if (now - lastPointerLockAt < 80) return;
     lastPointerLockAt = now;
@@ -223,12 +252,16 @@ app.whenReady().then(() => {
     } catch {
       return { ok: false, error: 'Ungültige Feedback-Daten.' };
     }
+    if (typeof bodyStr !== 'string') {
+      return { ok: false, error: 'Ungültige Feedback-Daten.' };
+    }
     if (Buffer.byteLength(bodyStr, 'utf8') > 16_384) {
       return { ok: false, error: 'Feedback-Anfrage ist zu groß.' };
     }
     try {
       const res = await fetch(new URL(webhookUrl).toString(), {
         method: 'POST',
+        redirect: 'error',
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',

@@ -24,7 +24,7 @@ export default defineConfig({
   base: './',
   plugins: [strictProductionCspPlugin()],
   define: {
-    __APP_VERSION__: JSON.stringify(pkg.version || '3.7.0'),
+    __APP_VERSION__: JSON.stringify(pkg.version || '3.14.0'),
   },
   build: {
     rollupOptions: {

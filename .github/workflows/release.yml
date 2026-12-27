@@ -79,15 +79,15 @@ jobs:
         include:
           - label: macOS (Apple Silicon & Intel)
             os: macos-latest
-            cmd: npx electron-builder --mac --arm64 --x64 --publish always
+            cmd: npx electron-builder --mac --arm64 --x64
             slug: macos
           - label: Windows (x64)
             os: windows-latest
-            cmd: npx electron-builder --win --x64 --publish always
+            cmd: npx electron-builder --win --x64
             slug: windows
           - label: Linux (x64)
             os: ubuntu-latest
-            cmd: npx electron-builder --linux --x64 --publish always
+            cmd: npx electron-builder --linux --x64
             slug: linux
     steps:
       - name: Checkout repository
@@ -110,10 +110,17 @@ jobs:
         env:
           VITE_FEEDBACK_WEBHOOK_URL: ${{ vars.VITE_FEEDBACK_WEBHOOK_URL }}
 
-      - name: Build & upload desktop installers
-        run: ${{ matrix.cmd }}
+      - name: Build & upload desktop installers (release tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: ${{ matrix.cmd }} --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Build desktop installers (dry-run without publishing)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: ${{ matrix.cmd }} --publish never
+        env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
       - name: Upload SHA256SUMS for platform artifacts

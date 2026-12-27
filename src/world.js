@@ -1,6 +1,14 @@
 import * as THREE from 'three';
-import { getSharedCashBundleMaterials } from './cashVisuals.js';
+import { createCashBundleBoxGeometry, getSharedCashBundleMaterials } from './cashVisuals.js';
 import { MALL_RELICS, SHOPS, formatAmountNumber, getBillStyle } from './economy.js';
+import {
+  createArchitecturalWallPBR,
+  createAtriumDustMotes,
+  createLuxuryMarblePBR,
+  createSkyDome,
+  createSunbeamShafts,
+} from './graphicsAssets.js';
+import { batchStaticSubtree, freezeStaticTransforms, mergeColoredParts } from './meshBatcher.js';
 import { drawTintedUELogo, onUELogoReady } from './ueLogo.js';
 
 export const TRUCK_CRASH_IMPACT_T = 0.5;
@@ -28,13 +36,114 @@ export const WORLD_CONFIG = {
     minZ: -2.55,
     maxZ: 6.05,
   },
+  // Weit aufgerissene Hecktüren des Transporters (lokal z = -2.18..-3.5)
+  truckDoorObstacles: [
+    { centerX: -6.5, centerZ: 6.2, rotY: -0.75, minX: -1.62, maxX: -1.28, minZ: -3.5, maxZ: -2.18 },
+    { centerX: -6.5, centerZ: 6.2, rotY: -0.75, minX: 1.28, maxX: 1.62, minZ: -3.5, maxZ: -2.18 },
+  ],
   fountainObstacle: { minX: -2.3, maxX: 2.3, minZ: -36.8, maxZ: -32.2 },
+  fountainCircle: { x: 0, z: -34.5, radius: 2.35 },
   elevatorObstacle: { minX: -1.08, maxX: 1.08, minZ: -20.85, maxZ: -18.45 },
   beltUnloadZone: { x: 0, y: 0, z: -4.2, radius: 2.15 },
+  funnelObstacle: { minX: -0.7, maxX: 0.7, minZ: -4.78, maxZ: -3.62 },
+  shopAutomationObstacles: {
+    kiosk: {
+      floor: 1,
+      bufferBox: { minX: 11.19, maxX: 12.05, minZ: -8.43, maxZ: -7.57 },
+      machineBox: { minX: 12.06, maxX: 12.69, minZ: -8.38, maxZ: -7.62 },
+    },
+    sneaker: {
+      floor: 1,
+      bufferBox: { minX: -12.05, maxX: -11.19, minZ: -18.43, maxZ: -17.57 },
+      machineBox: { minX: -12.69, maxX: -12.06, minZ: -18.38, maxZ: -17.62 },
+    },
+    electronics: {
+      floor: 1,
+      bufferBox: { minX: 11.19, maxX: 12.05, minZ: -30.43, maxZ: -29.57 },
+      machineBox: { minX: 12.06, maxX: 12.69, minZ: -30.38, maxZ: -29.62 },
+    },
+    gucci: {
+      floor: 1,
+      bufferBox: { minX: -12.05, maxX: -11.19, minZ: -42.43, maxZ: -41.57 },
+      machineBox: { minX: -12.69, maxX: -12.06, minZ: -42.38, maxZ: -41.62 },
+    },
+    supercar: {
+      floor: 2,
+      bufferBox: { minX: 11.19, maxX: 12.05, minZ: -32.43, maxZ: -31.57 },
+      machineBox: { minX: 12.06, maxX: 12.69, minZ: -32.38, maxZ: -31.62 },
+    },
+    island: {
+      floor: 2,
+      bufferBox: { minX: -12.05, maxX: -11.19, minZ: -38.43, maxZ: -37.57 },
+      machineBox: { minX: -12.69, maxX: -12.06, minZ: -38.38, maxZ: -37.62 },
+    },
+    space: {
+      floor: 2,
+      bufferBox: { minX: -0.43, maxX: 0.43, minZ: -52.25, maxZ: -51.39 },
+      machineBox: { minX: -0.38, maxX: 0.38, minZ: -52.89, maxZ: -52.26 },
+    },
+  },
+  // 12 Wand-Säulen (EG & 1. OG) gegen Clipping in Säulen & LED-Leisten
+  wallPillarCircles: [
+    { x: -13.0, z: 8, radius: 0.54 },
+    { x: -13.0, z: -2, radius: 0.54 },
+    { x: -13.0, z: -12.5, radius: 0.54 },
+    { x: -13.0, z: -24, radius: 0.54 },
+    { x: -13.0, z: -32.7, radius: 0.54 },
+    { x: -13.0, z: -48.5, radius: 0.54 },
+    { x: 13.0, z: 8, radius: 0.54 },
+    { x: 13.0, z: -2, radius: 0.54 },
+    { x: 13.0, z: -14, radius: 0.54 },
+    { x: 13.0, z: -24, radius: 0.54 },
+    { x: 13.0, z: -38.5, radius: 0.54 },
+    { x: 13.0, z: -48.5, radius: 0.54 },
+  ],
   elevatorUnloadZone: { x: 0, y: 0, z: -16.4, radius: 2.35 },
   // Sauber getrennte Zonen (Terminal-Display zeigt Richtung Rolltreppen/Mittelgang, > 3,2 m Abstand zum Van!)
-  terminalObstacle: { minX: 6.55, maxX: 7.85, minZ: 4.5, maxZ: 5.7 },
+  terminalObstacle: { minX: 6.45, maxX: 7.95, minZ: 4.35, maxZ: 5.85 },
+  terminalCircle: { x: 7.2, z: 5.1, radius: 0.78 },
   terminalZone: { x: 6.1, y: 0, z: 3.9, radius: 2.35 },
+  groundCircles: [
+    { x: -11.6, z: -50.2, radius: 0.68 },
+    { x: 11.6, z: -50.2, radius: 0.68 },
+    { x: -11.6, z: -24.5, radius: 0.68 },
+    { x: 11.6, z: -14.2, radius: 0.68 },
+    // Umgekippter Deko-Kübel am rechten Rand des Crash-Durchbruchs
+    { x: -3.45, z: 9.95, radius: 0.52 },
+  ],
+  groundObstacles: [
+    // 2 EG-Bänke
+    { minX: -8.8, maxX: -6.4, minZ: -49.88, maxZ: -49.12 },
+    { minX: 6.4, maxX: 8.8, minZ: -49.88, maxZ: -49.12 },
+    // EG-Kiosk-Spezikiste
+    { minX: 11.15, maxX: 12.05, minZ: -4.45, maxZ: -3.75 },
+    // Geheimkammer: Slotmachine & Vertragspult
+    { minX: -17.5, maxX: -16.35, minZ: -29.8, maxZ: -28.2 },
+    { minX: -17.3, maxX: -16.4, minZ: -31.65, maxZ: -30.55 },
+    // Geheimkammer: feste Westwand-Flanken links & rechts vom Poster-Durchgang (-31.5..-28.5)
+    { minX: -13.38, maxX: -12.9, minZ: -32.75, maxZ: -31.5 },
+    { minX: -13.38, maxX: -12.9, minZ: -28.5, maxZ: -27.25 },
+    // Thomas’ Pausenraum: Front-Glaswände (dichten seitliches Durchlaufen ab, Tür -20.25..-17.75 bleibt frei!)
+    { minX: 12.9, maxX: 13.38, minZ: -22.5, maxZ: -20.25 },
+    { minX: 12.9, maxX: 13.38, minZ: -17.75, maxZ: -15.5 },
+    // Thomas’ Pausenraum: Couch, Couchtisch, Süd-Zeile (Kühlschrank, Kiste, Kaffeebar)
+    { minX: 16.52, maxX: 17.85, minZ: -21.0, maxZ: -18.2 },
+    { minX: 15.05, maxX: 15.85, minZ: -20.32, maxZ: -18.88 },
+    { minX: 13.85, maxX: 17.85, minZ: -17.05, maxZ: -15.6 },
+  ],
+  upperObstacles: [
+    // 2 OG-Bänke
+    { minX: -9.4, maxX: -7.0, minZ: -47.18, maxZ: -46.42 },
+    { minX: 7.0, maxX: 9.4, minZ: -47.18, maxZ: -46.42 },
+    // OG-Spezi-Automat & Kiste
+    { minX: -12.35, maxX: -11.3, minZ: -50.2, maxZ: -49.0 },
+    { minX: -12.25, maxX: -11.35, minZ: -48.45, maxZ: -47.75 },
+    // 1. OG Front-Glasgeländer entlang Z = -20.6 (lässt Rolltreppen & Aufzug frei!)
+    { minX: -13.0, maxX: -5.6, minZ: -20.66, maxZ: -20.54 },
+    { minX: -2.6, maxX: -1.05, minZ: -20.66, maxZ: -20.54 },
+    { minX: 1.05, maxX: 2.6, minZ: -20.66, maxZ: -20.54 },
+    { minX: 5.6, maxX: 13.0, minZ: -20.66, maxZ: -20.54 },
+  ],
   // Spawn-Position am Südeingang: Van (links), 3D-Terminal (rechts), Kiosk & Rolltreppen sind ab Sekunde 0 gleichzeitig im Sichtfeld!
   spawn: { x: 1.4, y: 0, z: 9.2, yaw: 0.0, pitch: -0.05 },
   pickupZone: {
@@ -47,9 +156,23 @@ export const WORLD_CONFIG = {
   // Versteckte Geheimkammer hinter dem durchlaufbaren „Huebenthaler“-Poster (links im EG)
   secretPassage: {
     wallX: -12.35,
-    chamberMinX: -17.1,
-    minZ: -31.1,
-    maxZ: -28.9,
+    chamberMinX: -17.65,
+    minZ: -31.05,
+    maxZ: -28.95,
+    roomMinZ: -32.05,
+    roomMaxZ: -27.95,
+  },
+  // Verglaster „Thomas’ Pausenraum“ an der Ostwand im EG zwischen Kiosk & Elektronik
+  thomasBreakRoom: {
+    wallX: 12.35,
+    roomMinX: 13.35,
+    roomMaxX: 17.2,
+    roomMinZ: -21.8,
+    roomMaxZ: -16.2,
+    doorMinZ: -19.8,
+    doorMaxZ: -18.2,
+    doorApproach: { x: 10.6, z: -19.0 },
+    seatPos: { x: 15.65, z: -19.6 },
   },
   slotZone: { x: -15.3, y: 0, z: -29.0, radius: 1.45 },
   secretDealZone: { x: -15.3, y: 0, z: -31.1, radius: 1.45 },
@@ -647,6 +770,212 @@ function buildSpeziVendingMachine() {
   return machine;
 }
 
+function makeShopShutterTexture(shop) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  // Transparent background so upper security grille lets dimmed interior glow through
+  ctx.clearRect(0, 0, 512, 512);
+
+  // Solid brushed metallic lower slats (lower 62%)
+  for (let y = 0; y < 512; y += 24) {
+    const isGrilleZone = y >= 48 && y < 216;
+    if (isGrilleZone) {
+      // Security Rollgitter: slender bars with see-through openings
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.92)';
+      ctx.fillRect(0, y, 512, 8);
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+      ctx.fillRect(0, y + 1, 512, 2);
+      for (let x = 24; x < 512; x += 64) {
+        ctx.fillStyle = 'rgba(51, 65, 85, 0.92)';
+        ctx.fillRect(x, y, 6, 24);
+      }
+    } else {
+      const grad = ctx.createLinearGradient(0, y, 0, y + 24);
+      grad.addColorStop(0, '#475569');
+      grad.addColorStop(0.25, '#334155');
+      grad.addColorStop(0.85, '#1e293b');
+      grad.addColorStop(1, '#0f172a');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, y, 512, 24);
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(0, y + 2, 512, 2);
+    }
+  }
+
+  // Subtle shop-accent stripe & brass seam near lower third
+  ctx.fillStyle = shop.color;
+  ctx.globalAlpha = 0.85;
+  ctx.fillRect(0, 344, 512, 10);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#d4a843';
+  ctx.fillRect(0, 354, 512, 4);
+
+  // Side vertical guide rail shadow
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+  ctx.fillRect(0, 0, 14, 512);
+  ctx.fillRect(498, 0, 14, 512);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function makeElectronicsScreenTexture(variant = 0) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 320;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 512, 320);
+  if (variant === 0) {
+    grad.addColorStop(0, '#0c4a6e');
+    grad.addColorStop(0.5, '#0284c7');
+    grad.addColorStop(1, '#0f172a');
+  } else if (variant === 1) {
+    grad.addColorStop(0, '#312e81');
+    grad.addColorStop(0.5, '#7c3aed');
+    grad.addColorStop(1, '#090d16');
+  } else {
+    grad.addColorStop(0, '#064e3b');
+    grad.addColorStop(0.5, '#0891b2');
+    grad.addColorStop(1, '#0f172a');
+  }
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 320);
+
+  // Subtle decorative glow rings & waves
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 4;
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath();
+    ctx.arc(256, 160, 55 + i * 38, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+  ctx.fillRect(48, 224, 416, 56);
+  ctx.fillStyle = '#f8fafc';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '900 54px system-ui, sans-serif';
+  ctx.fillText(variant === 0 ? '8K OLED' : variant === 1 ? '240 Hz PRO' : 'RAYTRACE', 256, 138);
+  ctx.fillStyle = variant === 0 ? '#7dd3fc' : variant === 1 ? '#e879f9' : '#6ee7b7';
+  ctx.font = '800 22px system-ui, sans-serif';
+  ctx.fillText(variant === 0 ? 'ULTRA HDR SHOWCASE' : variant === 1 ? 'GAMING DISPLAY SERIES' : 'NEURAL GRAPHICS ENGINE', 256, 252);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeSupercarSpecTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 320;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, 512, 320);
+  ctx.strokeStyle = '#ef4444';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(8, 8, 496, 304);
+  ctx.fillStyle = '#ef4444';
+  ctx.fillRect(28, 30, 456, 52);
+  ctx.fillStyle = '#f8fafc';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '900 32px system-ui, sans-serif';
+  ctx.fillText('V12 HYPERCAR • GT', 256, 56);
+  ctx.textAlign = 'left';
+  ctx.font = '700 28px system-ui, sans-serif';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillText('LEISTUNG:', 42, 132);
+  ctx.fillText('0–100 KM/H:', 42, 188);
+  ctx.fillText('TOPSPEED:', 42, 244);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#facc15';
+  ctx.font = '900 30px Georgia, serif';
+  ctx.fillText('1.250 PS', 468, 132);
+  ctx.fillText('2,1 s', 468, 188);
+  ctx.fillText('412 KM/H', 468, 244);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeIslandMapTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 280;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#083344';
+  ctx.fillRect(0, 0, 512, 280);
+  ctx.strokeStyle = '#2dd4bf';
+  ctx.lineWidth = 3;
+  for (let x = 0; x <= 512; x += 64) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, 280);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= 280; y += 56) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(512, y);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#fde68a';
+  ctx.beginPath();
+  ctx.ellipse(275, 146, 78, 38, -0.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#22c55e';
+  ctx.beginPath();
+  ctx.ellipse(268, 142, 50, 22, -0.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f8fafc';
+  ctx.textAlign = 'center';
+  ctx.font = '900 26px system-ui, sans-serif';
+  ctx.fillText('PRIVATE ISLAND CONCIERGE', 256, 36);
+  ctx.fillStyle = '#5eead4';
+  ctx.font = '700 20px system-ui, sans-serif';
+  ctx.fillText('18° 12′ N  •  64° 48′ W', 256, 248);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeSpaceConsoleTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 280;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#09071a';
+  ctx.fillRect(0, 0, 512, 280);
+  ctx.strokeStyle = '#a855f7';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(8, 8, 496, 264);
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(42, 232);
+  ctx.quadraticCurveTo(210, 190, 466, 52);
+  ctx.stroke();
+  ctx.fillStyle = '#e879f9';
+  ctx.beginPath();
+  ctx.arc(320, 128, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f8fafc';
+  ctx.textAlign = 'left';
+  ctx.font = '900 24px system-ui, sans-serif';
+  ctx.fillText('ORBIT TELEMETRY', 32, 46);
+  ctx.fillStyle = '#7dd3fc';
+  ctx.font = '700 20px monospace';
+  ctx.fillText('ALT: 408 KM  •  NOMINAL', 32, 246);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function makeLockBannerTexture(shop) {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -656,34 +985,36 @@ function makeLockBannerTexture(shop) {
   tex.colorSpace = THREE.SRGBColorSpace;
 
   function render() {
-    ctx.fillStyle = 'rgba(24, 24, 22, 0.93)';
+    ctx.fillStyle = 'rgba(15, 19, 24, 0.94)';
     ctx.fillRect(0, 0, 512, 192);
-    ctx.strokeStyle = '#dc2626';
-    ctx.lineWidth = 10;
+    ctx.strokeStyle = '#d4a843';
+    ctx.lineWidth = 8;
     ctx.strokeRect(8, 8, 496, 176);
+    ctx.fillStyle = shop.color;
+    ctx.fillRect(16, 16, 480, 10);
 
-    ctx.fillStyle = '#fca5a5';
-    ctx.font = '800 28px system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = '#fcd34d';
+    ctx.font = '800 24px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('GESPERRT', 256, 52);
+    ctx.fillText('BOUTIQUE GESCHLOSSEN', 256, 52);
 
     drawCenteredTextWithUE(
       ctx,
-      `Ab ${formatAmountNumber(shop.unlockThreshold)}`,
+      `Eröffnet ab ${formatAmountNumber(shop.unlockThreshold)}`,
       '',
       256,
-      110,
-      '900 38px Georgia, serif',
+      108,
+      '900 34px Georgia, serif',
       '#f8f5ec',
-      48,
-      28,
+      42,
+      24,
     );
 
-    ctx.fillStyle = '#d6d3d1';
-    ctx.font = '600 21px system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '600 19px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('Run-Ausgaben zum Öffnen', 256, 158);
+    ctx.fillText('Run-Ausgaben zum Freischalten', 256, 156);
     tex.needsUpdate = true;
   }
 
@@ -839,21 +1170,26 @@ function buildShopProps(shopId, accentColor) {
     const canGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.36, 14);
     const canMats = [canSideMat, canCapMat, canCapMat];
 
-    // 3-tier Spezi can pyramid (4 + 3 + 2 + 1 cans!)
+    // 3-tier Spezi can pyramid (4 + 3 + 2 + 1 cans!) als 1 InstancedMesh statt 10 Einzel-Meshes
     const pyramidRows = [
       { y: 1.3, zs: [-0.45, -0.1, 0.25, 0.6] },
       { y: 1.66, zs: [-0.27, 0.08, 0.43] },
       { y: 2.02, zs: [-0.1, 0.25] },
       { y: 2.38, zs: [0.08] },
     ];
+    const pyramidCans = new THREE.InstancedMesh(canGeo, canMats, 10);
+    const canDummy = new THREE.Object3D();
+    let canIdx = 0;
     for (const row of pyramidRows) {
       for (const cz of row.zs) {
-        const can = new THREE.Mesh(canGeo, canMats);
-        can.position.set(1.32, row.y, cz);
-        can.rotation.y = -Math.PI / 2;
-        group.add(can);
+        canDummy.position.set(1.32, row.y, cz);
+        canDummy.rotation.set(0, -Math.PI / 2, 0);
+        canDummy.updateMatrix();
+        pyramidCans.setMatrixAt(canIdx++, canDummy.matrix);
       }
     }
+    pyramidCans.instanceMatrix.needsUpdate = true;
+    group.add(pyramidCans);
 
     // Glowing Spezi vending machine inside Kiosk!
     const speziMachine = buildSpeziVendingMachine();
@@ -861,86 +1197,162 @@ function buildShopProps(shopId, accentColor) {
     speziMachine.rotation.y = -Math.PI / 2;
     group.add(speziMachine);
 
-    const shelf = new THREE.Mesh(
-      new THREE.BoxGeometry(0.65, 2.55, 4.2),
-      new THREE.MeshStandardMaterial({ color: '#e0f2fe', roughness: 0.4 }),
-    );
-    shelf.position.set(4.5, 1.28, 1.1);
+    const shelfWoodMat = new THREE.MeshStandardMaterial({ color: '#3b2314', roughness: 0.6 });
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.55, 4.2), shelfWoodMat);
+    shelf.position.set(4.78, 1.28, 1.1);
     group.add(shelf);
+    // 3 dunkle horizontale Regalböden + Seitenwangen, damit alle Dosen/Flaschen sauber stehen
+    for (let row = 0; row < 3; row++) {
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.07, 4.24), shelfWoodMat);
+      plank.position.set(4.42, 0.65 + row * 0.58, 1.1);
+      group.add(plank);
+    }
+    for (const sz of [-1.0, 3.2]) {
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.58, 2.55, 0.1), shelfWoodMat);
+      side.position.set(4.42, 1.28, sz);
+      group.add(side);
+    }
+    // Beleuchtete Kiosk-Preistafel über dem Rückwandregal
+    const menuCanvas = document.createElement('canvas');
+    menuCanvas.width = 512;
+    menuCanvas.height = 96;
+    const mctx = menuCanvas.getContext('2d');
+    mctx.fillStyle = '#0c1f33';
+    mctx.fillRect(0, 0, 512, 96);
+    mctx.strokeStyle = '#d4a843';
+    mctx.lineWidth = 6;
+    mctx.strokeRect(4, 4, 504, 88);
+    mctx.fillStyle = '#fef08a';
+    mctx.textAlign = 'center';
+    mctx.textBaseline = 'middle';
+    mctx.font = '900 32px system-ui, sans-serif';
+    mctx.fillText('SNACKS  •  SPEZI  •  EIS', 256, 48);
+    const menuTex = new THREE.CanvasTexture(menuCanvas);
+    menuTex.colorSpace = THREE.SRGBColorSpace;
+    const menuBoard = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.6, 0.68),
+      new THREE.MeshBasicMaterial({ map: menuTex }),
+    );
+    menuBoard.rotation.y = -Math.PI / 2;
+    menuBoard.position.set(4.62, 2.86, 1.1);
+    group.add(menuBoard);
+
+    // Messing-Arbeitsplatte + dunkler Sockel + Kartenleser + echt gerahmte Glas-Snackvitrine
+    const counterBase = new THREE.Mesh(
+      new THREE.BoxGeometry(1.34, 0.14, 4.84),
+      new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.4 }),
+    );
+    counterBase.position.set(1.35, 0.07, 0);
+    const counterTop = new THREE.Mesh(
+      new THREE.BoxGeometry(1.42, 0.08, 4.9),
+      new THREE.MeshStandardMaterial({ color: '#d4a843', metalness: 0.72, roughness: 0.28 }),
+    );
+    counterTop.position.set(1.35, 1.12, 0);
+    const cardReader = new THREE.Mesh(
+      new THREE.BoxGeometry(0.2, 0.14, 0.16),
+      new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.35 }),
+    );
+    cardReader.position.set(0.95, 1.22, -0.92);
+    const vitrineFrameMat = new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.7, roughness: 0.3 });
+    const vitrineGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(0.56, 0.52, 1.26),
+      new THREE.MeshStandardMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.28, roughness: 0.08 }),
+    );
+    vitrineGlass.position.set(1.22, 1.42, 1.55);
+    for (const [vx, vz] of [
+      [-0.28, -0.63],
+      [0.28, -0.63],
+      [-0.28, 0.63],
+      [0.28, 0.63],
+    ]) {
+      const vp = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.54, 0.035), vitrineFrameMat);
+      vp.position.set(1.22 + vx, 1.42, 1.55 + vz);
+      group.add(vp);
+    }
+    const vitrineTop = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.03, 1.3), vitrineFrameMat);
+    vitrineTop.position.set(1.22, 1.69, 1.55);
+    const snackPalette = ['#f97316', '#facc15', '#f43f5e', '#22c55e'];
+    for (let i = 0; i < 4; i++) {
+      const box = new THREE.Mesh(
+        new THREE.BoxGeometry(0.26, 0.18, 0.2),
+        new THREE.MeshStandardMaterial({ color: snackPalette[i], roughness: 0.45 }),
+      );
+      box.position.set(1.22, 1.25, 1.14 + i * 0.27);
+      group.add(box);
+    }
+    group.add(counterBase, counterTop, cardReader, vitrineGlass, vitrineTop);
+
+    // Dosen-Reihen im Rückwandregal
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 5; col++) {
+        const bottle = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.075, 0.075, 0.26, 8),
+          new THREE.MeshStandardMaterial({ color: snackPalette[(row + col) % 4], roughness: 0.32 }),
+        );
+        bottle.position.set(4.18, 0.8 + row * 0.58, -0.45 + col * 0.72);
+        group.add(bottle);
+      }
+    }
   } else if (shopId === 'sneaker') {
-    // Illuminated sneaker gallery pedestals + backlit shoe wall
+    // Illuminated sneaker gallery pedestals + sculpted multi-part sneakers + backlit shoe wall
     const shoeColors = ['#fb923c', '#f43f5e', '#38bdf8', '#facc15'];
+    const whiteMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.25, metalness: 0.4 });
+    const glowTrimMat = new THREE.MeshStandardMaterial({
+      color: '#fb923c',
+      emissive: '#fb923c',
+      emissiveIntensity: 1.05,
+    });
     for (let i = 0; i < 4; i++) {
       const zOff = -2.25 + i * 1.5;
-      const ped = new THREE.Mesh(
-        new THREE.BoxGeometry(0.95, 1.05, 0.95),
-        new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.25, metalness: 0.4 }),
-      );
+      const ped = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.05, 0.95), darkMat);
       ped.position.set(1.55, 0.52, zOff);
-      group.add(ped);
-
-      const trim = new THREE.Mesh(
-        new THREE.BoxGeometry(1.0, 0.08, 1.0),
-        new THREE.MeshStandardMaterial({
-          color: '#fb923c',
-          emissive: '#fb923c',
-          emissiveIntensity: 1.1,
-        }),
-      );
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.08, 1.0), glowTrimMat);
       trim.position.set(1.55, 1.04, zOff);
-      group.add(trim);
-
-      const sole = new THREE.Mesh(
-        new THREE.BoxGeometry(0.44, 0.15, 0.78),
-        new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3 }),
-      );
-      sole.position.set(1.55, 1.18, zOff);
-      group.add(sole);
-
-      const upper = new THREE.Mesh(
-        new THREE.BoxGeometry(0.38, 0.26, 0.56),
-        new THREE.MeshStandardMaterial({
-          color: shoeColors[i],
-          emissive: shoeColors[i],
-          emissiveIntensity: 0.45,
-          roughness: 0.3,
-        }),
-      );
-      upper.position.set(1.55, 1.36, zOff + 0.05);
-      group.add(upper);
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.12, 0.76), whiteMat);
+      sole.position.set(1.55, 1.15, zOff);
+      const upperMat = new THREE.MeshStandardMaterial({ color: shoeColors[i], roughness: 0.32 });
+      const toeBox = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.15, 0.34), upperMat);
+      toeBox.position.set(1.55, 1.26, zOff - 0.16);
+      const heelCup = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.32, 0.34), upperMat);
+      heelCup.position.set(1.55, 1.35, zOff + 0.15);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.07, 0.52), whiteMat);
+      stripe.position.set(1.55, 1.26, zOff + 0.02);
+      group.add(ped, trim, sole, toeBox, heelCup, stripe);
     }
 
-    // Back glowing sneaker wall bars
+    // Back glowing sneaker wall bars + bunte Display-Schuhe auf den Regalen
     for (let row = 0; row < 3; row++) {
-      const bar = new THREE.Mesh(
-        new THREE.BoxGeometry(0.25, 0.08, 6.8),
-        new THREE.MeshStandardMaterial({
-          color: '#fb923c',
-          emissive: '#ea580c',
-          emissiveIntensity: 0.95,
-        }),
-      );
-      bar.position.set(4.8, 1.0 + row * 0.85, 0);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 6.8), glowTrimMat);
+      bar.position.set(4.78, 1.0 + row * 0.85, 0);
       group.add(bar);
+      for (let col = 0; col < 3; col++) {
+        const pair = new THREE.Mesh(
+          new THREE.BoxGeometry(0.32, 0.2, 0.52),
+          new THREE.MeshStandardMaterial({ color: shoeColors[(row + col) % 4], roughness: 0.34 }),
+        );
+        pair.position.set(4.68, 1.14 + row * 0.85, -2.0 + col * 2.0);
+        group.add(pair);
+      }
     }
+    // Matte schwarze Kassentheke rechts
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.98, 1.55), darkMat);
+    desk.position.set(2.8, 0.49, 2.55);
+    group.add(desk);
   } else if (shopId === 'electronics') {
-    // 8K neon TV wall + RGB gaming PC demo table
+    // 8K neon TV wall with rich Canvas demo artwork + gaming monitors, keyboards & RGB towers
     const screenColors = ['#38bdf8', '#818cf8', '#22d3ee'];
     for (let i = 0; i < 3; i++) {
       const frame = new THREE.Mesh(
-        new THREE.BoxGeometry(0.18, 1.5, 2.2),
+        new THREE.BoxGeometry(0.18, 1.54, 2.24),
         new THREE.MeshStandardMaterial({ color: '#090d16', metalness: 0.7, roughness: 0.2 }),
       );
       frame.position.set(4.5, 2.02, -2.45 + i * 2.45);
       group.add(frame);
 
       const screen = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.02, 1.3),
-        new THREE.MeshStandardMaterial({
-          color: screenColors[i],
-          emissive: screenColors[i],
-          emissiveIntensity: 0.9,
-        }),
+        new THREE.PlaneGeometry(2.04, 1.32),
+        new THREE.MeshBasicMaterial({ map: makeElectronicsScreenTexture(i) }),
       );
       screen.rotation.y = -Math.PI / 2;
       screen.position.set(4.39, 2.02, -2.45 + i * 2.45);
@@ -955,13 +1367,12 @@ function buildShopProps(shopId, accentColor) {
     group.add(demoTable);
 
     for (let i = 0; i < 3; i++) {
+      const zPos = -1.35 + i * 1.35;
       const tower = new THREE.Mesh(
-        new THREE.BoxGeometry(0.45, 0.62, 0.26),
+        new THREE.BoxGeometry(0.42, 0.62, 0.26),
         new THREE.MeshStandardMaterial({ color: '#0f172a', metalness: 0.6, roughness: 0.2 }),
       );
-      tower.position.set(1.75, 1.26, -1.35 + i * 1.35);
-      group.add(tower);
-
+      tower.position.set(1.98, 1.26, zPos + 0.28);
       const rgbStrip = new THREE.Mesh(
         new THREE.BoxGeometry(0.06, 0.54, 0.08),
         new THREE.MeshStandardMaterial({
@@ -970,59 +1381,93 @@ function buildShopProps(shopId, accentColor) {
           emissiveIntensity: 1.4,
         }),
       );
-      rgbStrip.position.set(1.5, 1.26, -1.35 + i * 1.35);
-      group.add(rgbStrip);
+      rgbStrip.position.set(1.75, 1.26, zPos + 0.28);
+      const monitor = new THREE.Mesh(
+        new THREE.BoxGeometry(0.06, 0.46, 0.72),
+        new THREE.MeshStandardMaterial({
+          color: screenColors[i],
+          emissive: screenColors[i],
+          emissiveIntensity: 0.85,
+        }),
+      );
+      monitor.position.set(1.88, 1.28, zPos - 0.18);
+      const keyboard = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.04, 0.48),
+        new THREE.MeshStandardMaterial({ color: '#0f172a', emissive: screenColors[i], emissiveIntensity: 0.45 }),
+      );
+      keyboard.position.set(1.42, 0.97, zPos - 0.18);
+      group.add(tower, rgbStrip, monitor, keyboard);
     }
   } else if (shopId === 'gucci') {
-    // Luxury gold marble pillars, velvet display & gilded halo
+    // Luxury marble & brass display cases with glass vitrines, bags & emerald velvet backdrop
     const goldMat = new THREE.MeshStandardMaterial({
       color: '#fbbf24',
-      metalness: 0.92,
-      roughness: 0.14,
+      metalness: 0.9,
+      roughness: 0.15,
       emissive: '#b45309',
-      emissiveIntensity: 0.35,
+      emissiveIntensity: 0.3,
     });
+    const marblePedMat = new THREE.MeshStandardMaterial({ color: '#f5f0e6', roughness: 0.25 });
+    const glassCaseMat = new THREE.MeshStandardMaterial({
+      color: '#fffbeb',
+      transparent: true,
+      opacity: 0.26,
+      roughness: 0.08,
+      depthWrite: false,
+    });
+    const glassCaseParts = [];
     for (let i = 0; i < 3; i++) {
       const zOff = -2.1 + i * 2.1;
-      const column = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.52, 1.35, 16), goldMat);
-      column.position.set(1.8, 0.68, zOff);
-      group.add(column);
-
+      const column = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.48, 1.22, 12), marblePedMat);
+      column.position.set(1.8, 0.61, zOff);
+      const colRim = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.08, 12), goldMat);
+      colRim.position.set(1.8, 1.24, zOff);
+      glassCaseParts.push({
+        geometry: new THREE.BoxGeometry(0.76, 0.84, 0.84),
+        color: '#fffbeb',
+        position: [1.8, 1.7, zOff],
+      });
       const bag = new THREE.Mesh(
-        new THREE.BoxGeometry(0.46, 0.46, 0.68),
-        new THREE.MeshStandardMaterial({ color: '#09090b', roughness: 0.18, metalness: 0.45 }),
+        new THREE.BoxGeometry(0.42, 0.42, 0.62),
+        new THREE.MeshStandardMaterial({ color: i === 1 ? '#14422f' : '#09090b', roughness: 0.18, metalness: 0.42 }),
       );
-      bag.position.set(1.8, 1.58, zOff);
-      group.add(bag);
-
-      const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.16), goldMat);
-      clasp.position.set(1.8, 1.6, zOff);
-      group.add(clasp);
-
-      const handle = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.045, 10, 18, Math.PI), goldMat);
-      handle.position.set(1.8, 1.82, zOff);
+      bag.position.set(1.8, 1.5, zOff);
+      const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.14), goldMat);
+      clasp.position.set(1.8, 1.52, zOff);
+      const handle = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.036, 6, 12, Math.PI), goldMat);
+      handle.position.set(1.8, 1.72, zOff);
       handle.rotation.y = Math.PI / 2;
-      group.add(handle);
+      group.add(column, colRim, bag, clasp, handle);
     }
+    const mergedCases = new THREE.Mesh(mergeColoredParts(glassCaseParts), glassCaseMat);
+    for (const p of glassCaseParts) p.geometry.dispose();
+    group.add(mergedCases);
 
-    // Golden back arch
-    const arch = new THREE.Mesh(new THREE.TorusGeometry(1.65, 0.12, 12, 32, Math.PI), goldMat);
+    // Golden back arch + emerald velvet panel
+    const velvetBack = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 3.0, 3.3),
+      new THREE.MeshStandardMaterial({ color: '#14422f', roughness: 0.85 }),
+    );
+    velvetBack.position.set(4.78, 1.5, 0);
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(1.65, 0.11, 8, 22, Math.PI), goldMat);
     arch.rotation.y = Math.PI / 2;
-    arch.position.set(4.7, 1.35, 0);
-    group.add(arch);
+    arch.position.set(4.66, 1.35, 0);
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.96, 1.9), marblePedMat);
+    counter.position.set(3.4, 0.48, 2.35);
+    group.add(velvetBack, arch, counter);
   } else if (shopId === 'supercar') {
-    // Higher-Poly sculpted aerodynamic red hypercar on glowing showroom turntable
+    // Higher-Poly sculpted aerodynamic red hypercar on glowing showroom turntable + spec board & velvet stanchions
     const spinner = new THREE.Group();
     spinner.position.set(2.45, 0.2, 0);
 
     const disc = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.65, 2.85, 0.24, 48),
+      new THREE.CylinderGeometry(2.65, 2.85, 0.24, 32),
       new THREE.MeshStandardMaterial({ color: '#0f172a', metalness: 0.72, roughness: 0.18 }),
     );
     spinner.add(disc);
 
     const neonRim = new THREE.Mesh(
-      new THREE.TorusGeometry(2.72, 0.06, 14, 64),
+      new THREE.TorusGeometry(2.72, 0.06, 8, 36),
       new THREE.MeshStandardMaterial({
         color: '#ef4444',
         emissive: '#ef4444',
@@ -1058,8 +1503,8 @@ function buildShopProps(shopId, accentColor) {
       bevelEnabled: true,
       bevelThickness: 0.12,
       bevelSize: 0.09,
-      bevelSegments: 5,
-      curveSegments: 16,
+      bevelSegments: 3,
+      curveSegments: 12,
     });
     chassisGeo.center();
     const chassis = new THREE.Mesh(chassisGeo, carPaint);
@@ -1069,7 +1514,7 @@ function buildShopProps(shopId, accentColor) {
 
     // Curved tinted cockpit glass canopy
     const canopy = new THREE.Mesh(
-      new THREE.SphereGeometry(0.95, 20, 14),
+      new THREE.SphereGeometry(0.95, 14, 10),
       new THREE.MeshStandardMaterial({
         color: '#090d16',
         metalness: 0.92,
@@ -1082,7 +1527,7 @@ function buildShopProps(shopId, accentColor) {
 
     // Side mirrors
     for (const mx of [-1.05, 1.05]) {
-      const mirror = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.14, 6, 10), carPaint);
+      const mirror = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.14, 4, 8), carPaint);
       mirror.rotation.z = Math.PI / 2;
       mirror.position.set(mx, 0.88, 0.45);
       spinner.add(mirror);
@@ -1095,13 +1540,13 @@ function buildShopProps(shopId, accentColor) {
       emissiveIntensity: 2.2,
     });
     for (const hx of [-0.66, 0.66]) {
-      const hl = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.28, 6, 10), headlightMat);
+      const hl = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.28, 4, 8), headlightMat);
       hl.rotation.z = Math.PI / 2;
       hl.position.set(hx, 0.6, 2.22);
       spinner.add(hl);
     }
     const tailBar = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.05, 1.65, 6, 12),
+      new THREE.CapsuleGeometry(0.05, 1.65, 4, 8),
       new THREE.MeshStandardMaterial({
         color: '#ff1e42',
         emissive: '#ff1e42',
@@ -1113,7 +1558,7 @@ function buildShopProps(shopId, accentColor) {
     spinner.add(tailBar);
 
     for (const ex of [-0.32, 0.32]) {
-      const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.22, 14), metalMat);
+      const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.22, 10), metalMat);
       exhaust.rotation.x = Math.PI / 2;
       exhaust.position.set(ex, 0.42, -2.15);
       spinner.add(exhaust);
@@ -1130,10 +1575,10 @@ function buildShopProps(shopId, accentColor) {
       spinner.add(pylon);
     }
 
-    // High-segment alloy wheels + red brake calipers
-    const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 24);
+    // Alloy wheels + red brake calipers
+    const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 16);
     const wheelMat = new THREE.MeshStandardMaterial({ color: '#09090b', roughness: 0.7 });
-    const rimGeo = new THREE.CylinderGeometry(0.23, 0.23, 0.3, 18);
+    const rimGeo = new THREE.CylinderGeometry(0.23, 0.23, 0.3, 12);
     const caliperMat = new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.3 });
     for (const [wx, wz] of [
       [-0.98, 1.32],
@@ -1155,13 +1600,37 @@ function buildShopProps(shopId, accentColor) {
     spinner.userData.spinSpeed = 0.55;
     group.add(spinner);
     group.userData.spinners = [spinner];
+
+    // Showroom Spec-Board + 4 Messing-Absperrpfosten mit Samtkordel
+    const brassMat = new THREE.MeshStandardMaterial({ color: '#d4a843', metalness: 0.85, roughness: 0.22 });
+    const ropeMat = new THREE.MeshStandardMaterial({ color: '#991b1b', roughness: 0.8 });
+    for (const sz of [-2.4, 2.4]) {
+      const p1 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.09, 0.92, 8), brassMat);
+      p1.position.set(0.65, 0.46, sz);
+      const p2 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.09, 0.92, 8), brassMat);
+      p2.position.set(2.45, 0.46, sz * 1.15);
+      const rope = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.055, 0.055), ropeMat);
+      rope.position.set(1.55, 0.78, sz * 1.07);
+      rope.rotation.y = sz < 0 ? 0.19 : -0.19;
+      group.add(p1, p2, rope);
+    }
+    const specStand = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.08, 0.78), carbonMat);
+    specStand.position.set(0.85, 0.54, -1.55);
+    const specScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.82, 0.52),
+      new THREE.MeshBasicMaterial({ map: makeSupercarSpecTexture() }),
+    );
+    specScreen.rotation.y = -Math.PI / 2;
+    specScreen.rotation.z = 0;
+    specScreen.position.set(0.75, 1.18, -1.55);
+    group.add(specStand, specScreen);
   } else if (shopId === 'island') {
-    // Higher-Poly holographic turquoise island with curved palms, villa & pointed megayacht
+    // Higher-Poly holographic turquoise island with curved palms, villa, megayacht & concierge desk
     const spinner = new THREE.Group();
     spinner.position.set(2.4, 1.05, 0);
 
     const ocean = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.45, 2.45, 0.22, 48),
+      new THREE.CylinderGeometry(2.45, 2.45, 0.22, 32),
       new THREE.MeshStandardMaterial({
         color: '#14b8a6',
         emissive: '#0d9488',
@@ -1172,7 +1641,7 @@ function buildShopProps(shopId, accentColor) {
     spinner.add(ocean);
 
     const holoRing = new THREE.Mesh(
-      new THREE.TorusGeometry(2.54, 0.055, 12, 64),
+      new THREE.TorusGeometry(2.54, 0.055, 8, 36),
       new THREE.MeshStandardMaterial({
         color: '#5eead4',
         emissive: '#2dd4bf',
@@ -1183,9 +1652,8 @@ function buildShopProps(shopId, accentColor) {
     holoRing.position.y = 0.12;
     spinner.add(holoRing);
 
-    // Smooth dome-like tropical sand island + green hillside
     const sand = new THREE.Mesh(
-      new THREE.SphereGeometry(1.65, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.48),
+      new THREE.SphereGeometry(1.65, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.48),
       new THREE.MeshStandardMaterial({ color: '#fde68a', roughness: 0.85 }),
     );
     sand.scale.set(1, 0.45, 0.92);
@@ -1193,14 +1661,13 @@ function buildShopProps(shopId, accentColor) {
     spinner.add(sand);
 
     const grassCap = new THREE.Mesh(
-      new THREE.SphereGeometry(1.15, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.45),
+      new THREE.SphereGeometry(1.15, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.45),
       new THREE.MeshStandardMaterial({ color: '#22c55e', roughness: 0.7 }),
     );
     grassCap.scale.set(1, 0.42, 0.92);
     grassCap.position.y = 0.34;
     spinner.add(grassCap);
 
-    // Modern luxury villa with infinity pool
     const villa = new THREE.Mesh(
       new THREE.BoxGeometry(0.84, 0.46, 0.7),
       new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.25 }),
@@ -1222,14 +1689,12 @@ function buildShopProps(shopId, accentColor) {
     villaGlow.position.set(-0.32, 0.82, -0.1);
     spinner.add(villa, roof, villaGlow);
 
-    // Two detailed curved palm trees with 7 arching fronds each!
     const palm1 = buildCurvedPalmTree(1.05, 0.28);
     palm1.position.set(0.42, 0.65, 0.22);
     const palm2 = buildCurvedPalmTree(0.88, -0.24);
     palm2.position.set(0.18, 0.68, -0.52);
     spinner.add(palm1, palm2);
 
-    // Sleek sculpted megayacht with pointed bow & upper bridge deck
     const hullShape = new THREE.Shape();
     hullShape.moveTo(-0.24, -0.58);
     hullShape.lineTo(0.24, -0.58);
@@ -1242,7 +1707,7 @@ function buildShopProps(shopId, accentColor) {
     yachtHull.rotation.x = Math.PI / 2;
     yachtHull.position.set(-1.42, 0.34, 0.62);
     const yachtCabin = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.14, 0.42, 6, 12),
+      new THREE.CapsuleGeometry(0.14, 0.42, 4, 8),
       new THREE.MeshStandardMaterial({ color: '#0ea5e9', metalness: 0.7, roughness: 0.15 }),
     );
     yachtCabin.rotation.x = Math.PI / 2;
@@ -1252,18 +1717,31 @@ function buildShopProps(shopId, accentColor) {
     spinner.userData.spinSpeed = 0.45;
     group.add(spinner);
     group.userData.spinners = [spinner];
+
+    // Reise-Concierge-Theke + Weltkarten-Display an der Rückwand
+    const desk = new THREE.Mesh(
+      new THREE.BoxGeometry(0.95, 0.96, 1.8),
+      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.28 }),
+    );
+    desk.position.set(1.15, 0.48, -2.55);
+    const mapScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 1.75),
+      new THREE.MeshBasicMaterial({ map: makeIslandMapTexture() }),
+    );
+    mapScreen.rotation.y = -Math.PI / 2;
+    mapScreen.position.set(4.78, 2.35, 0);
+    group.add(desk, mapScreen);
   } else if (shopId === 'space') {
-    // Higher-Poly Lathe aerospace rocket with engine bells, curved ogive nose & launch gantry!
+    // Higher-Poly Lathe aerospace rocket + mission-control consoles + compact launch gantry
     const spinner = new THREE.Group();
     spinner.position.set(0, 0.3, -2.5);
 
     const pad = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.3, 3.65, 0.4, 48),
+      new THREE.CylinderGeometry(3.3, 3.65, 0.4, 32),
       new THREE.MeshStandardMaterial({ color: '#1e1b4b', metalness: 0.78, roughness: 0.18 }),
     );
     spinner.add(pad);
 
-    // Smooth LatheGeometry multi-stage rocket hull & curved ogive nose fairing
     const rocketPts = [
       new THREE.Vector2(0.0, 1.05),
       new THREE.Vector2(1.02, 1.15),
@@ -1276,7 +1754,7 @@ function buildShopProps(shopId, accentColor) {
       new THREE.Vector2(0.0, 6.65),
     ];
     const rocketHull = new THREE.Mesh(
-      new THREE.LatheGeometry(rocketPts, 28),
+      new THREE.LatheGeometry(rocketPts, 20),
       new THREE.MeshStandardMaterial({
         color: '#f8fafc',
         metalness: 0.68,
@@ -1285,9 +1763,8 @@ function buildShopProps(shopId, accentColor) {
     );
     spinner.add(rocketHull);
 
-    // Purple interstage accent collar & glowing cockpit band
     const stageBand = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.96, 1.01, 0.46, 32),
+      new THREE.CylinderGeometry(0.96, 1.01, 0.46, 20),
       new THREE.MeshStandardMaterial({
         color: '#a855f7',
         emissive: '#9333ea',
@@ -1299,7 +1776,7 @@ function buildShopProps(shopId, accentColor) {
     spinner.add(stageBand);
 
     const windowRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.86, 0.075, 12, 36),
+      new THREE.TorusGeometry(0.86, 0.075, 8, 24),
       new THREE.MeshStandardMaterial({
         color: '#38bdf8',
         emissive: '#38bdf8',
@@ -1310,7 +1787,6 @@ function buildShopProps(shopId, accentColor) {
     windowRing.position.y = 4.25;
     spinner.add(windowRing);
 
-    // 4 sculpted rocket engine nozzle bells + glowing plasma plumes!
     const bellMat = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.85, roughness: 0.25 });
     const flameMat = new THREE.MeshStandardMaterial({
       color: '#f0abfc',
@@ -1321,16 +1797,16 @@ function buildShopProps(shopId, accentColor) {
       const a = (i * Math.PI) / 2 + Math.PI / 4;
       const nx = Math.cos(a) * 0.45;
       const nz = Math.sin(a) * 0.45;
-      const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.28, 0.42, 16), bellMat);
+      const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.28, 0.42, 12), bellMat);
       bell.position.set(nx, 0.95, nz);
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.78, 14), flameMat);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.78, 10), flameMat);
       flame.rotation.x = Math.PI;
       flame.position.set(nx, 0.42, nz);
       spinner.add(bell, flame);
     }
 
     const ringA = new THREE.Mesh(
-      new THREE.TorusGeometry(2.45, 0.08, 14, 64),
+      new THREE.TorusGeometry(2.45, 0.08, 8, 36),
       new THREE.MeshStandardMaterial({
         color: '#e879f9',
         emissive: '#e879f9',
@@ -1342,7 +1818,7 @@ function buildShopProps(shopId, accentColor) {
     spinner.add(ringA);
 
     const ringB = new THREE.Mesh(
-      new THREE.TorusGeometry(2.9, 0.06, 14, 64),
+      new THREE.TorusGeometry(2.9, 0.06, 8, 36),
       new THREE.MeshStandardMaterial({
         color: '#38bdf8',
         emissive: '#38bdf8',
@@ -1354,7 +1830,6 @@ function buildShopProps(shopId, accentColor) {
     ringB.rotation.y = Math.PI / 4;
     spinner.add(ringB);
 
-    // Sculpted swept aerodynamic delta fins
     const finShape = new THREE.Shape();
     finShape.moveTo(0, 0);
     finShape.lineTo(1.15, -0.25);
@@ -1374,9 +1849,31 @@ function buildShopProps(shopId, accentColor) {
       spinner.add(fin);
     }
 
+    spinner.scale.setScalar(0.76);
     spinner.userData.spinSpeed = 0.55;
     group.add(spinner);
     group.userData.spinners = [spinner];
+
+    // Kompakter Launch-Gantry-Turm + Zwillings-Mission-Control-Konsolen (sauber innerhalb des Alkovens)
+    const gantryMat = new THREE.MeshStandardMaterial({ color: '#475569', metalness: 0.72, roughness: 0.32 });
+    const gantryMast = new THREE.Mesh(new THREE.BoxGeometry(0.38, 4.95, 0.38), gantryMat);
+    gantryMast.position.set(2.85, 2.475, -2.5);
+    const gantryArm = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.16, 0.2), gantryMat);
+    gantryArm.position.set(2.15, 3.85, -2.5);
+    group.add(gantryMast, gantryArm);
+
+    const consoleTex = makeSpaceConsoleTexture();
+    for (const cx of [-4.15, 4.15]) {
+      const desk = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.98, 0.88), gantryMat);
+      desk.position.set(cx, 0.49, -1.65);
+      const screen = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.38, 0.76),
+        new THREE.MeshBasicMaterial({ map: consoleTex }),
+      );
+      screen.rotation.y = 0;
+      screen.position.set(cx, 1.44, -1.18);
+      group.add(desk, screen);
+    }
   } else {
     const box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), metalMat);
     box.position.set(1.5, 0.5, 0);
@@ -1500,32 +1997,70 @@ function buildArmoredTruck() {
     emissive: '#fef9c3',
     emissiveIntensity: 2.2,
   });
-  for (const hx of [-0.98, 0.98]) {
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 0.12), headlightMat);
-    hl.position.set(hx, 1.18, 5.84);
-    cargoGroup.add(hl);
-  }
+  const brokenHeadlightMat = new THREE.MeshStandardMaterial({
+    color: '#1e293b',
+    roughness: 0.78,
+    metalness: 0.25,
+  });
+  const leftHeadlight = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 0.12), headlightMat);
+  leftHeadlight.position.set(-0.98, 1.18, 5.84);
+  const rightHeadlightMat = headlightMat.clone();
+  const rightHeadlight = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 0.12), rightHeadlightMat);
+  rightHeadlight.position.set(0.98, 1.18, 5.84);
+  cargoGroup.add(leftHeadlight, rightHeadlight);
 
-  // Windschutzscheibe & Seitenspiegel
+  // Windschutzscheibe & Seitenspiegel (im Crash-Zustand rissig / abgeknickt!)
+  const windshieldIntactMat = new THREE.MeshStandardMaterial({
+    color: '#38bdf8',
+    metalness: 0.72,
+    roughness: 0.12,
+    transparent: true,
+    opacity: 0.78,
+  });
+  const windshieldCrackedMat = new THREE.MeshStandardMaterial({
+    color: '#94a3b8',
+    map: makeCrackedGlassTexture(),
+    metalness: 0.45,
+    roughness: 0.24,
+    transparent: true,
+    opacity: 0.88,
+  });
   const windshield = new THREE.Mesh(
     new THREE.BoxGeometry(2.36, 0.88, 0.12),
-    new THREE.MeshStandardMaterial({
-      color: '#38bdf8',
-      metalness: 0.72,
-      roughness: 0.12,
-      transparent: true,
-      opacity: 0.78,
-    }),
+    windshieldIntactMat,
   );
   windshield.position.set(0, 2.24, 4.78);
   windshield.rotation.x = -0.14;
 
-  for (const mx of [-1.52, 1.52]) {
-    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 0.2), darkMat);
-    mirror.position.set(mx, 2.15, 4.55);
-    cargoGroup.add(mirror);
+  const leftMirror = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 0.2), darkMat);
+  leftMirror.position.set(-1.52, 2.15, 4.55);
+  const rightMirror = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 0.2), darkMat);
+  rightMirror.position.set(1.52, 2.15, 4.55);
+  cargoGroup.add(leftMirror, rightMirror, cabMain, cabStripe, hood, grille, frontBumper, windshield);
+
+  // Leichter aufsteigender Kühlerdampf über der aufgesprungenen Motorhaube (1 InstancedMesh)
+  const STEAM_COUNT = 10;
+  const steamGeo = new THREE.IcosahedronGeometry(0.18, 0);
+  const steamMat = new THREE.MeshBasicMaterial({
+    color: '#e2e8f0',
+    transparent: true,
+    opacity: 0.24,
+    depthWrite: false,
+  });
+  const steamInst = new THREE.InstancedMesh(steamGeo, steamMat, STEAM_COUNT);
+  steamInst.userData.noAO = true;
+  steamInst.castShadow = false;
+  steamInst.receiveShadow = false;
+  steamInst.frustumCulled = false;
+  const steamSeeds = [];
+  for (let i = 0; i < STEAM_COUNT; i++) {
+    steamSeeds.push({
+      phase: i / STEAM_COUNT,
+      driftX: (i % 2 === 0 ? 1 : -1) * (0.14 + (i % 3) * 0.08),
+      driftZ: 0.12 + (i % 4) * 0.07,
+    });
   }
-  cargoGroup.add(cabMain, cabStripe, hood, grille, frontBumper, windshield);
+  cargoGroup.add(steamInst);
 
   // Alufelgen, Reifen & Heck-Trittstufe
   const wheelGeo = new THREE.CylinderGeometry(0.56, 0.56, 0.44, 24);
@@ -1571,8 +2106,15 @@ function buildArmoredTruck() {
   rightDoorPivot.rotation.y = -1.68;
   truck.add(leftDoorPivot, rightDoorPivot);
 
-  // Schattenwurf nur für Karosserie & Türen (NICHT für die 36 Geldpaletten & Banderolen!)
-  enableShadows(truck, true, true);
+  // Schattenwurf gezielt nur für Haupt-Karosserie & Türen (statt 33 winzigen Einzelteilen!)
+  for (const m of [cargoFloor, cargoRoof, leftWall, rightWall, cabMain, hood, leftDoor, rightDoor]) {
+    m.castShadow = true;
+    m.receiveShadow = true;
+  }
+  bulkhead.receiveShadow = true;
+  cabStripe.receiveShadow = true;
+  frontBumper.receiveShadow = true;
+  rearBumper.receiveShadow = true;
 
   // =========================================================================
   // GEPACKTE HUEBENTHALER-GELDBÜNDEL (KEINE GESTRETCHTEN BLÖCKE! 2 INSTANCEDMESHES!)
@@ -1623,7 +2165,7 @@ function buildArmoredTruck() {
   const cashPileGroup = new THREE.Group();
   truck.add(cashPileGroup);
 
-  const truckBundleGeo = new THREE.BoxGeometry(0.35, 0.086, 0.19);
+  const truckBundleGeo = createCashBundleBoxGeometry(0.35, 0.086, 0.19);
   const bigPalletInst = new THREE.InstancedMesh(truckBundleGeo, initialBundleMats, bigSpecs.length);
   const spillInst = new THREE.InstancedMesh(truckBundleGeo, initialBundleMats, spillSpecs.length);
   for (const inst of [bigPalletInst, spillInst]) {
@@ -1660,8 +2202,58 @@ function buildArmoredTruck() {
   beaconR.position.set(0.95, 3.55, -1.65);
   truck.add(beaconL, beaconR);
 
+  batchStaticSubtree(truck, {
+    exclude: new Set([
+      leftDoorPivot,
+      rightDoorPivot,
+      cashPileGroup,
+      hood,
+      frontBumper,
+      windshield,
+      leftHeadlight,
+      leftMirror,
+      steamInst,
+    ]),
+    excludeMaterials: new Set([beaconMat, rightHeadlightMat]),
+    freezeStatic: true,
+  });
+
+  function setDamaged(damaged) {
+    const d = Boolean(damaged);
+    windshield.material = d ? windshieldCrackedMat : windshieldIntactMat;
+    leftHeadlight.material = d ? brokenHeadlightMat : headlightMat;
+    if (d) {
+      hood.position.set(0, 1.44, 5.22);
+      hood.rotation.set(-0.14, 0, 0.08);
+      frontBumper.position.set(0, 0.56, 5.86);
+      frontBumper.rotation.set(0, 0.09, -0.11);
+      leftMirror.position.set(-1.54, 1.98, 4.5);
+      leftMirror.rotation.set(0.18, 0, 0.55);
+      steamInst.visible = true;
+    } else {
+      hood.position.set(0, 1.32, 5.25);
+      hood.rotation.set(0.08, 0, 0);
+      frontBumper.position.set(0, 0.68, 5.88);
+      frontBumper.rotation.set(0, 0, 0);
+      leftMirror.position.set(-1.52, 2.15, 4.55);
+      leftMirror.rotation.set(0, 0, 0);
+      steamInst.visible = false;
+      rightHeadlightMat.emissiveIntensity = 2.2;
+    }
+  }
+  hood.castShadow = false;
+  frontBumper.castShadow = false;
+  leftHeadlight.castShadow = false;
+  leftMirror.castShadow = false;
+  windshield.castShadow = false;
+  setDamaged(true);
+
   truck.userData = {
     beaconMat,
+    rightHeadlightMat,
+    steamInst,
+    steamSeeds,
+    setDamaged,
     leftDoorPivot,
     rightDoorPivot,
     cashPileGroup,
@@ -1860,11 +2452,24 @@ function buildPoliceCruiser(assets, startPos, startYaw) {
     rim.rotation.z = Math.PI / 2;
     const spoke = new THREE.Mesh(assets.spokeGeo, assets.bumperMat);
     wheelPivot.add(tire, rim, spoke);
+    batchStaticSubtree(wheelPivot, { freezeStatic: true });
     car.add(wheelPivot);
     wheels.push(wheelPivot);
   }
 
-  enableShadows(car, true, true);
+  for (const m of [lowerBody, cabin, leftDoorPanel, rightDoorPanel]) {
+    m.castShadow = true;
+    m.receiveShadow = true;
+  }
+  blueStripe.receiveShadow = true;
+  frontBumper.receiveShadow = true;
+  rearBumper.receiveShadow = true;
+
+  batchStaticSubtree(chassis, {
+    exclude: new Set([leftDoorPivot, rightDoorPivot]),
+    excludeMaterials: new Set([redBarMat, blueBarMat, brakeLightMat]),
+    freezeStatic: true,
+  });
   car.userData = {
     chassis,
     wheels,
@@ -1883,52 +2488,328 @@ function buildPoliceCruiser(assets, startPos, startYaw) {
 
 function buildCrashShards() {
   const group = new THREE.Group();
-  // ONLY smashed glass shards from the armored truck crash — NO police barrier tape or cones!
+
+  // 1) 110 glitzernde 3D-Sicherheitsglasscherben als 1 InstancedMesh (kegelförmig durch die Einbruchszone!)
+  const shardPositions = new Float32Array([
+    0.0, 0.0, -0.18,
+    0.16, 0.0, 0.12,
+    -0.14, 0.0, 0.15,
+    0.0, 0.032, -0.18,
+    0.16, 0.032, 0.12,
+    -0.14, 0.032, 0.15,
+  ]);
+  const shardGeo = new THREE.BufferGeometry();
+  shardGeo.setAttribute('position', new THREE.BufferAttribute(shardPositions, 3));
+  shardGeo.setIndex([
+    0, 1, 2,
+    3, 5, 4,
+    0, 3, 1,
+    1, 3, 4,
+    1, 4, 2,
+    2, 4, 5,
+    2, 5, 0,
+    0, 5, 3,
+  ]);
+  shardGeo.computeVertexNormals();
+
   const shardMat = new THREE.MeshStandardMaterial({
-    color: '#bae6fd',
+    color: '#d8f1ff',
     transparent: true,
-    opacity: 0.66,
-    roughness: 0.1,
-    metalness: 0.32,
+    opacity: 0.72,
+    roughness: 0.06,
+    metalness: 0.4,
     side: THREE.DoubleSide,
   });
-  const shardCoords = [
-    [-3.4, 8.6],
-    [-2.5, 9.4],
-    [-4.1, 10.1],
-    [-1.6, 10.4],
-    [-5.2, 10.7],
-    [-2.1, 8.2],
-    [-0.5, 10.2],
-    [-3.8, 11.4],
-    [-1.2, 11.2],
-  ];
-  for (let i = 0; i < shardCoords.length; i++) {
-    const [sx, sz] = shardCoords[i];
-    const shard = new THREE.Mesh(new THREE.CircleGeometry(0.24 + (i % 3) * 0.11, 3), shardMat);
-    shard.rotation.x = -Math.PI / 2;
-    shard.rotation.z = i * 1.1;
-    shard.position.set(sx, 0.025, sz);
-    group.add(shard);
+  const SHARD_COUNT = 110;
+  const shardsInst = new THREE.InstancedMesh(shardGeo, shardMat, SHARD_COUNT);
+  shardsInst.userData.noAO = true;
+  shardsInst.castShadow = false;
+  shardsInst.receiveShadow = false;
+
+  const dummy = new THREE.Object3D();
+  let seed = 9137;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < SHARD_COUNT; i++) {
+    // Kegel von der Einschlagsstelle (-6.1, 11.4) bis zur Schleuderzone (-6.2, 5.2)
+    const t = Math.pow(rand(), 0.85);
+    const spread = 1.2 + t * 4.4;
+    const sx = THREE.MathUtils.lerp(-6.1, -6.2, t) + (rand() - 0.5) * spread * 2;
+    const sz = THREE.MathUtils.lerp(11.4, 5.2, t) + (rand() - 0.5) * 1.4;
+    const scaleXZ = 0.35 + rand() * 1.25;
+    const scaleY = 0.6 + rand() * 0.8;
+    dummy.position.set(sx, 0.012 + rand() * 0.008, sz);
+    dummy.rotation.set(
+      (rand() - 0.5) * 0.14,
+      rand() * Math.PI * 2,
+      (rand() - 0.5) * 0.14,
+    );
+    dummy.scale.set(scaleXZ, scaleY, scaleXZ * (0.65 + rand() * 0.6));
+    dummy.updateMatrix();
+    shardsInst.setMatrixAt(i, dummy.matrix);
   }
+  shardsInst.instanceMatrix.needsUpdate = true;
+  group.add(shardsInst);
+
+  // 2) Zwei dunkle Gummi-Bremsspuren bereits ab der Straße (z ≈ 21.0) über Bordstein bis zu den Van-Reifen
+  const skidMat = new THREE.MeshBasicMaterial({
+    color: '#18181b',
+    transparent: true,
+    opacity: 0.44,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  for (const xOff of [-1.2, 1.2]) {
+    const skidCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-3.3 + xOff, 0.02, 21.0),
+      new THREE.Vector3(-3.9 + xOff, 0.02, 18.2),
+      new THREE.Vector3(-4.5 + xOff, 0.02, 14.5),
+      new THREE.Vector3(-5.6 + xOff * 0.96, 0.02, 11.1),
+      new THREE.Vector3(-6.2 + xOff * 0.88, 0.02, 8.6),
+      new THREE.Vector3(-6.5 + xOff * 0.72, 0.02, 6.2),
+    ]);
+    const pts = skidCurve.getPoints(14);
+    const verts = [];
+    const idx = [];
+    const halfW = 0.22;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const next = pts[Math.min(pts.length - 1, i + 1)];
+      const prev = pts[Math.max(0, i - 1)];
+      const tx = next.x - prev.x;
+      const tz = next.z - prev.z;
+      const len = Math.hypot(tx, tz) || 1;
+      const nx = (-tz / len) * halfW;
+      const nz = (tx / len) * halfW;
+      verts.push(p.x - nx, p.y, p.z - nz, p.x + nx, p.y, p.z + nz);
+      if (i < pts.length - 1) {
+        const b = i * 2;
+        idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+      }
+    }
+    const skidGeo = new THREE.BufferGeometry();
+    skidGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    skidGeo.setIndex(idx);
+    const skid = new THREE.Mesh(skidGeo, skidMat);
+    skid.userData.noAO = true;
+    group.add(skid);
+  }
+
+  // 3) Abgerissener Aluminium-Eingangstürflügel auf dem Boden mit gesprungener Scheibe, Griff & Trittleiste
+  const aluMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.82, roughness: 0.24 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: '#1b2b24', metalness: 0.55, roughness: 0.3 });
+  const crackedPaneMat = new THREE.MeshStandardMaterial({
+    map: makeCrackedGlassTexture(),
+    transparent: true,
+    opacity: 0.78,
+    roughness: 0.12,
+    metalness: 0.25,
+    side: THREE.DoubleSide,
+  });
+  const fallenDoor = new THREE.Group();
+  fallenDoor.position.set(-2.85, 0.06, 9.25);
+  fallenDoor.rotation.set(0.04, 0.52, -0.05);
+  const fPane = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.04, 2.52), crackedPaneMat);
+  const fL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 2.68), aluMat);
+  fL.position.x = -0.78;
+  const fR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 2.68), aluMat);
+  fR.position.x = 0.78;
+  const fT = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.09, 0.14), aluMat);
+  fT.position.z = -1.3;
+  const fB = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.1, 0.24), trimMat);
+  fB.position.z = 1.24;
+  // Gebogener Edelstahl-Stoßgriff & Sicherheitsstreifen
+  const fHandle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.85), aluMat);
+  fHandle.position.set(-0.48, 0.09, -0.1);
+  fHandle.rotation.y = 0.12;
+  const fStripe = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.05, 0.1), trimMat);
+  fStripe.position.set(0, 0.015, 0.02);
+  fallenDoor.add(fPane, fL, fR, fT, fB, fHandle, fStripe);
+  group.add(fallenDoor);
+
+  for (const [dx, dz, len, ry, rz] of [
+    [-7.9, 9.9, 2.0, 0.32, 0.05],
+    [-4.7, 10.5, 1.55, -0.68, -0.04],
+    [-3.15, 7.6, 1.25, 1.15, 0.04],
+    [-8.6, 8.2, 0.95, 0.84, -0.03],
+  ]) {
+    const debris = new THREE.Mesh(new THREE.BoxGeometry(len, 0.075, 0.11), aluMat);
+    debris.position.set(dx, 0.045, dz);
+    debris.rotation.set(0.02, ry, rz);
+    group.add(debris);
+  }
+
+  // 4) Gerissene Marmorfliesen & Steinstaub an der Einschlagsstelle
+  const crackCanvas = document.createElement('canvas');
+  crackCanvas.width = 256;
+  crackCanvas.height = 256;
+  const cctx = crackCanvas.getContext('2d');
+  cctx.clearRect(0, 0, 256, 256);
+  const dustGrad = cctx.createRadialGradient(128, 128, 8, 128, 128, 122);
+  dustGrad.addColorStop(0, 'rgba(226,232,240,0.42)');
+  dustGrad.addColorStop(0.65, 'rgba(203,213,225,0.16)');
+  dustGrad.addColorStop(1, 'rgba(203,213,225,0)');
+  cctx.fillStyle = dustGrad;
+  cctx.fillRect(0, 0, 256, 256);
+  cctx.strokeStyle = 'rgba(30,41,59,0.72)';
+  cctx.lineWidth = 2.6;
+  for (let i = 0; i < 11; i++) {
+    const a = (i / 11) * Math.PI * 2 + 0.15;
+    cctx.beginPath();
+    cctx.moveTo(128, 128);
+    cctx.lineTo(128 + Math.cos(a + 0.1) * 52, 128 + Math.sin(a + 0.1) * 52);
+    cctx.lineTo(128 + Math.cos(a - 0.12) * 114, 128 + Math.sin(a - 0.12) * 114);
+    cctx.stroke();
+  }
+  const crackFloorTex = new THREE.CanvasTexture(crackCanvas);
+  crackFloorTex.colorSpace = THREE.SRGBColorSpace;
+  const crackFloor = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.6, 3.8),
+    new THREE.MeshBasicMaterial({ map: crackFloorTex, transparent: true, depthWrite: false }),
+  );
+  crackFloor.rotation.x = -Math.PI / 2;
+  crackFloor.position.set(-6.2, 0.022, 9.8);
+  crackFloor.userData.noAO = true;
+  group.add(crackFloor);
+
+  // 5) Dunkler Kühlmittel-/Ölfleck unter dem vorderen Motorblock (teilt transparent-Bucket mit Bremsspuren!)
+  const oilMat = new THREE.MeshBasicMaterial({
+    color: '#090d16',
+    transparent: true,
+    opacity: 0.44,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const oilMain = new THREE.Mesh(new THREE.CircleGeometry(0.95, 16), oilMat);
+  oilMain.rotation.x = -Math.PI / 2;
+  oilMain.scale.set(1.35, 0.88, 1);
+  oilMain.position.set(-9.9, 0.024, 9.9);
+  oilMain.userData.noAO = true;
+  const oilSub = new THREE.Mesh(new THREE.CircleGeometry(0.45, 12), oilMat);
+  oilSub.rotation.x = -Math.PI / 2;
+  oilSub.position.set(-8.85, 0.024, 10.25);
+  oilSub.userData.noAO = true;
+  group.add(oilMain, oilSub);
+
+  // 6) Verrutschte, leicht geknickte Eingangsmatte hinter der linken Tür
+  const matSlipped = new THREE.Mesh(
+    new THREE.BoxGeometry(2.85, 0.032, 1.95),
+    new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.96 }),
+  );
+  matSlipped.position.set(-6.4, 0.02, 10.45);
+  matSlipped.rotation.set(0.01, 0.34, 0.015);
+  group.add(matSlipped);
+
+  // 7) Ausgebrochene Bordstein-Betonstücke (z = 18.2) & abgerissene schwarze Tür-Dichtungsgummis
+  const concreteMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.92 });
+  for (const [bx, bz, sx, sy, sz, ry] of [
+    [-4.8, 17.85, 0.34, 0.14, 0.24, 0.5],
+    [-5.35, 17.6, 0.26, 0.1, 0.2, 1.2],
+    [-4.35, 17.45, 0.22, 0.12, 0.18, 2.1],
+    [-5.1, 18.05, 0.42, 0.08, 0.26, 0.3],
+  ]) {
+    const chunk = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), concreteMat);
+    chunk.position.set(bx, sy / 2, bz);
+    chunk.rotation.set(0.06, ry, -0.05);
+    group.add(chunk);
+  }
+  const sealMat = new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.85 });
+  for (const [gx, gz, len, ry] of [
+    [-7.1, 10.6, 1.45, 0.82],
+    [-5.2, 9.5, 1.15, -0.54],
+  ]) {
+    const seal = new THREE.Mesh(new THREE.BoxGeometry(len, 0.035, 0.06), sealMat);
+    seal.position.set(gx, 0.025, gz);
+    seal.rotation.y = ry;
+    group.add(seal);
+  }
+
+  // 8) Umgekippter Deko-Kübel mit verschütteter Erde & gekippter Pflanze am rechten Rand des Durchbruchs
+  const knockedPot = new THREE.Group();
+  knockedPot.position.set(-3.45, 0.34, 9.95);
+  knockedPot.rotation.set(0.12, -0.72, -1.48);
+  const potBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.36, 0.26, 0.68, 12),
+    new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.45 }),
+  );
+  const potPlant = new THREE.Mesh(
+    new THREE.ConeGeometry(0.42, 0.95, 7),
+    new THREE.MeshStandardMaterial({ color: '#15803d', roughness: 0.78 }),
+  );
+  potPlant.position.y = 0.66;
+  knockedPot.add(potBody, potPlant);
+  group.add(knockedPot);
+
+  const soilMat = new THREE.MeshStandardMaterial({ color: '#3f2e21', roughness: 0.95 });
+  for (const [sx, sz, r] of [
+    [-3.95, 9.55, 0.42],
+    [-4.25, 9.85, 0.26],
+  ]) {
+    const soil = new THREE.Mesh(new THREE.CircleGeometry(r, 10), soilMat);
+    soil.rotation.x = -Math.PI / 2;
+    soil.position.set(sx, 0.026, sz);
+    group.add(soil);
+  }
+
+  batchStaticSubtree(group, { exclude: new Set([fPane, crackFloor]), allowTransparent: true, freezeStatic: true });
   return group;
 }
 
 function buildRealisticOutdoors() {
   const group = new THREE.Group();
 
-  // Architectural glass-and-steel mall entrance canopy overhang
+  // Architectural glass-and-steel mall entrance canopy overhang (24.4 m wide, posts at ±11.4 so truck crashes cleanly!)
   const canopyMat = new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.6, roughness: 0.3 });
-  const canopy = new THREE.Mesh(new THREE.BoxGeometry(16, 0.35, 4.4), canopyMat);
-  canopy.position.set(0, 4.6, 13.4);
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(24.4, 0.32, 4.4), canopyMat);
+  canopy.position.set(0, 5.05, 13.4);
   canopy.castShadow = true;
   group.add(canopy);
-  for (const cx of [-7.4, 7.4]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 4.6, 14), canopyMat);
-    post.position.set(cx, 2.3, 15.2);
+  for (const cx of [-11.4, 11.4]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 5.05, 14), canopyMat);
+    post.position.set(cx, 2.525, 15.2);
     post.castShadow = true;
     group.add(post);
   }
+
+  // Sicherheits-Poller am Vorplatz (z = 16.4): 4 dauerhaft aufrecht + 2 in der Unfallspur umgeknickt!
+  const bollardMat = new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.65, roughness: 0.32 });
+  const bollardBandMat = new THREE.MeshStandardMaterial({ color: '#d4a843', metalness: 0.82, roughness: 0.24 });
+  const addBollard = (target, x, bent = false) => {
+    const b = new THREE.Group();
+    b.position.set(x, 0, 16.4);
+    if (bent) {
+      b.rotation.set(-1.29, x < -6 ? 0.16 : -0.14, 0.08);
+    }
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.92, 10), bollardMat);
+    shaft.position.y = 0.46;
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.118, 0.1, 10), bollardBandMat);
+    band.position.y = 0.78;
+    b.add(shaft, band);
+    target.add(b);
+  };
+  for (const bx of [-10.0, -1.8, 3.2, 6.8]) {
+    addBollard(group, bx, false);
+  }
+  const intactBollards = new THREE.Group();
+  const damagedBollards = new THREE.Group();
+  for (const bx of [-7.2, -4.8]) {
+    addBollard(intactBollards, bx, false);
+    addBollard(damagedBollards, bx, true);
+  }
+  batchStaticSubtree(intactBollards, { freezeStatic: true });
+  batchStaticSubtree(damagedBollards, { freezeStatic: true });
+  intactBollards.visible = false;
+  group.add(intactBollards, damagedBollards);
+  group.userData = {
+    intactBollards,
+    damagedBollards,
+    setBollardsDamaged(damaged) {
+      intactBollards.visible = !damaged;
+      damagedBollards.visible = Boolean(damaged);
+    },
+  };
 
   // Tiled warm-stone sidewalk + raised concrete curb (z = 11..18)
   const sidewalk = new THREE.Mesh(
@@ -2085,6 +2966,56 @@ function buildRealisticOutdoors() {
     group.add(bldg);
   });
 
+  // Dynamische Upgrade-Deko auf der Straße (Pylonen für policeDelay, Absperrung für trafficJam)
+  const coneOrangeMat = new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.45 });
+  const coneWhiteMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.35 });
+  const policeConesGroup = new THREE.Group();
+  policeConesGroup.visible = false;
+  const policeConeGeo = new THREE.ConeGeometry(0.24, 0.72, 6);
+  const policeBandGeo = new THREE.CylinderGeometry(0.11, 0.16, 0.14, 6);
+  for (const [cx, cz] of [
+    [-11.5, 19.6],
+    [-9.2, 20.4],
+    [9.2, 20.4],
+    [11.5, 19.6],
+    [-12.8, 22.0],
+    [12.8, 22.0],
+  ]) {
+    const cone = new THREE.Mesh(policeConeGeo, coneOrangeMat);
+    cone.position.set(cx, 0.36, cz);
+    const band = new THREE.Mesh(policeBandGeo, coneWhiteMat);
+    band.position.set(cx, 0.42, cz);
+    policeConesGroup.add(cone, band);
+  }
+  batchStaticSubtree(policeConesGroup, { freezeStatic: true });
+  group.add(policeConesGroup);
+
+  const barrierRedMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.4 });
+  const jerseyMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.88 });
+  const trafficJamBarrierGroup = new THREE.Group();
+  trafficJamBarrierGroup.visible = false;
+  for (const [bx, bz, rotY] of [
+    [-16.0, 24.5, 0.18],
+    [15.0, 21.5, -0.22],
+  ]) {
+    const bGroup = new THREE.Group();
+    bGroup.position.set(bx, 0, bz);
+    bGroup.rotation.y = rotY;
+    const jersey = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.85, 0.6), jerseyMat);
+    jersey.position.y = 0.425;
+    const board = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.34, 0.12), barrierRedMat);
+    board.position.y = 1.05;
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.36, 0.14), coneWhiteMat);
+    stripe.position.y = 1.05;
+    bGroup.add(jersey, board, stripe);
+    trafficJamBarrierGroup.add(bGroup);
+  }
+  batchStaticSubtree(trafficJamBarrierGroup, { freezeStatic: true });
+  group.add(trafficJamBarrierGroup);
+
+  group.userData.policeConesGroup = policeConesGroup;
+  group.userData.trafficJamBarrierGroup = trafficJamBarrierGroup;
+
   return group;
 }
 
@@ -2115,6 +3046,233 @@ function makeSlotReelStripTexture() {
   tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+function makeBreakRoomSignTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 192;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#143326';
+  ctx.fillRect(0, 0, 1024, 192);
+  drawSpeziSunsetWaves(ctx, 18, 18, 160, 156);
+  ctx.strokeStyle = '#d4a843';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(10, 10, 1004, 172);
+
+  ctx.fillStyle = '#f7f3e8';
+  ctx.font = '900 54px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('☕ THOMAS’ PAUSENRAUM', 580, 74);
+
+  ctx.fillStyle = '#fde68a';
+  ctx.font = '800 26px system-ui, sans-serif';
+  ctx.fillText('NUR FÜR THOMAS • SPEZI-ZONE', 580, 134);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeEmployeeOfMonthTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 384;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#f7f3e8';
+  ctx.fillRect(0, 0, 384, 512);
+  ctx.strokeStyle = '#14422f';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(18, 18, 348, 476);
+  ctx.strokeStyle = '#d4a843';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(32, 32, 320, 448);
+
+  ctx.fillStyle = '#14422f';
+  ctx.font = '900 26px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('MITARBEITER', 192, 86);
+  ctx.fillText('DES MONATS', 192, 120);
+
+  // Stilisierte Spezi-Dose & Stern
+  drawSpeziSunsetWaves(ctx, 112, 160, 160, 130);
+  ctx.fillStyle = '#1c1330';
+  ctx.font = '900 40px Georgia, serif';
+  ctx.fillText('THOMAS', 192, 354);
+
+  ctx.fillStyle = '#b45309';
+  ctx.font = '800 22px system-ui, sans-serif';
+  ctx.fillText('42 PAUSEN / RUN', 192, 404);
+  ctx.fillStyle = '#475569';
+  ctx.font = '700 18px system-ui, sans-serif';
+  ctx.fillText('„Kurz Spezi…“', 192, 442);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function buildThomasBreakRoom(glassMat, trimMat, brassTrimMat) {
+  const group = new THREE.Group();
+  const minX = 13.15;
+  const maxX = 17.85;
+  const minZ = -22.4;
+  const maxZ = -15.6;
+  const midX = (minX + maxX) / 2;
+  const midZ = (minZ + maxZ) / 2;
+  const depthX = maxX - minX;
+  const widthZ = maxZ - minZ;
+  const height = 3.45;
+
+  const woodFloorMat = new THREE.MeshStandardMaterial({ color: '#8f6239', roughness: 0.62 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: '#efe9dc', roughness: 0.72 });
+  const couchMat = new THREE.MeshStandardMaterial({ color: '#14422f', roughness: 0.78 });
+  const cushionMat = new THREE.MeshStandardMaterial({ color: '#d4a843', roughness: 0.7 });
+  const woodDarkMat = new THREE.MeshStandardMaterial({ color: '#5c3b20', roughness: 0.55 });
+  const fridgeMat = new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.55, roughness: 0.25 });
+  const fridgeGlowMat = new THREE.MeshStandardMaterial({
+    color: '#fef08a',
+    emissive: '#f97316',
+    emissiveIntensity: 0.9,
+  });
+  const ceilLightMat = new THREE.MeshStandardMaterial({
+    color: '#fffbeb',
+    emissive: '#fde68a',
+    emissiveIntensity: 0.9,
+  });
+
+  // Holzboden, Innenwände & warme Decke
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(depthX, 0.1, widthZ), woodFloorMat);
+  floor.position.set(midX, 0.05, midZ);
+  floor.receiveShadow = true;
+  const ceiling = new THREE.Mesh(new THREE.BoxGeometry(depthX, 0.14, widthZ), wallMat);
+  ceiling.position.set(midX, height, midZ);
+  const ceilLamp = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.06, 3.8), ceilLightMat);
+  ceilLamp.position.set(midX, height - 0.09, midZ);
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, height, widthZ), wallMat);
+  backWall.position.set(maxX, height / 2, midZ);
+  const northWall = new THREE.Mesh(new THREE.BoxGeometry(depthX, height, 0.24), wallMat);
+  northWall.position.set(midX, height / 2, minZ);
+  const southWall = new THREE.Mesh(new THREE.BoxGeometry(depthX, height, 0.24), wallMat);
+  southWall.position.set(midX, height / 2, maxZ);
+  group.add(floor, ceiling, ceilLamp, backWall, northWall, southWall);
+
+  // Verglaste Front zur Mall (x = 13.15): niedrige Brüstung + Sichtfenster + 2,4 m offene Tür (-20.2..-17.8)
+  const breakGlassParts = [];
+  for (const [z1, z2] of [
+    [minZ, -20.2],
+    [-17.8, maxZ],
+  ]) {
+    const segW = z2 - z1;
+    const cz = (z1 + z2) / 2;
+    const kneeWall = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.95, segW), wallMat);
+    kneeWall.position.set(minX, 0.475, cz);
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, segW + 0.06), brassTrimMat);
+    sill.position.set(minX, 0.97, cz);
+    breakGlassParts.push({
+      geometry: new THREE.BoxGeometry(0.08, height - 1.0, segW),
+      color: '#ffffff',
+      position: [minX, 1.0 + (height - 1.0) / 2, cz],
+    });
+    group.add(kneeWall, sill);
+  }
+  const mergedBreakGlass = new THREE.Mesh(mergeColoredParts(breakGlassParts), glassMat);
+  for (const p of breakGlassParts) p.geometry.dispose();
+  group.add(mergedBreakGlass);
+  for (const pz of [-20.2, -17.8]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, height, 0.16), trimMat);
+    post.position.set(minX, height / 2, pz);
+    group.add(post);
+  }
+
+  // Leuchtschild über der offenen Pausenraum-Tür
+  const signBox = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.15, 6.2), trimMat);
+  signBox.position.set(13.02, height + 0.72, midZ);
+  const signFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(6.0, 1.0),
+    new THREE.MeshBasicMaterial({ map: makeBreakRoomSignTexture() }),
+  );
+  signFace.rotation.y = -Math.PI / 2;
+  signFace.position.set(12.88, height + 0.72, midZ);
+  group.add(signBox, signFace);
+
+  // Smaragdgrüne Couch an der Rückwand + 2 Kissen
+  const couchSeat = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.44, 2.75), couchMat);
+  couchSeat.position.set(17.0, 0.28, -19.6);
+  const couchBack = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.72, 2.75), couchMat);
+  couchBack.position.set(17.36, 0.72, -19.6);
+  const armN = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.56, 0.22), couchMat);
+  armN.position.set(17.0, 0.48, -20.88);
+  const armS = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.56, 0.22), couchMat);
+  armS.position.set(17.0, 0.48, -18.32);
+  const pillow1 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, 0.44), cushionMat);
+  pillow1.position.set(17.16, 0.68, -20.42);
+  pillow1.rotation.z = 0.22;
+  const pillow2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, 0.44), cushionMat);
+  pillow2.position.set(17.16, 0.68, -18.78);
+  pillow2.rotation.z = 0.22;
+  group.add(couchSeat, couchBack, armN, armS, pillow1, pillow2);
+
+  // Holztisch mit Spezi-Dose & Kaffeetasse (leicht nach innen gerückt für freien Türbereich)
+  const tableTop = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.08, 1.44), woodDarkMat);
+  tableTop.position.set(15.45, 0.54, -19.6);
+  for (const [lx, lz] of [
+    [-0.31, -0.62],
+    [0.31, -0.62],
+    [-0.31, 0.62],
+    [0.31, 0.62],
+  ]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.5, 0.08), trimMat);
+    leg.position.set(15.45 + lx, 0.25, -19.6 + lz);
+    group.add(leg);
+  }
+  const speziCan = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.055, 0.055, 0.18, 10),
+    new THREE.MeshStandardMaterial({ color: '#f97316', metalness: 0.5, roughness: 0.28 }),
+  );
+  speziCan.position.set(15.4, 0.67, -19.35);
+  const mug = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.055, 0.13, 10),
+    new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.35 }),
+  );
+  mug.position.set(15.54, 0.645, -19.85);
+  group.add(tableTop, speziCan, mug);
+
+  // Beleuchteter Spezi-Kühlschrank & kompakte Spezi-Kiste
+  const fridgeBody = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.88, 0.86), fridgeMat);
+  fridgeBody.position.set(16.9, 0.94, -16.6);
+  const fridgeFront = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.55, 0.7), fridgeGlowMat);
+  fridgeFront.position.set(16.5, 1.0, -16.6);
+  const crateTex = makeSpeziCrateSideTexture();
+  const crateMat = new THREE.MeshStandardMaterial({ map: crateTex, roughness: 0.45 });
+  const speziCrate = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.42, 0.54), crateMat);
+  speziCrate.position.set(15.8, 0.26, -16.5);
+  group.add(fridgeBody, fridgeFront, speziCrate);
+
+  // Kleine Kaffeebar/Theke mit Kaffeemaschine
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.9, 0.66), woodDarkMat);
+  counter.position.set(14.4, 0.45, -16.2);
+  const coffeeMachine = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.42, 0.32), fridgeMat);
+  coffeeMachine.position.set(14.4, 1.11, -16.2);
+  const coffeeGlow = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.06), brassTrimMat);
+  coffeeGlow.position.set(14.4, 1.16, -16.38);
+  group.add(counter, coffeeMachine, coffeeGlow);
+
+  // Gerahmtes „Mitarbeiter des Monats: Thomas“-Poster an der Rückwand
+  const posterFrame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.38, 1.06), brassTrimMat);
+  posterFrame.position.set(17.68, 2.05, -19.6);
+  const posterFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.94, 1.26),
+    new THREE.MeshBasicMaterial({ map: makeEmployeeOfMonthTexture() }),
+  );
+  posterFace.rotation.y = -Math.PI / 2;
+  posterFace.position.set(17.62, 2.05, -19.6);
+  group.add(posterFrame, posterFace);
+
+  return group;
 }
 
 function buildSecretSlotChamber() {
@@ -2448,7 +3606,15 @@ function buildAtriumFountain() {
   coin.position.y = 2.95;
   group.add(coin);
 
+  const jet = group.children; // water jets & glow ring don't cast shadows
   enableShadows(group, true, true);
+  for (let i = 0; i < jet.length; i++) {
+    const c = jet[i];
+    if (c.material?.transparent || c === jetRing) {
+      c.castShadow = false;
+    }
+  }
+  coin.castShadow = false;
   group.userData = { coin, jetRing };
   return group;
 }
@@ -2630,6 +3796,7 @@ function buildDaylightClouds() {
     }
     clouds.add(c);
   }
+  batchStaticSubtree(clouds, { allowTransparent: true, freezeStatic: false });
   return clouds;
 }
 
@@ -2637,11 +3804,12 @@ function buildChandelier(zPos) {
   const group = new THREE.Group();
   group.position.set(0, WORLD_CONFIG.ceilingY - 1.9, zPos);
 
+  // Verlängerte Aufhängestange bis bündig an den Firstträger des Satteldach-Oberlichts (y = ceilingY + 3.05)
   const rod = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.04, 0.04, 2.0, 8),
+    new THREE.CylinderGeometry(0.04, 0.04, 5.0, 8),
     new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.85, roughness: 0.2 }),
   );
-  rod.position.y = 1.0;
+  rod.position.y = 2.5;
   group.add(rod);
 
   const outerHalo = new THREE.Mesh(
@@ -3037,28 +4205,66 @@ function makeCrackedGlassTexture() {
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = 'rgba(186, 230, 253, 0.24)';
+  ctx.fillStyle = 'rgba(186, 230, 253, 0.22)';
   ctx.fillRect(0, 0, 512, 512);
 
-  // Realistische Spinnennetz-Glasrisse um die Einschlagsstelle
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
-  ctx.lineWidth = 3;
+  // Dichter Sicherheitsglas-Krümel-/Crazing-Rand nahe der Einschlagsstelle
   const cx = 390;
   const cy = 340;
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2 + 0.12;
+  const crazing = ctx.createRadialGradient(cx, cy, 4, cx, cy, 115);
+  crazing.addColorStop(0, 'rgba(248, 252, 255, 0.85)');
+  crazing.addColorStop(0.45, 'rgba(224, 242, 254, 0.42)');
+  crazing.addColorStop(1, 'rgba(224, 242, 254, 0)');
+  ctx.fillStyle = crazing;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 115, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 22 radiale Sicherheitsglas-Risslinien mit geknickten Zwischenpunkten
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.lineWidth = 2.6;
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2 + (i % 2 === 0 ? 0.06 : -0.04);
+    const r1 = 55 + (i % 4) * 26;
+    const r2 = 145 + (i % 3) * 42;
+    const r3 = 275 + (i % 5) * 46;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
-    const midR = 110 + (i % 3) * 40;
-    const endR = 260 + (i % 4) * 55;
-    ctx.lineTo(cx + Math.cos(a) * midR, cy + Math.sin(a) * midR);
-    ctx.lineTo(cx + Math.cos(a + 0.08) * endR, cy + Math.sin(a + 0.08) * endR);
+    ctx.lineTo(cx + Math.cos(a + 0.04) * r1, cy + Math.sin(a + 0.04) * r1);
+    ctx.lineTo(cx + Math.cos(a - 0.05) * r2, cy + Math.sin(a - 0.05) * r2);
+    ctx.lineTo(cx + Math.cos(a + 0.09) * r3, cy + Math.sin(a + 0.09) * r3);
     ctx.stroke();
+
+    // Sekundäre feine Haarrisse
+    if (i % 2 === 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(240, 249, 255, 0.6)';
+      ctx.lineWidth = 1.3;
+      const bx = cx + Math.cos(a + 0.04) * r1;
+      const by = cy + Math.sin(a + 0.04) * r1;
+      const forkA = a + (i % 4 === 0 ? 0.28 : -0.26);
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx + Math.cos(forkA) * 95, by + Math.sin(forkA) * 95);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
-  ctx.lineWidth = 2;
-  for (const r of [60, 125, 200]) {
+
+  // 4 unregelmäßige Spinnennetz-Ringe
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+  ctx.lineWidth = 1.9;
+  for (const r of [42, 92, 152, 224]) {
     ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    for (let s = 0; s <= 18; s++) {
+      const a = (s / 18) * Math.PI * 2;
+      const jitter = Math.sin(s * 3.7 + r * 0.1) * (r * 0.07);
+      const px = cx + Math.cos(a) * (r + jitter);
+      const py = cy + Math.sin(a) * (r + jitter);
+      if (s === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
     ctx.stroke();
   }
 
@@ -3074,9 +4280,48 @@ function makeCrackedGlassTexture() {
  * - Zustand `brokenImpactGroup` (zackiges Einschlagsloch, dreieckige Restscherben im Rahmen,
  *   gesprungene Nachbarscheibe & geknickter Stahlpfosten genau dort, wo der Van durchgekracht ist!)
  */
+function makeEntranceSignTexture(label = 'EINGANG', accent = '#10b981') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 112;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#0c1612';
+  ctx.fillRect(0, 0, 512, 112);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(5, 5, 502, 102);
+  ctx.fillStyle = accent;
+  ctx.fillRect(28, 30, 14, 52);
+  ctx.fillRect(470, 30, 14, 52);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '900 48px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, 256, 57);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function buildShatteredEntranceFacade(glassMat, trimMat) {
   const group = new THREE.Group();
   const z = 11.2;
+
+  const aluMat = new THREE.MeshStandardMaterial({
+    color: '#94a3b8',
+    metalness: 0.82,
+    roughness: 0.24,
+  });
+  const darkHousingMat = new THREE.MeshStandardMaterial({
+    color: '#18181b',
+    metalness: 0.68,
+    roughness: 0.3,
+  });
+  const brassEdgingMat = new THREE.MeshStandardMaterial({
+    color: '#d4a843',
+    metalness: 0.85,
+    roughness: 0.22,
+  });
 
   // Oberer Stahlträger (bündig mit den Seitenwänden bei X = ±13.36)
   const frontHeader = new THREE.Mesh(new THREE.BoxGeometry(26.8, 3.8, 0.6), trimMat);
@@ -3088,9 +4333,10 @@ function buildShatteredEntranceFacade(glassMat, trimMat) {
   const crackedGlassMat = new THREE.MeshStandardMaterial({
     map: crackedTex,
     transparent: true,
-    opacity: 0.72,
-    roughness: 0.14,
-    metalness: 0.18,
+    opacity: 0.76,
+    roughness: 0.12,
+    metalness: 0.22,
+    depthWrite: false,
     side: THREE.DoubleSide,
   });
 
@@ -3099,120 +4345,317 @@ function buildShatteredEntranceFacade(glassMat, trimMat) {
   const centerUpperPane = new THREE.Mesh(new THREE.BoxGeometry(12.6, 5.2, 0.22), crackedGlassMat);
   centerUpperPane.position.set(-3.9, 7.4, z);
 
-  // Rechte Fassade mit echten, geöffneten automatischen Eingangs-Schiebetüren (x = 8.4..11.6, y = 0..3.8) für Besucher!
+  // Rechte Fassade: realistische automatische Mall-Schiebetür (x = 8.4..11.6, y = 0..3.8)
   const rightMidPane = new THREE.Mesh(new THREE.BoxGeometry(6.0, 10, 0.22), glassMat);
   rightMidPane.position.set(5.4, 5, z);
   const rightEdgePane = new THREE.Mesh(new THREE.BoxGeometry(1.5, 10, 0.22), glassMat);
   rightEdgePane.position.set(12.35, 5, z);
   const entranceUpperPane = new THREE.Mesh(new THREE.BoxGeometry(3.2, 6.2, 0.22), glassMat);
   entranceUpperPane.position.set(10.0, 6.9, z);
-  const doorHeader = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.24, 0.36), trimMat);
-  doorHeader.position.set(10.0, 3.85, z);
+
+  // Alu-Antriebskasten + Bewegungsmelder + leuchtendes „EINGANG“-Schild (rechts)
+  const rightOperator = new THREE.Mesh(new THREE.BoxGeometry(3.65, 0.42, 0.44), aluMat);
+  rightOperator.position.set(10.0, 3.92, z + 0.04);
+  const rightSensor = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.14), darkHousingMat);
+  rightSensor.position.set(10.0, 3.88, z + 0.28);
+  const rightSensorLed = new THREE.Mesh(
+    new THREE.BoxGeometry(0.14, 0.04, 0.04),
+    new THREE.MeshBasicMaterial({ color: '#10b981' }),
+  );
+  rightSensorLed.position.set(10.0, 3.88, z + 0.36);
+
+  const entranceSignTex = makeEntranceSignTexture('EINGANG', '#10b981');
+  const exitSignTex = makeEntranceSignTexture('AUSGANG', '#10b981');
+  const entranceSignFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.55, 0.56),
+    new THREE.MeshBasicMaterial({ map: entranceSignTex, side: THREE.FrontSide }),
+  );
+  entranceSignFace.position.set(10.0, 4.46, z + 0.22);
+  const entranceSignBack = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.55, 0.56),
+    new THREE.MeshBasicMaterial({ map: exitSignTex, side: THREE.FrontSide }),
+  );
+  entranceSignBack.rotation.y = Math.PI;
+  entranceSignBack.position.set(10.0, 4.46, z + 0.02);
+  const entranceSignBox = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.68, 0.18), darkHousingMat);
+  entranceSignBox.position.set(10.0, 4.46, z + 0.12);
+  const innerSensor = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.14), darkHousingMat);
+  innerSensor.position.set(10.0, 3.88, z - 0.18);
+  const innerSensorLed = new THREE.Mesh(
+    new THREE.BoxGeometry(0.14, 0.04, 0.04),
+    new THREE.MeshBasicMaterial({ color: '#10b981' }),
+  );
+  innerSensorLed.position.set(10.0, 3.88, z - 0.26);
+
+  // Zwei voll gerahmte geöffnete Schiebetürflügel mit Sicherheitsstreifen & Edelstahl-Stoßgriffen
   const slidingDoorMat = new THREE.MeshStandardMaterial({
-    color: '#e0f2fe',
+    color: '#dff3ff',
     transparent: true,
-    opacity: 0.45,
-    roughness: 0.1,
-    metalness: 0.22,
+    opacity: 0.42,
+    roughness: 0.08,
+    metalness: 0.28,
+    depthWrite: false,
     side: THREE.DoubleSide,
   });
-  for (const dx of [7.65, 12.35]) {
-    const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.5, 3.7, 0.08), slidingDoorMat);
-    leaf.position.set(dx, 1.85, z + 0.14);
-    const leafFrame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.7, 0.12), trimMat);
-    leafFrame.position.set(dx < 10 ? 8.38 : 11.62, 1.85, z + 0.14);
-    group.add(leaf, leafFrame);
+  const frostStripeMat = new THREE.MeshStandardMaterial({
+    color: '#f1f5f9',
+    transparent: true,
+    opacity: 0.62,
+    roughness: 0.45,
+  });
+  for (const dx of [7.6, 12.4]) {
+    const isLeft = dx < 10;
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.52, 3.55, 0.06), slidingDoorMat);
+    leaf.position.set(dx, 1.84, z + 0.16);
+    const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 3.68, 0.11), aluMat);
+    frameL.position.set(dx - 0.77, 1.84, z + 0.16);
+    const frameR = new THREE.Mesh(new THREE.BoxGeometry(0.09, 3.68, 0.11), aluMat);
+    frameR.position.set(dx + 0.77, 1.84, z + 0.16);
+    const frameT = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.1, 0.11), aluMat);
+    frameT.position.set(dx, 3.64, z + 0.16);
+    const frameB = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.22, 0.12), aluMat);
+    frameB.position.set(dx, 0.11, z + 0.16);
+    const frostStripe = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.14, 0.08), frostStripeMat);
+    frostStripe.position.set(dx, 1.48, z + 0.16);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.88, 0.14), aluMat);
+    handle.position.set(dx + (isLeft ? 0.56 : -0.56), 1.32, z + 0.16);
+    group.add(leaf, frameL, frameR, frameT, frameB, frostStripe, handle);
   }
+  // Dezente Sicherheits-Streifen auch auf den angrenzenden Fix-Scheiben rechts
+  for (const [fx, fw] of [
+    [5.4, 5.8],
+    [12.35, 1.4],
+  ]) {
+    const sideFrost = new THREE.Mesh(new THREE.BoxGeometry(fw, 0.14, 0.26), frostStripeMat);
+    sideFrost.position.set(fx, 1.48, z);
+    group.add(sideFrost);
+  }
+
+  // Eingelassene Eingangsmatte mit umlaufender Messing-Einfassung
   const welcomeMat = new THREE.Mesh(
-    new THREE.BoxGeometry(3.1, 0.03, 2.2),
-    new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.92 }),
+    new THREE.BoxGeometry(3.15, 0.03, 2.2),
+    new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.94 }),
   );
   welcomeMat.position.set(10.0, 0.015, z);
-  group.add(farLeftPane, centerUpperPane, rightMidPane, rightEdgePane, entranceUpperPane, doorHeader, welcomeMat);
+  const matBorder = new THREE.Mesh(new THREE.BoxGeometry(3.32, 0.025, 2.38), brassEdgingMat);
+  matBorder.position.set(10.0, 0.01, z);
 
-  // Intakte Vertikal-Pfosten (außerhalb des Einschlags + Türrahmen links/rechts der Eingangstür)
+  group.add(
+    farLeftPane,
+    centerUpperPane,
+    rightMidPane,
+    rightEdgePane,
+    entranceUpperPane,
+    rightOperator,
+    rightSensor,
+    rightSensorLed,
+    innerSensor,
+    innerSensorLed,
+    entranceSignBox,
+    entranceSignFace,
+    entranceSignBack,
+    welcomeMat,
+    matBorder,
+  );
+
+  // Intakte Vertikal-Pfosten (ohne -2.0, damit der Transporter im Intro durch keinen Pfeiler fährt!)
   for (const px of [-10.2, 2.4, 8.4, 11.6]) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 10, 0.34), trimMat);
     post.position.set(px, 5, z);
     group.add(post);
   }
-  const midTransom = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.22, 0.32), trimMat);
-  midTransom.position.set(-3.9, 4.8, z);
+  // Intakter rechter Abschnitt des Mittel-Querträgers (-2.0..+2.4)
+  const midTransom = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.22, 0.32), trimMat);
+  midTransom.position.set(0.2, 4.8, z);
   group.add(midTransom);
 
-  // 1) Intakte Scheibe über dem Einschlagsloch (nur sichtbar VOR dem Durchbruch im Intro!)
-  const intactImpactPane = new THREE.Mesh(new THREE.BoxGeometry(8.2, 4.8, 0.22), glassMat);
-  intactImpactPane.position.set(-6.1, 2.4, z);
-  intactImpactPane.visible = false;
-  group.add(intactImpactPane);
+  // Linkes Eingangsportal: massiver Alu-Türantriebskasten + schief abgerissenes beidseitiges Schild!
+  const leftOperator = new THREE.Mesh(new THREE.BoxGeometry(8.3, 0.34, 0.42), aluMat);
+  leftOperator.position.set(-6.1, 4.92, z + 0.04);
+  const leftSignPivot = new THREE.Group();
+  leftSignPivot.position.set(-4.85, 5.9, z + 0.12);
+  const leftSignBox = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.68, 0.18), darkHousingMat);
+  leftSignBox.position.set(-1.25, -0.34, 0);
+  const leftSignFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.55, 0.56),
+    new THREE.MeshBasicMaterial({ map: makeEntranceSignTexture('HAUPTEINGANG', '#d4a843'), side: THREE.FrontSide }),
+  );
+  leftSignFace.position.set(-1.25, -0.34, 0.1);
+  const leftSignBack = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.55, 0.56),
+    new THREE.MeshBasicMaterial({ map: makeEntranceSignTexture('AUSGANG', '#d4a843'), side: THREE.FrontSide }),
+  );
+  leftSignBack.rotation.y = Math.PI;
+  leftSignBack.position.set(-1.25, -0.34, -0.1);
+  const rodR = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 6), aluMat);
+  rodR.position.set(-0.12, -0.32, 0);
+  leftSignPivot.add(leftSignBox, leftSignFace, leftSignBack, rodR);
+  batchStaticSubtree(leftSignPivot, { exclude: new Set([leftSignFace, leftSignBack]), freezeStatic: false });
+  group.add(leftOperator, leftSignPivot);
 
-  // 2) Zersprungene Einschlagsstelle (-10.2..-2.0, y: 0..4.8) mit zackigen Rest-Glasspitzen & verbogenem Pfosten!
+  // 1) Intakte 4-teilige Mall-Automatiktür (sichtbar VOR dem Aufprall im Intro!)
+  const intactGroup = new THREE.Group();
+  for (const px of [-9.15, -7.1, -5.1, -3.05]) {
+    const isDoorLeaf = px === -7.1 || px === -5.1;
+    const w = 1.98;
+    const pane = new THREE.Mesh(new THREE.BoxGeometry(w, 4.58, 0.08), glassMat);
+    pane.position.set(px, 2.34, z + (isDoorLeaf ? 0.06 : 0));
+    const fL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 4.68, 0.13), aluMat);
+    fL.position.set(px - w / 2, 2.34, z + (isDoorLeaf ? 0.06 : 0));
+    const fR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 4.68, 0.13), aluMat);
+    fR.position.set(px + w / 2, 2.34, z + (isDoorLeaf ? 0.06 : 0));
+    const fT = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.12, 0.13), aluMat);
+    fT.position.set(px, 4.62, z + (isDoorLeaf ? 0.06 : 0));
+    const fB = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.22, 0.14), aluMat);
+    fB.position.set(px, 0.11, z + (isDoorLeaf ? 0.06 : 0));
+    const frost = new THREE.Mesh(new THREE.BoxGeometry(w - 0.08, 0.14, 0.1), frostStripeMat);
+    frost.position.set(px, 1.48, z + (isDoorLeaf ? 0.06 : 0));
+    intactGroup.add(pane, fL, fR, fT, fB, frost);
+    if (isDoorLeaf) {
+      const hdl = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.92, 0.16), aluMat);
+      hdl.position.set(px + (px < -6.1 ? 0.72 : -0.72), 1.32, z + 0.06);
+      intactGroup.add(hdl);
+    }
+  }
+  const intactTransom = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.22, 0.32), aluMat);
+  intactTransom.position.set(-6.1, 4.74, z);
+  intactGroup.add(intactTransom);
+  intactGroup.visible = false;
+  group.add(intactGroup);
+
+  // 2) Realistisch durchbrochene Einschlagsstelle (-10.2..-2.0, y: 0..4.75)
   const brokenGroup = new THREE.Group();
-  const shardGlassMat = new THREE.MeshStandardMaterial({
-    color: '#e0f2fe',
+  const thickShardMat = new THREE.MeshStandardMaterial({
+    color: '#d8f1ff',
     transparent: true,
-    opacity: 0.62,
+    opacity: 0.7,
     roughness: 0.08,
-    metalness: 0.28,
+    metalness: 0.32,
+    depthWrite: false,
     side: THREE.DoubleSide,
   });
 
-  // Zackige dreieckige Glas-Reste rund um das Einschlagsloch im Rahmen
-  const jaggedTeeth = [
-    // Obere hängende Zacken entlang y = 4.75
-    [[-10.1, 4.75], [-8.8, 4.75], [-9.6, 3.35]],
-    [[-8.8, 4.75], [-7.1, 4.75], [-7.9, 3.85]],
-    [[-7.1, 4.75], [-5.2, 4.75], [-6.1, 4.1]],
-    [[-5.2, 4.75], [-3.4, 4.75], [-4.1, 3.6]],
-    [[-3.4, 4.75], [-2.0, 4.75], [-2.4, 2.95]],
-    // Linke Zacken am Pfosten x = -10.1
-    [[-10.1, 3.6], [-10.1, 1.9], [-9.1, 2.65]],
-    [[-10.1, 1.9], [-10.1, 0.2], [-8.9, 0.85]],
-    // Rechte Zacken am Rand x = -2.0
-    [[-2.0, 3.2], [-2.0, 1.5], [-2.95, 2.15]],
-    [[-2.0, 1.5], [-2.0, 0.1], [-2.85, 0.65]],
-  ];
-
-  for (const [[x1, y1], [x2, y2], [x3, y3]] of jaggedTeeth) {
-    const shape = new THREE.Shape();
-    shape.moveTo(x1, y1);
-    shape.lineTo(x2, y2);
-    shape.lineTo(x3, y3);
-    shape.closePath();
-    const tooth = new THREE.Mesh(
-      new THREE.ExtrudeGeometry(shape, { depth: 0.08, bevelEnabled: false }),
-      shardGlassMat,
-    );
-    tooth.position.z = z - 0.04;
-    brokenGroup.add(tooth);
+  function makeThickGlassWedge(x1, y1, x2, y2, x3, y3, tilt) {
+    const t = 0.04;
+    const verts = new Float32Array([
+      x1, y1, -t, x2, y2, -t, x3, y3, tilt - t,
+      x1, y1, t, x2, y2, t, x3, y3, tilt + t,
+    ]);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+    geo.setIndex([
+      0, 1, 2, 3, 5, 4,
+      0, 3, 1, 1, 3, 4,
+      1, 4, 2, 2, 4, 5,
+      2, 5, 0, 0, 5, 3,
+    ]);
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, thickShardMat);
+    m.position.z = z - 0.02;
+    return m;
   }
 
-  // Vom Laster nach innen weggeknickter Aluminium-Rahmenpfosten!
-  const bentPost = new THREE.Mesh(new THREE.BoxGeometry(0.24, 4.8, 0.32), trimMat);
-  bentPost.position.set(-5.8, 2.1, z - 0.85);
-  bentPost.rotation.x = -0.38;
-  bentPost.rotation.z = 0.24;
-  brokenGroup.add(bentPost);
+  // Feine, realistische 18–32 cm Sicherheitsglas-Randreste sauber in den Alu-Nuten (keine riesigen Zacken!)
+  const rimChips = [
+    [[-10.08, 4.72], [-9.25, 4.72], [-9.72, 4.4], -0.06],
+    [[-8.95, 4.72], [-8.05, 4.72], [-8.48, 4.46], -0.04],
+    [[-7.8, 4.72], [-6.95, 4.72], [-7.4, 4.48], -0.05],
+    [[-6.7, 4.72], [-5.65, 4.72], [-6.12, 4.42], -0.06],
+    [[-5.4, 4.72], [-4.35, 4.72], [-4.85, 4.46], -0.04],
+    [[-4.05, 4.72], [-3.05, 4.72], [-3.48, 4.38], -0.06],
+    [[-2.95, 4.72], [-2.12, 4.72], [-2.42, 4.32], -0.07],
+    [[-10.08, 4.1], [-10.08, 3.25], [-9.8, 3.7], -0.05],
+    [[-10.08, 2.35], [-10.08, 1.55], [-9.82, 1.95], -0.04],
+    [[-2.12, 4.05], [-2.12, 3.1], [-2.44, 3.6], -0.05],
+    [[-2.12, 2.6], [-2.12, 1.7], [-2.38, 2.15], -0.04],
+    [[-2.12, 1.1], [-2.12, 0.25], [-2.34, 0.65], -0.04],
+  ];
+  for (const [[x1, y1], [x2, y2], [x3, y3], tilt] of rimChips) {
+    brokenGroup.add(makeThickGlassWedge(x1, y1, x2, y2, x3, y3, tilt));
+  }
 
+  // Rechter äußerer Rahmenpfosten (im Crash-Zustand nur oben/unten als verbogener Stumpf bzw. Seitenpfosten)
+  const rightStub = new THREE.Mesh(new THREE.BoxGeometry(0.22, 4.72, 0.3), trimMat);
+  rightStub.position.set(-2.0, 2.36, z);
+  brokenGroup.add(rightStub);
+
+  // V-förmig nach innen geknickter zweigeteilter Alu-Querträger + herabhängende Kabel/Dichtungen
+  const bentTransomL = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.18, 0.24), aluMat);
+  bentTransomL.position.set(-8.15, 4.46, z - 0.42);
+  bentTransomL.rotation.set(-0.2, 0.16, -0.16);
+  const bentTransomR = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.18, 0.24), aluMat);
+  bentTransomR.position.set(-3.9, 4.4, z - 0.48);
+  bentTransomR.rotation.set(-0.24, -0.18, 0.18);
+  brokenGroup.add(bentTransomL, bentTransomR);
+
+  for (const [cx, cy, cz, len, rz] of [
+    [-6.6, 3.82, z - 0.72, 0.95, 0.22],
+    [-5.55, 3.92, z - 0.68, 0.78, -0.28],
+  ]) {
+    const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, len, 6), darkHousingMat);
+    cable.position.set(cx, cy, cz);
+    cable.rotation.set(0.18, 0, rz);
+    brokenGroup.add(cable);
+  }
+
+  // Links noch sichtbar am oberen Scharnierpfosten (x = -10.1) hängender, nach innen aufgerissener Türflügel
+  const hangingDoorPivot = new THREE.Group();
+  hangingDoorPivot.position.set(-10.04, 3.72, z - 0.14);
+  hangingDoorPivot.rotation.set(0.14, 0.82, -0.18);
+  const hGlass = new THREE.Mesh(new THREE.BoxGeometry(1.48, 3.32, 0.05), crackedGlassMat);
+  hGlass.position.set(0.76, -1.72, 0);
+  const hFrameL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.48, 0.11), aluMat);
+  hFrameL.position.set(0.05, -1.72, 0);
+  const hFrameR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.48, 0.11), aluMat);
+  hFrameR.position.set(1.48, -1.72, 0);
+  const hFrameT = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.12, 0.11), aluMat);
+  hFrameT.position.set(0.76, -0.02, 0);
+  const hFrameB = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.2, 0.12), aluMat);
+  hFrameB.position.set(0.76, -3.38, 0);
+  const hHandle = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.82, 0.14), aluMat);
+  hHandle.position.set(1.24, -2.05, 0);
+  hangingDoorPivot.add(hGlass, hFrameL, hFrameR, hFrameT, hFrameB, hHandle);
+  brokenGroup.add(hangingDoorPivot);
+
+  // Abgerissene, leicht verdrehte Boden-Führungsschiene
+  const floorTrack = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.075, 0.2), aluMat);
+  floorTrack.position.set(-6.1, 0.038, z - 0.22);
+  floorTrack.rotation.y = 0.08;
+  brokenGroup.add(floorTrack);
+
+  batchStaticSubtree(brokenGroup, { allowTransparent: true, freezeStatic: true });
   group.add(brokenGroup);
 
   function setShattered(isBroken) {
     const broken = Boolean(isBroken);
     brokenGroup.visible = broken;
-    intactImpactPane.visible = !broken;
-    // Auch die Nachbarscheiben zeigen erst NACH dem Aufprall Spinnennetz-Risse!
+    intactGroup.visible = !broken;
+    leftSignPivot.rotation.z = broken ? 0.21 : 0;
     farLeftPane.material = broken ? crackedGlassMat : glassMat;
     centerUpperPane.material = broken ? crackedGlassMat : glassMat;
   }
 
   setShattered(true);
+  batchStaticSubtree(group, {
+    exclude: new Set([
+      intactGroup,
+      brokenGroup,
+      farLeftPane,
+      centerUpperPane,
+      entranceSignFace,
+      entranceSignBack,
+      leftSignPivot,
+    ]),
+    allowTransparent: true,
+    freezeStatic: true,
+  });
   return { group, setShattered };
 }
 
 function createCashParticleSystem(scene) {
   const MAX_PARTICLES = 180;
-  // Gleiche gepackten Euro-Geldbündel (Banderole + ue-Logo) wie in Händen, Läden & Drohnen
-  const geo = new THREE.BoxGeometry(0.34, 0.082, 0.19);
+  // Gleiche gepackten Euro-Geldbündel (Banderole + ue-Logo) wie in Händen, Läden & Drohnen (1 Draw Call!)
+  const geo = createCashBundleBoxGeometry(0.34, 0.082, 0.19);
   // 1 einziges InstancedMesh; das Material wechselt mit der aktuellen Schein-Stufe
   const instMesh = new THREE.InstancedMesh(geo, getSharedCashBundleMaterials(0), MAX_PARTICLES);
   instMesh.frustumCulled = false;
@@ -3303,16 +4746,24 @@ export function buildMallWorld(scene) {
   const mallGroup = new THREE.Group();
   scene.add(mallGroup);
 
-  // Ausgewogener Tageshimmel mit klaren Kontrasten
+  // Ausgewogener Tageshimmel mit klarem Sky-Dome & warmem Horizont
   scene.background = new THREE.Color('#7dbbe6');
-  scene.fog = new THREE.Fog('#c8dfef', 56, 148);
+  scene.fog = new THREE.Fog('#dbe8f2', 62, 162);
 
-  // Ausbalanciertes, edles Kaufhaus-Tageslicht + effiziente 1024px-Schatten (75 % weniger Shadow-Pixel!)
-  const hemiLight = new THREE.HemisphereLight('#f2efe6', '#7b7468', 0.88);
+  const skyDome = createSkyDome();
+  mallGroup.add(skyDome);
+
+  // Volumetrische Sonnenstrahlen & sanft driftende Staubpartikel (bei Grafik „Hoch“ aktiv)
+  const sunbeams = createSunbeamShafts();
+  const dustMotes = createAtriumDustMotes();
+  mallGroup.add(sunbeams, dustMotes);
+
+  // Hochwertiges Kaufhaus-Tageslicht (reduzierte, blendfreie Sonne) + weiche 2048px-Schatten
+  const hemiLight = new THREE.HemisphereLight('#eef6ff', '#8f806b', 0.82);
   hemiLight.position.set(0, 20, -20);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight('#fff5e0', 1.18);
+  const sunLight = new THREE.DirectionalLight('#fff3d6', 0.95);
   sunLight.position.set(16, 30, 14);
   sunLight.target.position.set(0, 0, -24);
   sunLight.castShadow = true;
@@ -3323,11 +4774,11 @@ export function buildMallWorld(scene) {
   sunLight.shadow.camera.bottom = -46;
   sunLight.shadow.camera.near = 4;
   sunLight.shadow.camera.far = 85;
-  sunLight.shadow.bias = -0.0005;
-  sunLight.shadow.normalBias = 0.03;
+  sunLight.shadow.bias = -0.00035;
+  sunLight.shadow.normalBias = 0.025;
   scene.add(sunLight, sunLight.target);
 
-  const atriumGlow = new THREE.PointLight('#fff6e5', 0.92, 52, 1.45);
+  const atriumGlow = new THREE.PointLight('#ffefd2', 0.85, 52, 1.45);
   atriumGlow.position.set(0, 11.2, -34);
   scene.add(atriumGlow);
 
@@ -3335,27 +4786,33 @@ export function buildMallWorld(scene) {
   entranceFill.position.set(-1.5, 5.2, 4.5);
   scene.add(entranceFill);
 
-  // Blaulicht bleibt immer `visible = true` mit `intensity = 0` -> verhindert Shader-Recompile-Ruckler bei 16 s!
-  const policeRedLight = new THREE.PointLight('#ef4444', 0, 32, 1.4);
-  policeRedLight.position.set(-4.5, 4.5, 14.5);
-  const policeBlueLight = new THREE.PointLight('#3b82f6', 0, 32, 1.4);
-  policeBlueLight.position.set(4.5, 4.5, 14.5);
-  scene.add(policeRedLight, policeBlueLight);
+  // 1 einziges Blaulicht bleibt immer `visible = true` mit `intensity = 0` -> verhindert Shader-Recompile & halbiert Fragment-Kosten!
+  const POLICE_RED_COLOR = new THREE.Color('#ef4444');
+  const POLICE_BLUE_COLOR = new THREE.Color('#3b82f6');
+  const policeStrobeLight = new THREE.PointLight('#ef4444', 0, 36, 1.4);
+  policeStrobeLight.position.set(-4.2, 4.5, 14.5);
+  scene.add(policeStrobeLight);
 
   // Ziehende Wolken & realistischer Außenbereich vor der Glasfront
   const daylightClouds = buildDaylightClouds();
   mallGroup.add(daylightClouds);
-  mallGroup.add(buildRealisticOutdoors());
+  const outdoors = buildRealisticOutdoors();
+  mallGroup.add(outdoors);
 
-  // Edler, warmer Elfenbein-Marmor-Boden (Standard-Shader mit IBL-Glanz statt teurem Clearcoat!)
-  const groundTex = makeLuxuryMarbleTexture('#d5cec0', '#e6e0d3', '#9d9585');
-  groundTex.repeat.set(12, 28);
+  // Hochglanz-Elfenbein-Marmor-Boden mit echten PBR-Maps & Clearcoat-Versiegelung
+  const groundPBR = createLuxuryMarblePBR('#d8d0c2', '#ebe5d8', '#9e9585');
+  groundPBR.map.repeat.set(12, 28);
+  groundPBR.roughnessMap.repeat.set(12, 28);
+  groundPBR.bumpMap.repeat.set(12, 28);
   const groundFloor = new THREE.Mesh(
     new THREE.PlaneGeometry(29, 68),
     new THREE.MeshStandardMaterial({
-      map: groundTex,
+      map: groundPBR.map,
+      roughnessMap: groundPBR.roughnessMap,
+      bumpMap: groundPBR.bumpMap,
+      bumpScale: 0.015,
       roughness: 0.24,
-      metalness: 0.1,
+      metalness: 0.12,
     }),
   );
   groundFloor.rotation.x = -Math.PI / 2;
@@ -3363,37 +4820,86 @@ export function buildMallWorld(scene) {
   groundFloor.receiveShadow = true;
   mallGroup.add(groundFloor);
 
-  const wallMat = new THREE.MeshStandardMaterial({ color: '#ddd6c7', roughness: 0.62 });
+  const wallPBR = createArchitecturalWallPBR();
+  const wallMat = new THREE.MeshStandardMaterial({
+    map: wallPBR.map,
+    roughnessMap: wallPBR.roughnessMap,
+    bumpMap: wallPBR.bumpMap,
+    bumpScale: 0.022,
+    roughness: 0.72,
+  });
   const trimMat = new THREE.MeshStandardMaterial({ color: '#1b2b24', metalness: 0.5, roughness: 0.32 });
   const brassTrimMat = new THREE.MeshStandardMaterial({ color: '#c49a3c', metalness: 0.85, roughness: 0.22 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: '#cde5f5',
     transparent: true,
-    opacity: 0.24,
-    roughness: 0.1,
-    metalness: 0.22,
+    opacity: 0.22,
+    roughness: 0.06,
+    metalness: 0.16,
+    depthWrite: false,
     side: THREE.DoubleSide,
   });
+
+  function applyBoxWorldUVs(geo, w, h, d, tileSize = 2.6) {
+    const uv = geo.attributes.uv;
+    if (!uv) return;
+    const faceScales = [
+      [d / tileSize, h / tileSize], // +x
+      [d / tileSize, h / tileSize], // -x
+      [w / tileSize, d / tileSize], // +y
+      [w / tileSize, d / tileSize], // -y
+      [w / tileSize, h / tileSize], // +z
+      [w / tileSize, h / tileSize], // -z
+    ];
+    for (let f = 0; f < 6; f++) {
+      const [su, sv] = faceScales[f];
+      for (let v = 0; v < 4; v++) {
+        const idx = f * 4 + v;
+        uv.setXY(idx, uv.getX(idx) * su, uv.getY(idx) * sv);
+      }
+    }
+    uv.needsUpdate = true;
+  }
 
   // Bündige Innenwände der Mall exakt an der Laufweg-Kante (X = ±13.15, Z = -53.7) mit präzisen Laden- & Durchgangs-Ausschnitten!
   const addSideWallPanel = (xPos, y1, y2, z1, z2) => {
     const h = y2 - y1;
     const d = z2 - z1;
     if (h <= 0.01 || d <= 0.01) return;
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.42, h, d), wallMat);
+    const geo = new THREE.BoxGeometry(0.42, h, d);
+    applyBoxWorldUVs(geo, 0.42, h, d);
+    const panel = new THREE.Mesh(geo, wallMat);
     panel.position.set(xPos, (y1 + y2) / 2, (z1 + z2) / 2);
     panel.receiveShadow = true;
     mallGroup.add(panel);
+
+    if (Math.abs(y1) < 0.01 || Math.abs(y1 - WORLD_CONFIG.floor2Y) < 0.01) {
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.16, d), trimMat);
+      base.position.set(xPos, y1 + 0.08, (z1 + z2) / 2);
+      const brass = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.035, d), brassTrimMat);
+      brass.position.set(xPos, y1 + 0.175, (z1 + z2) / 2);
+      mallGroup.add(base, brass);
+    }
   };
 
   const addBackWallPanel = (zPos, y1, y2, x1, x2) => {
     const h = y2 - y1;
     const w = x2 - x1;
     if (h <= 0.01 || w <= 0.01) return;
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.42), wallMat);
+    const geo = new THREE.BoxGeometry(w, h, 0.42);
+    applyBoxWorldUVs(geo, w, h, 0.42);
+    const panel = new THREE.Mesh(geo, wallMat);
     panel.position.set((x1 + x2) / 2, (y1 + y2) / 2, zPos);
     panel.receiveShadow = true;
     mallGroup.add(panel);
+
+    if (Math.abs(y1) < 0.01 || Math.abs(y1 - WORLD_CONFIG.floor2Y) < 0.01) {
+      const base = new THREE.Mesh(new THREE.BoxGeometry(w, 0.16, 0.48), trimMat);
+      base.position.set((x1 + x2) / 2, y1 + 0.08, zPos);
+      const brass = new THREE.Mesh(new THREE.BoxGeometry(w, 0.035, 0.5), brassTrimMat);
+      brass.position.set((x1 + x2) / 2, y1 + 0.175, zPos);
+      mallGroup.add(base, brass);
+    }
   };
 
   const mallFrontZ = 11.2;
@@ -3407,10 +4913,12 @@ export function buildMallWorld(scene) {
   addBackWallPanel(mallBackZ, f2Y, ceilY, 5.75, 13.36);
   addBackWallPanel(mallBackZ, f2Y + 5.6, ceilY, -5.75, 5.75);
 
-  // Rechte Mall-Wand (X = +13.15): Ausschnitte für Kiosk (-12.1..-3.9), Elektronik (-34.1..-25.9) & OG Supercar (-36.1..-27.9)
+  // Rechte Mall-Wand (X = +13.15): Ausschnitte für Kiosk (-12.1..-3.9), Thomas’ Pausenraum (-22.4..-15.6), Elektronik (-34.1..-25.9) & OG Supercar (-36.1..-27.9)
   addSideWallPanel(13.15, 0, f2Y, -3.9, mallFrontZ);
   addSideWallPanel(13.15, 3.45, f2Y, -12.1, -3.9);
-  addSideWallPanel(13.15, 0, f2Y, -25.9, -12.1);
+  addSideWallPanel(13.15, 0, f2Y, -15.6, -12.1);
+  addSideWallPanel(13.15, 3.45, f2Y, -22.4, -15.6);
+  addSideWallPanel(13.15, 0, f2Y, -25.9, -22.4);
   addSideWallPanel(13.15, 3.45, f2Y, -34.1, -25.9);
   addSideWallPanel(13.15, 0, f2Y, mallBackZ, -34.1);
 
@@ -3438,7 +4946,7 @@ export function buildMallWorld(scene) {
     emissiveIntensity: 0.65,
   });
   const pillarZBySide = {
-    [-1]: [8, -2, -12.5, -24, -35.5, -48.5],
+    [-1]: [8, -2, -12.5, -24, -32.7, -48.5],
     [1]: [8, -2, -14, -24, -38.5, -48.5],
   };
   const sharedPillarGeo = new THREE.CylinderGeometry(0.46, 0.5, WORLD_CONFIG.ceilingY, 16);
@@ -3466,32 +4974,171 @@ export function buildMallWorld(scene) {
   const entranceFacade = buildShatteredEntranceFacade(glassMat, trimMat);
   mallGroup.add(entranceFacade.group);
 
-  // Semi-transparent skylight canopy
-  const skylightRoof = new THREE.Mesh(
-    new THREE.PlaneGeometry(29, 70),
-    new THREE.MeshBasicMaterial({
-      color: '#dcebf5',
-      transparent: true,
-      opacity: 0.28,
-      side: THREE.DoubleSide,
-    }),
-  );
-  skylightRoof.rotation.x = Math.PI / 2;
-  skylightRoof.position.set(0, WORLD_CONFIG.ceilingY, -22);
-  mallGroup.add(skylightRoof);
+  // =========================================================================
+  // ECHTES LUXUS-MALL-DACH: SEITEN-DECKEN, SATTELDACH-OBERLICHT & AUSSEN-ATTIKA
+  // =========================================================================
+  const roofY = WORLD_CONFIG.ceilingY;
+  const skylightHalfW = 5.4;
+  const skylightMinZ = -49.5;
+  const skylightMaxZ = 7.0;
+  const skylightLen = skylightMaxZ - skylightMinZ;
+  const skylightMidZ = (skylightMinZ + skylightMaxZ) / 2;
+  const ridgeRise = 3.05;
+  const slopeAngle = Math.atan2(ridgeRise, skylightHalfW);
+  const slopeLen = Math.hypot(skylightHalfW, ridgeRise);
 
-  const archGeo = new THREE.TorusGeometry(13.4, 0.26, 8, 24, Math.PI);
-  const sharedBeamGeo = new THREE.BoxGeometry(27.5, 0.45, 0.45);
-  for (let z = 8; z >= -52; z -= 10) {
-    const beam = new THREE.Mesh(sharedBeamGeo, trimMat);
-    beam.position.set(0, WORLD_CONFIG.ceilingY - 0.3, z);
-    beam.castShadow = true;
-    mallGroup.add(beam);
+  const ceilingMat = new THREE.MeshStandardMaterial({
+    color: '#e6dfd2',
+    roughness: 0.72,
+    metalness: 0.04,
+  });
+  const roofExtMat = new THREE.MeshStandardMaterial({
+    color: '#24302b',
+    roughness: 0.55,
+    metalness: 0.35,
+  });
+  const recessedLightMat = new THREE.MeshStandardMaterial({
+    color: '#fffbeb',
+    emissive: '#fde68a',
+    emissiveIntensity: 0.95,
+    roughness: 0.2,
+  });
+  const skylightGlassMat = new THREE.MeshStandardMaterial({
+    color: '#d4ebf8',
+    transparent: true,
+    opacity: 0.28,
+    roughness: 0.08,
+    metalness: 0.18,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
 
-    const arch = new THREE.Mesh(archGeo, trimMat);
-    arch.position.set(0, WORLD_CONFIG.ceilingY - 3.6, z);
-    arch.scale.set(1, 0.28, 1);
-    mallGroup.add(arch);
+  // A) Solide, geschlossene Deckenplatten rund um das Atrium-Oberlicht (Dicke 0,62 m)
+  const roofSlabH = 0.62;
+  const roofSlabY = roofY + roofSlabH * 0.5;
+  const addCeilingSlab = (xMin, xMax, zMin, zMax) => {
+    const w = xMax - xMin;
+    const d = zMax - zMin;
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(w, roofSlabH, d), ceilingMat);
+    slab.position.set((xMin + xMax) / 2, roofSlabY, (zMin + zMax) / 2);
+    slab.castShadow = true;
+    slab.receiveShadow = true;
+    mallGroup.add(slab);
+  };
+  addCeilingSlab(-13.6, -skylightHalfW, -54.0, 11.5);
+  addCeilingSlab(skylightHalfW, 13.6, -54.0, 11.5);
+  addCeilingSlab(-skylightHalfW, skylightHalfW, skylightMaxZ, 11.5);
+  addCeilingSlab(-skylightHalfW, skylightHalfW, -54.0, skylightMinZ);
+
+  // Innenkanten-Einfassung (dunkle Smaragd-Blende + Messing-Kranz) rund um die Oberlicht-Öffnung
+  for (const sx of [-skylightHalfW, skylightHalfW]) {
+    const fascia = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.72, skylightLen + 0.5), trimMat);
+    fascia.position.set(sx, roofY + 0.3, skylightMidZ);
+    const brassLip = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.09, skylightLen + 0.54), brassTrimMat);
+    brassLip.position.set(sx, roofY - 0.04, skylightMidZ);
+    mallGroup.add(fascia, brassLip);
+  }
+  for (const sz of [skylightMinZ, skylightMaxZ]) {
+    const fascia = new THREE.Mesh(new THREE.BoxGeometry(skylightHalfW * 2 + 0.4, 0.72, 0.28), trimMat);
+    fascia.position.set(0, roofY + 0.3, sz);
+    const brassLip = new THREE.Mesh(new THREE.BoxGeometry(skylightHalfW * 2 + 0.44, 0.09, 0.32), brassTrimMat);
+    brassLip.position.set(0, roofY - 0.04, sz);
+    mallGroup.add(fascia, brassLip);
+  }
+
+  // Durchgehende eingelassene warme Decken-Lichtbänder & Quer-Kassettenbalken über den Seitengalerien
+  for (const sideSign of [-1, 1]) {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.06, 56), recessedLightMat);
+    strip.position.set(sideSign * 9.3, roofY - 0.02, skylightMidZ);
+    mallGroup.add(strip);
+    for (let z = 6; z >= -44; z -= 10) {
+      const coffer = new THREE.Mesh(new THREE.BoxGeometry(7.9, 0.26, 0.32), trimMat);
+      coffer.position.set(sideSign * 9.45, roofY - 0.13, z);
+      mallGroup.add(coffer);
+    }
+  }
+
+  // B) Erhöhtes Satteldach-Glas-Oberlicht + Stahl-/Messing-Fachwerk
+  const skylightGlassGroup = new THREE.Group();
+  const slopePaneGeo = new THREE.PlaneGeometry(slopeLen, skylightLen);
+  slopePaneGeo.rotateX(-Math.PI / 2);
+
+  const leftGlassSlope = new THREE.Mesh(slopePaneGeo, skylightGlassMat);
+  leftGlassSlope.position.set(-skylightHalfW * 0.5, roofY + ridgeRise * 0.5, skylightMidZ);
+  leftGlassSlope.rotation.z = slopeAngle;
+
+  const rightGlassSlope = new THREE.Mesh(slopePaneGeo.clone(), skylightGlassMat);
+  rightGlassSlope.position.set(skylightHalfW * 0.5, roofY + ridgeRise * 0.5, skylightMidZ);
+  rightGlassSlope.rotation.z = -slopeAngle;
+  skylightGlassGroup.add(leftGlassSlope, rightGlassSlope);
+
+  // Geschlossene dreieckige Glas-Giebelwände vorn & hinten
+  const gableShape = new THREE.Shape();
+  gableShape.moveTo(-skylightHalfW, 0);
+  gableShape.lineTo(skylightHalfW, 0);
+  gableShape.lineTo(0, ridgeRise);
+  gableShape.closePath();
+  const gableGeo = new THREE.ShapeGeometry(gableShape);
+  for (const gz of [skylightMaxZ, skylightMinZ]) {
+    const gable = new THREE.Mesh(gableGeo, skylightGlassMat);
+    gable.position.set(0, roofY, gz);
+    skylightGlassGroup.add(gable);
+  }
+  batchStaticSubtree(skylightGlassGroup, { allowTransparent: true, freezeStatic: true });
+  mallGroup.add(skylightGlassGroup);
+
+  // Durchgehender Firstträger + Messing-Unterleiste & seitliche Längspfetten
+  const ridgeBeam = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.32, skylightLen + 0.3), trimMat);
+  ridgeBeam.position.set(0, roofY + ridgeRise, skylightMidZ);
+  const ridgeBrass = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.08, skylightLen + 0.32), brassTrimMat);
+  ridgeBrass.position.set(0, roofY + ridgeRise - 0.18, skylightMidZ);
+  mallGroup.add(ridgeBeam, ridgeBrass);
+
+  for (const sideSign of [-1, 1]) {
+    const purlin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, skylightLen + 0.2), trimMat);
+    purlin.position.set(sideSign * skylightHalfW * 0.5, roofY + ridgeRise * 0.5, skylightMidZ);
+    purlin.rotation.z = -sideSign * slopeAngle;
+    mallGroup.add(purlin);
+  }
+
+  // 10 Dachbinder-Spanten mit Sparren, Zugband & Messing-Hängepfosten
+  const trussCount = 10;
+  for (let i = 0; i < trussCount; i++) {
+    const tz = skylightMaxZ - (i / (trussCount - 1)) * skylightLen;
+    const rafterL = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.22, 0.2), trimMat);
+    rafterL.position.set(-skylightHalfW * 0.5, roofY + ridgeRise * 0.5, tz);
+    rafterL.rotation.z = slopeAngle;
+
+    const rafterR = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.22, 0.2), trimMat);
+    rafterR.position.set(skylightHalfW * 0.5, roofY + ridgeRise * 0.5, tz);
+    rafterR.rotation.z = -slopeAngle;
+
+    const tieBeam = new THREE.Mesh(new THREE.BoxGeometry(skylightHalfW * 2, 0.16, 0.16), trimMat);
+    tieBeam.position.set(0, roofY + 0.15, tz);
+
+    const kingPost = new THREE.Mesh(new THREE.BoxGeometry(0.14, ridgeRise - 0.15, 0.14), brassTrimMat);
+    kingPost.position.set(0, roofY + 0.15 + (ridgeRise - 0.15) * 0.5, tz);
+
+    mallGroup.add(rafterL, rafterR, tieBeam, kingPost);
+  }
+
+  // C) Umlaufende Außen-Dachattika (Parapet-Krone sichtbar von außen & im Crash-Intro)
+  const parapetH = 0.93;
+  const parapetY = roofY + roofSlabH + parapetH * 0.5;
+  const parapetCapY = roofY + roofSlabH + parapetH + 0.05;
+  for (const sz of [11.3, -53.8]) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(27.2, parapetH, 0.52), roofExtMat);
+    p.position.set(0, parapetY, sz);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(27.36, 0.1, 0.64), brassTrimMat);
+    cap.position.set(0, parapetCapY, sz);
+    mallGroup.add(p, cap);
+  }
+  for (const sx of [-13.4, 13.4]) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(0.52, parapetH, 65.5), roofExtMat);
+    p.position.set(sx, parapetY, -21.25);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.1, 65.66), brassTrimMat);
+    cap.position.set(sx, parapetCapY, -21.25);
+    mallGroup.add(p, cap);
   }
 
   for (const cz of [-6, -24, -36, -48]) {
@@ -3501,24 +5148,24 @@ export function buildMallWorld(scene) {
   // =========================================================================
   // FLOOR 2 (OBERSEITE, Y = 5.5) – WIDER GALLERIES (±13.4) & BRASS COVE STRIPS
   // =========================================================================
-  const upperFloorTex = makeLuxuryMarbleTexture('#ddd6c7', '#ebe5d8', '#9d9585');
+  const upperFloorPBR = createLuxuryMarblePBR('#ddd6c7', '#ebe5d8', '#9d9585');
+  const upperFloorMat = new THREE.MeshStandardMaterial({
+    map: upperFloorPBR.map,
+    roughnessMap: upperFloorPBR.roughnessMap,
+    bumpMap: upperFloorPBR.bumpMap,
+    bumpScale: 0.014,
+    roughness: 0.24,
+    metalness: 0.12,
+  });
   const slabThickness = 0.55;
   const slabY = WORLD_CONFIG.floor2Y - slabThickness / 2;
 
   function addUpperSlab(xMin, xMax, zMin, zMax) {
     const w = xMax - xMin;
     const d = zMax - zMin;
-    const tex = upperFloorTex.clone();
-    tex.needsUpdate = true;
-    tex.repeat.set(Math.max(1, w / 2.4), Math.max(1, d / 2.4));
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(w, slabThickness, d),
-      new THREE.MeshStandardMaterial({
-        map: tex,
-        roughness: 0.24,
-        metalness: 0.1,
-      }),
-    );
+    const geo = new THREE.BoxGeometry(w, slabThickness, d);
+    applyBoxWorldUVs(geo, w, slabThickness, d, 2.4);
+    const mesh = new THREE.Mesh(geo, upperFloorMat);
     mesh.position.set((xMin + xMax) / 2, slabY, (zMin + zMax) / 2);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -3558,6 +5205,9 @@ export function buildMallWorld(scene) {
     roughness: 0.16,
   });
 
+  const mallGlassGroup = new THREE.Group();
+  mallGroup.add(mallGlassGroup);
+
   function addRailing(x1, z1, x2, z2) {
     const dx = x2 - x1;
     const dz = z2 - z1;
@@ -3566,7 +5216,7 @@ export function buildMallWorld(scene) {
     const panel = new THREE.Mesh(new THREE.BoxGeometry(len, railHeight, 0.12), glassMat);
     panel.position.set((x1 + x2) / 2, railY, (z1 + z2) / 2);
     panel.rotation.y = -Math.atan2(dz, dx);
-    mallGroup.add(panel);
+    mallGlassGroup.add(panel);
 
     const topBar = new THREE.Mesh(new THREE.BoxGeometry(len, 0.09, 0.16), brassTrimMat);
     topBar.position.set((x1 + x2) / 2, WORLD_CONFIG.floor2Y + railHeight, (z1 + z2) / 2);
@@ -3718,7 +5368,7 @@ export function buildMallWorld(scene) {
       const glassRail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.88, rampSlopeLen + 0.4), glassMat);
       glassRail.position.set(sideX, midY + 0.72, midZ);
       glassRail.rotation.x = rampAngle;
-      mallGroup.add(glassRail);
+      mallGlassGroup.add(glassRail);
 
       const handrail = new THREE.Mesh(
         new THREE.BoxGeometry(0.15, 0.11, rampSlopeLen + 0.5),
@@ -3755,6 +5405,33 @@ export function buildMallWorld(scene) {
   buildRealEscalator(WORLD_CONFIG.leftRampX.min, WORLD_CONFIG.leftRampX.max, 'down');
   buildRealEscalator(WORLD_CONFIG.rightRampX.min, WORLD_CONFIG.rightRampX.max, 'up');
 
+  // Rolltreppen-Express Leuchtstreifen (sichtbar ab escalatorExpress >= 1)
+  const escalatorTurboGroup = new THREE.Group();
+  escalatorTurboGroup.visible = false;
+  const turboStripMat = new THREE.MeshStandardMaterial({
+    color: '#38bdf8',
+    emissive: '#0ea5e9',
+    emissiveIntensity: 1.75,
+    roughness: 0.2,
+  });
+  for (const rampX of [WORLD_CONFIG.leftRampX, WORLD_CONFIG.rightRampX]) {
+    for (const sideX of [rampX.min + 0.08, rampX.max - 0.08]) {
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.06, 0.09, rampSlopeLen),
+        turboStripMat,
+      );
+      strip.position.set(
+        sideX,
+        WORLD_CONFIG.floor2Y / 2 + 1.08,
+        (WORLD_CONFIG.rampStartZ + WORLD_CONFIG.rampEndZ) / 2,
+      );
+      strip.rotation.x = rampAngle;
+      escalatorTurboGroup.add(strip);
+    }
+  }
+  batchStaticSubtree(escalatorTurboGroup, { freezeStatic: true });
+  mallGroup.add(escalatorTurboGroup);
+
   // =========================================================================
   // GEHEIMKAMMER HINTER DEM DURCHLAUFBAREN „HUEBENTHALER“-POSTER + SPEZI-DEKO
   // =========================================================================
@@ -3770,6 +5447,10 @@ export function buildMallWorld(scene) {
 
   const secretSlotChamber = buildSecretSlotChamber();
   mallGroup.add(secretSlotChamber);
+
+  // Verglaster „Thomas’ Pausenraum“ im EG (Ostwand z = -22.4..-15.6, Tür z = -20.2..-17.8)
+  const thomasBreakRoomMesh = buildThomasBreakRoom(glassMat, trimMat, brassTrimMat);
+  mallGroup.add(thomasBreakRoomMesh);
 
   const kioskSpeziCrate = buildSpeziCrate();
   kioskSpeziCrate.position.set(11.6, 0, -4.1);
@@ -3880,9 +5561,9 @@ export function buildMallWorld(scene) {
   ]) {
     const planter = new THREE.Group();
     planter.position.set(px, 0, pz);
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.48, 0.85, 24), potMat);
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.48, 0.85, 16), potMat);
     pot.position.y = 0.425;
-    const potRim = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.06, 10, 28), potMat);
+    const potRim = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.06, 6, 18), potMat);
     potRim.rotation.x = Math.PI / 2;
     potRim.position.y = 0.85;
     const palm = buildCurvedPalmTree(1.25, px < 0 ? 0.2 : -0.2);
@@ -3941,10 +5622,19 @@ export function buildMallWorld(scene) {
     const alcoveHeight = isBack ? 5.6 : isGroundFloor ? 3.45 : 4.5;
     const alcoveDepth = 5.4;
 
-    const shopBgMat = new THREE.MeshStandardMaterial({
-      color: shop.id === 'gucci' || shop.id === 'space' ? '#0f172a' : '#f1f5f9',
-      roughness: 0.4,
-    });
+    const shopTheme = {
+      kiosk: { floor: '#1e293b', wall: '#122b44', ceil: '#e2e8f0' },
+      sneaker: { floor: '#18181b', wall: '#1e2430', ceil: '#111827' },
+      electronics: { floor: '#0f172a', wall: '#131c31', ceil: '#0b1120' },
+      gucci: { floor: '#111317', wall: '#0e261d', ceil: '#111827' },
+      supercar: { floor: '#141821', wall: '#1a202c', ceil: '#0f172a' },
+      island: { floor: '#e6dbc6', wall: '#0b3b49', ceil: '#e0f2fe' },
+      space: { floor: '#0c0a20', wall: '#09071a', ceil: '#09071a' },
+    }[shop.id] || { floor: '#1e293b', wall: '#1e293b', ceil: '#0f172a' };
+
+    const shopFloorMat = new THREE.MeshStandardMaterial({ color: shopTheme.floor, roughness: 0.36, metalness: 0.12 });
+    const shopWallMat = new THREE.MeshStandardMaterial({ color: shopTheme.wall, roughness: 0.58 });
+    const shopCeilMat = new THREE.MeshStandardMaterial({ color: shopTheme.ceil, roughness: 0.5 });
     const accentMat = new THREE.MeshStandardMaterial({
       color: shop.color,
       emissive: shop.color,
@@ -3954,7 +5644,7 @@ export function buildMallWorld(scene) {
 
     const interiorFloor = new THREE.Mesh(
       new THREE.BoxGeometry(alcoveDepth, 0.12, alcoveWidth),
-      shopBgMat,
+      shopFloorMat,
     );
     interiorFloor.position.set(alcoveDepth / 2, 0.06, 0);
     interiorFloor.receiveShadow = true;
@@ -3962,14 +5652,14 @@ export function buildMallWorld(scene) {
 
     const interiorCeiling = new THREE.Mesh(
       new THREE.BoxGeometry(alcoveDepth, 0.16, alcoveWidth),
-      shopBgMat,
+      shopCeilMat,
     );
     interiorCeiling.position.set(alcoveDepth / 2, alcoveHeight, 0);
     facadeGroup.add(interiorCeiling);
 
     const backWallShop = new THREE.Mesh(
       new THREE.BoxGeometry(0.3, alcoveHeight, alcoveWidth),
-      shopBgMat,
+      shopWallMat,
     );
     backWallShop.position.set(alcoveDepth, alcoveHeight / 2, 0);
     backWallShop.receiveShadow = true;
@@ -3978,34 +5668,60 @@ export function buildMallWorld(scene) {
     for (const sideZ of [-alcoveWidth / 2, alcoveWidth / 2]) {
       const sideDivider = new THREE.Mesh(
         new THREE.BoxGeometry(alcoveDepth, alcoveHeight, 0.35),
-        shopBgMat,
+        shopWallMat,
       );
       sideDivider.position.set(alcoveDepth / 2, alcoveHeight / 2, sideZ);
       facadeGroup.add(sideDivider);
     }
 
-    // Glowing ceiling light bar inside each shop alcove
+    const initiallyUnlocked = shop.unlockThreshold === 0;
+
+    // Glowing ceiling light bar inside each shop alcove (dimmed while locked!)
+    const ceilingLightMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      emissive: shop.accentColor,
+      emissiveIntensity: initiallyUnlocked ? 1.15 : 0.22,
+    });
     const shopCeilingLight = new THREE.Mesh(
       new THREE.BoxGeometry(0.6, 0.1, alcoveWidth - 1.2),
-      new THREE.MeshStandardMaterial({
-        color: '#ffffff',
-        emissive: shop.accentColor,
-        emissiveIntensity: 1.1,
-      }),
+      ceilingLightMat,
     );
     shopCeilingLight.position.set(2.2, alcoveHeight - 0.12, 0);
     facadeGroup.add(shopCeilingLight);
 
-    // Neon portal archway frame
+    // Neon portal archway frame + edler gebürsteter Gunmetal-Rollgitter-Kasten mit Goldleiste
     const headerBar = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.38, alcoveWidth + 0.4), accentMat);
     headerBar.position.set(0.15, alcoveHeight - 0.15, 0);
     facadeGroup.add(headerBar);
+
+    const shutterHousing = new THREE.Mesh(
+      new THREE.BoxGeometry(0.48, 0.42, alcoveWidth + 0.12),
+      new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.72, roughness: 0.3 }),
+    );
+    shutterHousing.position.set(-0.08, alcoveHeight - 0.22, 0);
+    const housingTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(0.5, 0.06, alcoveWidth + 0.14),
+      brassTrimMat,
+    );
+    housingTrim.position.set(-0.08, alcoveHeight - 0.42, 0);
+    facadeGroup.add(shutterHousing, housingTrim);
 
     for (const sideZ of [-alcoveWidth / 2, alcoveWidth / 2]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.45, alcoveHeight, 0.36), accentMat);
       post.position.set(0.15, alcoveHeight / 2, sideZ);
       facadeGroup.add(post);
     }
+
+    // Status-LED links am Portalrahmen (rot/amber wenn geschlossen, smaragdgrün wenn offen!)
+    const statusLedMat = new THREE.MeshStandardMaterial({
+      color: initiallyUnlocked ? '#10b981' : '#f59e0b',
+      emissive: initiallyUnlocked ? '#10b981' : '#f59e0b',
+      emissiveIntensity: 1.8,
+      roughness: 0.2,
+    });
+    const statusLed = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 0.12), statusLedMat);
+    statusLed.position.set(-0.14, 1.9, -alcoveWidth / 2);
+    facadeGroup.add(statusLed);
 
     // Individuell gestaltetes 3D-Markenschild in echtem Leuchtkasten-Rahmen!
     const signTex = makeShopBrandSignTexture(shop);
@@ -4042,31 +5758,49 @@ export function buildMallWorld(scene) {
     zoneRing.position.set(layout.zoneX, layout.y, layout.zoneZ);
     shopGroup.add(zoneRing);
 
-    const initiallyUnlocked = shop.unlockThreshold === 0;
     let barrierGroup = null;
     let barrierField = null;
+    let shutterPivot = null;
+    let lockBanner = null;
     if (!initiallyUnlocked) {
       barrierGroup = new THREE.Group();
+      const curtainH = alcoveHeight - 0.42;
+      const curtainW = alcoveWidth - 0.36;
+
+      // Aufrollendes Sicherheits-Rollgitter (Pivot ganz oben am Rolltorkasten!)
+      shutterPivot = new THREE.Group();
+      shutterPivot.position.set(-0.16, alcoveHeight - 0.38, 0);
+
       barrierField = new THREE.Mesh(
-        new THREE.PlaneGeometry(alcoveWidth - 0.4, alcoveHeight - 0.3),
-        new THREE.MeshBasicMaterial({
-          color: '#f43f5e',
+        new THREE.PlaneGeometry(curtainW, curtainH),
+        new THREE.MeshStandardMaterial({
+          map: makeShopShutterTexture(shop),
           transparent: true,
-          opacity: 0.3,
+          opacity: 0.96,
+          metalness: 0.65,
+          roughness: 0.36,
           side: THREE.DoubleSide,
         }),
       );
       barrierField.rotation.y = -Math.PI / 2;
-      barrierField.position.set(-0.2, (alcoveHeight - 0.3) / 2, 0);
-      barrierGroup.add(barrierField);
+      barrierField.position.set(0, -curtainH / 2, 0);
+      shutterPivot.add(barrierField);
+
+      const bottomBar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 0.14, curtainW + 0.08),
+        new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.85, roughness: 0.22 }),
+      );
+      bottomBar.position.set(0, -curtainH, 0);
+      shutterPivot.add(bottomBar);
+      barrierGroup.add(shutterPivot);
 
       const lockTex = makeLockBannerTexture(shop);
-      const lockBanner = new THREE.Mesh(
+      lockBanner = new THREE.Mesh(
         new THREE.PlaneGeometry(isGroundFloor ? 4.0 : 4.4, isGroundFloor ? 1.45 : 1.65),
-        new THREE.MeshBasicMaterial({ map: lockTex, side: THREE.DoubleSide }),
+        new THREE.MeshBasicMaterial({ map: lockTex, transparent: true, opacity: 1, side: THREE.DoubleSide }),
       );
       lockBanner.rotation.y = -Math.PI / 2;
-      lockBanner.position.set(-0.32, alcoveHeight * 0.48, 0);
+      lockBanner.position.set(-0.32, alcoveHeight * 0.46, 0);
       barrierGroup.add(lockBanner);
 
       facadeGroup.add(barrierGroup);
@@ -4078,6 +5812,10 @@ export function buildMallWorld(scene) {
       zoneRing,
       barrierGroup,
       barrierField,
+      shutterPivot,
+      lockBanner,
+      ceilingLightMat,
+      statusLedMat,
       unlocked: initiallyUnlocked,
       openProgress: initiallyUnlocked ? 1 : 0,
     };
@@ -4088,6 +5826,77 @@ export function buildMallWorld(scene) {
   let slotSpinVisualTimer = 0;
   let lastTruckVisibleCount = -1;
   const stepMatrix = new THREE.Matrix4();
+  const steamPos = new THREE.Vector3();
+  const steamQuat = new THREE.Quaternion();
+  const steamScale = new THREE.Vector3();
+
+  batchStaticSubtree(mallGlassGroup, { allowTransparent: true, freezeStatic: true });
+  // Statische Mall-Geometrien materialweise zusammenfassen & Matrix-Updates einfrieren
+  const dynamicMallExclude = new Set([
+    skyDome,
+    sunbeams,
+    dustMotes,
+    groundFloor,
+    daylightClouds,
+    mallGlassGroup,
+    outdoors.userData.intactBollards,
+    outdoors.userData.damagedBollards,
+    outdoors.userData.policeConesGroup,
+    outdoors.userData.trafficJamBarrierGroup,
+    escalatorTurboGroup,
+    entranceFacade.group,
+    skylightGlassGroup,
+    crashShards,
+    truck,
+    ...policeCruisers.map((u) => u.mesh),
+    fountain.userData.coin,
+    fountain.userData.jetRing,
+    pickupRing,
+    terminalRing,
+    goldCaseBriefcase,
+    flashSaleBeacon,
+    ...Object.values(relicMeshes),
+    ...secretSlotChamber.userData.reels,
+    secretSlotChamber.userData.leverPivot,
+    secretSlotChamber.userData.slotRing,
+    secretSlotChamber.userData.dealRing,
+    ...animatedSpinners,
+    ...animatedEscalators.map((e) => e.stepInst),
+  ]);
+  for (const vis of Object.values(shopVisuals)) {
+    dynamicMallExclude.add(vis.zoneRing);
+    if (vis.barrierGroup) {
+      dynamicMallExclude.add(vis.barrierGroup);
+    }
+  }
+  const dynamicMallMaterials = new Set([
+    upgradeTerminal.userData.beaconMat,
+    secretSlotChamber.userData.dealSealMat,
+  ]);
+  for (const vis of Object.values(shopVisuals)) {
+    if (vis.ceilingLightMat) dynamicMallMaterials.add(vis.ceilingLightMat);
+    if (vis.statusLedMat) dynamicMallMaterials.add(vis.statusLedMat);
+  }
+  for (const spinner of animatedSpinners) {
+    batchStaticSubtree(spinner, { freezeStatic: false });
+  }
+  batchStaticSubtree(mallGroup, {
+    exclude: dynamicMallExclude,
+    excludeMaterials: dynamicMallMaterials,
+    allowTransparent: false,
+    freezeStatic: true,
+  });
+  freezeStaticTransforms(mallGroup, dynamicMallExclude);
+
+  function applyShopLockVisual(vis, unlocked) {
+    if (vis.ceilingLightMat) {
+      vis.ceilingLightMat.emissiveIntensity = unlocked ? 1.15 : 0.22;
+    }
+    if (vis.statusLedMat) {
+      vis.statusLedMat.color.set(unlocked ? '#10b981' : '#f59e0b');
+      vis.statusLedMat.emissive.set(unlocked ? '#10b981' : '#f59e0b');
+    }
+  }
 
   function syncUnlockedShops(unlockedIds) {
     for (const shop of SHOPS) {
@@ -4095,13 +5904,24 @@ export function buildMallWorld(scene) {
       const nowUnlocked = unlockedIds.includes(shop.id);
       if (nowUnlocked && !vis.unlocked) {
         vis.unlocked = true;
+        if (vis.barrierGroup && vis.openProgress < 1) {
+          // Nur Status-LED sofort umschalten; Innenlicht blendet weich mit der Rollgitter-Animation hoch (kein 1-Frame-Blitz!)
+          if (vis.statusLedMat) {
+            vis.statusLedMat.color.set('#10b981');
+            vis.statusLedMat.emissive.set('#10b981');
+          }
+        } else {
+          applyShopLockVisual(vis, true);
+        }
       } else if (!nowUnlocked && vis.unlocked) {
         vis.unlocked = false;
         vis.openProgress = 0;
+        applyShopLockVisual(vis, false);
         if (vis.barrierGroup) {
           vis.barrierGroup.visible = true;
-          vis.barrierGroup.position.y = 0;
-          vis.barrierField.material.opacity = 0.3;
+          if (vis.shutterPivot) vis.shutterPivot.scale.y = 1;
+          if (vis.lockBanner) vis.lockBanner.material.opacity = 1;
+          if (vis.barrierField) vis.barrierField.material.opacity = 0.96;
         }
       }
     }
@@ -4113,10 +5933,12 @@ export function buildMallWorld(scene) {
       const unlocked = shop.unlockThreshold === 0;
       vis.unlocked = unlocked;
       vis.openProgress = unlocked ? 1 : 0;
+      applyShopLockVisual(vis, unlocked);
       if (vis.barrierGroup) {
         vis.barrierGroup.visible = !unlocked;
-        vis.barrierGroup.position.y = 0;
-        vis.barrierField.material.opacity = 0.3;
+        if (vis.shutterPivot) vis.shutterPivot.scale.y = 1;
+        if (vis.lockBanner) vis.lockBanner.material.opacity = 1;
+        if (vis.barrierField) vis.barrierField.material.opacity = 0.96;
       }
     }
   }
@@ -4161,7 +5983,16 @@ export function buildMallWorld(scene) {
     truck.userData.leftDoorPivot.rotation.y = 1.68 * doorT;
     truck.userData.rightDoorPivot.rotation.y = -1.68 * doorT;
     const shattered = t >= TRUCK_CRASH_IMPACT_T;
-    truck.userData.cashPileGroup.visible = t >= TRUCK_CRASH_IMPACT_T + 0.08;
+    truck.userData.cashPileGroup.visible = t >= TRUCK_CRASH_IMPACT_T + 0.14;
+    if (truck.userData.spillInst) {
+      truck.userData.spillInst.visible = t >= 0.88;
+    }
+    if (truck.userData.setDamaged) {
+      truck.userData.setDamaged(shattered);
+    }
+    if (outdoors.userData.setBollardsDamaged) {
+      outdoors.userData.setBollardsDamaged(t >= 0.42);
+    }
     crashShards.visible = shattered;
     entranceFacade.setShattered(shattered);
     return { x: tx, z: tz, shattered };
@@ -4292,9 +6123,8 @@ export function buildMallWorld(scene) {
 
   function checkRelicPickup(playerPos, foundRelicIds = []) {
     if (!playerPos) return null;
-    const foundSet = new Set(foundRelicIds);
     for (const relic of MALL_RELICS) {
-      if (foundSet.has(relic.id)) continue;
+      if (foundRelicIds.includes(relic.id)) continue;
       if (Math.abs(playerPos.y - relic.y) > 1.7) continue;
       const dist = Math.hypot(playerPos.x - relic.x, playerPos.z - relic.z);
       if (dist <= 1.85) {
@@ -4326,6 +6156,36 @@ export function buildMallWorld(scene) {
     sunLight.castShadow = Boolean(enabled);
   }
 
+  function setShadowMapSize(size) {
+    const next = size === 2048 ? 2048 : 1024;
+    if (sunLight.shadow.mapSize.width === next && sunLight.shadow.mapSize.height === next) return;
+    sunLight.shadow.mapSize.set(next, next);
+    if (sunLight.shadow.map) {
+      sunLight.shadow.map.dispose();
+      sunLight.shadow.map = null;
+    }
+  }
+
+  let escalatorExpressActive = false;
+
+  function syncPermUpgrades(permUpgrades) {
+    const p = permUpgrades ?? {};
+    escalatorExpressActive = (p.escalatorExpress ?? 0) >= 1;
+    escalatorTurboGroup.visible = escalatorExpressActive;
+    if (outdoors.userData.policeConesGroup) {
+      outdoors.userData.policeConesGroup.visible = (p.policeDelay ?? 0) >= 1;
+    }
+    if (outdoors.userData.trafficJamBarrierGroup) {
+      outdoors.userData.trafficJamBarrierGroup.visible = (p.trafficJam ?? 0) >= 1;
+    }
+  }
+
+  function setHighQuality(high) {
+    const on = Boolean(high);
+    sunbeams.visible = on;
+    dustMotes.visible = on;
+  }
+
   const TERMINAL_COLOR_READY = new THREE.Color('#22c55e');
   const TERMINAL_COLOR_IDLE = new THREE.Color('#d4a843');
   let lastTerminalReady = null;
@@ -4338,11 +6198,14 @@ export function buildMallWorld(scene) {
   ) {
     animTime += dt;
 
-    // Sanfter Wolkenzug
+    // Sanfter Wolkenzug & schwebende Atrium-Staubpartikel
     daylightClouds.position.x = Math.sin(animTime * 0.04) * 6;
+    if (dustMotes.visible) {
+      dustMotes.userData.update(dt);
+    }
 
     // Mechanisch fahrende 3D-Rolltreppenstufen per InstancedMesh (2 statt 288 Draw Calls!)
-    const stepCycleSpeed = 2.6;
+    const stepCycleSpeed = escalatorExpressActive ? 4.3 : 2.6;
     for (const esc of animatedEscalators) {
       const dir = esc.direction === 'up' ? 1 : -1;
       const count = esc.stepCount;
@@ -4366,6 +6229,29 @@ export function buildMallWorld(scene) {
 
     const blink = Math.sin(animTime * 8) > 0;
     truck.userData.beaconMat.emissiveIntensity = blink ? 2.2 : 0.2;
+
+    // Leichter Flacker-Effekt am rechten Scheinwerfer + aufsteigender Kühlerdampf am Unfall-Van
+    if (truck.userData.steamInst?.visible) {
+      const seeds = truck.userData.steamSeeds;
+      for (let i = 0; i < seeds.length; i++) {
+        const s = seeds[i];
+        const age = (animTime * 0.42 + s.phase) % 1;
+        const sc = (0.65 + age * 2.1) * (1 - age * 0.45);
+        steamPos.set(
+          s.driftX * age * 2.2 + Math.sin(animTime * 1.8 + i) * 0.08,
+          1.78 + age * 2.15,
+          5.22 + s.driftZ * age * 1.5,
+        );
+        steamScale.set(sc, sc * 0.88, sc);
+        stepMatrix.compose(steamPos, steamQuat, steamScale);
+        truck.userData.steamInst.setMatrixAt(i, stepMatrix);
+      }
+      truck.userData.steamInst.instanceMatrix.needsUpdate = true;
+      if (truck.userData.rightHeadlightMat) {
+        const flicker = Math.sin(animTime * 23) * Math.sin(animTime * 7.3) > 0.68 ? 0.35 : 2.1;
+        truck.userData.rightHeadlightMat.emissiveIntensity = flicker;
+      }
+    }
 
     // POLIZEI-EINSATZ: 2 Streifenwagen rasen in den letzten 16 s mit drehenden Rädern, Brems-Nicken & öffnenden Türen vor die Mall!
     const policeArriving = timeRemaining <= 16;
@@ -4448,8 +6334,9 @@ export function buildMallWorld(scene) {
       }
 
       const intensity = bustedMode ? 6.5 : 2.0 + maxEased * 3.4;
-      policeRedLight.intensity = redOn ? intensity : 0.1;
-      policeBlueLight.intensity = redOn ? 0.1 : intensity;
+      policeStrobeLight.color.copy(redOn ? POLICE_RED_COLOR : POLICE_BLUE_COLOR);
+      policeStrobeLight.position.x = redOn ? -4.2 : 4.2;
+      policeStrobeLight.intensity = intensity;
     } else {
       for (const unit of policeCruisers) {
         const car = unit.mesh;
@@ -4469,8 +6356,7 @@ export function buildMallWorld(scene) {
           ud.doorPlayed = false;
         }
       }
-      policeRedLight.intensity = 0;
-      policeBlueLight.intensity = 0;
+      policeStrobeLight.intensity = 0;
     }
 
     const pickupActive = activeZoneId === 'pickup';
@@ -4571,9 +6457,17 @@ export function buildMallWorld(scene) {
       vis.zoneRing.userData.outerRing.material.opacity = vis.unlocked ? 0.94 : 0.25;
 
       if (vis.barrierGroup && vis.unlocked && vis.openProgress < 1) {
-        vis.openProgress = Math.min(1, vis.openProgress + dt * 2.2);
-        vis.barrierGroup.position.y = vis.openProgress * 5.2;
-        vis.barrierField.material.opacity = Math.max(0, 0.3 * (1 - vis.openProgress));
+        vis.openProgress = Math.min(1, vis.openProgress + dt * 1.45);
+        const eased = 1 - Math.pow(1 - vis.openProgress, 2);
+        if (vis.shutterPivot) {
+          vis.shutterPivot.scale.y = Math.max(0.02, 1 - eased);
+        }
+        if (vis.lockBanner) {
+          vis.lockBanner.material.opacity = Math.max(0, 1 - eased * 1.8);
+        }
+        if (vis.ceilingLightMat) {
+          vis.ceilingLightMat.emissiveIntensity = 0.22 + eased * 0.93;
+        }
         if (vis.openProgress >= 1) {
           vis.barrierGroup.visible = false;
         }
@@ -4611,6 +6505,16 @@ export function buildMallWorld(scene) {
     syncUnlockedShops,
     resetShopVisuals,
     setShadowsEnabled,
+    setShadowMapSize,
+    setHighQuality,
+    syncPermUpgrades,
+    getUpgradeVisualState() {
+      return {
+        escalatorExpress: escalatorTurboGroup.visible,
+        policeCones: Boolean(outdoors.userData.policeConesGroup?.visible),
+        trafficJamBarrier: Boolean(outdoors.userData.trafficJamBarrierGroup?.visible),
+      };
+    },
     setTruckCrashProgress,
     spawnGlassBurst,
     setBillStyle,
