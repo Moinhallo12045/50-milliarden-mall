@@ -214,6 +214,13 @@ export function createVirtualCursor({
   let lastClickTime = 0;
   let lastClickX = 0;
   let lastClickY = 0;
+  let lastTrustedDownAt = -Infinity;
+  let lastTrustedDownButton = -1;
+  let lastTrustedDownType = '';
+  let lastTrustedUpAt = -Infinity;
+  let lastTrustedUpButton = -1;
+  let lastTrustedUpType = '';
+  const DUAL_EVENT_DEDUP_MS = 35;
 
   function applyTransform() {
     cursorEl.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
@@ -353,6 +360,15 @@ export function createVirtualCursor({
     doc.body?.classList?.toggle('virtual-cursor-active', active);
     cursorEl.classList.toggle('hidden', !active);
     if (active) {
+      cancelActivePointer();
+      lastClickTime = 0;
+      lastTrustedDownAt = -Infinity;
+      lastTrustedDownButton = -1;
+      lastTrustedDownType = '';
+      lastTrustedUpAt = -Infinity;
+      lastTrustedUpButton = -1;
+      lastTrustedUpType = '';
+      cursorEl.classList.remove('is-pressed', 'is-dragging');
       applyTransform();
       updateHoverState();
     } else {
@@ -383,6 +399,10 @@ export function createVirtualCursor({
       x = clamped.x;
       y = clamped.y;
       applyTransform();
+    }
+
+    if (pressed && typeof e.buttons === 'number' && (e.buttons & 1) === 0) {
+      cancelActivePointer();
     }
 
     const target = doc.elementFromPoint?.(x, y) ?? null;
@@ -429,6 +449,23 @@ export function createVirtualCursor({
     if (!active || !e.isTrusted) return;
     e.stopImmediatePropagation();
     const button = e.button ?? 0;
+    const now = win?.performance?.now ? win.performance.now() : Date.now();
+    const evType = e.type || '';
+    if (
+      button === lastTrustedDownButton &&
+      evType &&
+      lastTrustedDownType &&
+      evType !== lastTrustedDownType &&
+      now - lastTrustedDownAt <= DUAL_EVENT_DEDUP_MS
+    ) {
+      return;
+    }
+    lastTrustedDownAt = now;
+    lastTrustedDownButton = button;
+    lastTrustedDownType = evType;
+    lastTrustedUpAt = -Infinity;
+    lastTrustedUpButton = -1;
+    lastTrustedUpType = '';
     const isPrimary = button === 0;
     if (isPrimary) {
       pressed = true;
@@ -436,6 +473,10 @@ export function createVirtualCursor({
       downX = x;
       downY = y;
       cursorEl.classList.add('is-pressed');
+    }
+
+    if (pressed && typeof e.buttons === 'number' && (e.buttons & 1) === 0) {
+      cancelActivePointer();
     }
 
     const target = doc.elementFromPoint?.(x, y) ?? null;
@@ -479,6 +520,23 @@ export function createVirtualCursor({
     if (!active || !e.isTrusted) return;
     e.stopImmediatePropagation();
     const button = e.button ?? 0;
+    const nowUp = win?.performance?.now ? win.performance.now() : Date.now();
+    const evTypeUp = e.type || '';
+    if (
+      button === lastTrustedUpButton &&
+      evTypeUp &&
+      lastTrustedUpType &&
+      evTypeUp !== lastTrustedUpType &&
+      nowUp - lastTrustedUpAt <= DUAL_EVENT_DEDUP_MS
+    ) {
+      return;
+    }
+    lastTrustedUpAt = nowUp;
+    lastTrustedUpButton = button;
+    lastTrustedUpType = evTypeUp;
+    lastTrustedDownAt = -Infinity;
+    lastTrustedDownButton = -1;
+    lastTrustedDownType = '';
     const isPrimary = button === 0;
     const wasPressed = isPrimary ? pressed : false;
     const hadRangeDrag = isPrimary ? Boolean(activeRangeInput) : false;
@@ -576,6 +634,10 @@ export function createVirtualCursor({
     if (!active || !e.isTrusted) return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    if (pressed && typeof e.buttons === 'number' && (e.buttons & 1) === 0) {
+      cancelActivePointer();
+    }
+
     const target = doc.elementFromPoint?.(x, y) ?? null;
     if (!target) return;
     const synth = createWheelEvent(win, {
@@ -619,9 +681,9 @@ export function createVirtualCursor({
     setPosition(x, y);
   }
 
-  win.addEventListener('pointerdown', blockTrustedWhileActive, true);
+  win.addEventListener('pointerdown', handleMouseDown, true);
   win.addEventListener('pointermove', blockTrustedWhileActive, true);
-  win.addEventListener('pointerup', blockTrustedWhileActive, true);
+  win.addEventListener('pointerup', handleMouseUp, true);
   win.addEventListener('click', blockTrustedWhileActive, true);
   win.addEventListener('dblclick', blockTrustedWhileActive, true);
   win.addEventListener('mousemove', handleMouseMove, true);
@@ -632,9 +694,9 @@ export function createVirtualCursor({
 
   function destroy() {
     setActive(false);
-    win.removeEventListener('pointerdown', blockTrustedWhileActive, true);
+    win.removeEventListener('pointerdown', handleMouseDown, true);
     win.removeEventListener('pointermove', blockTrustedWhileActive, true);
-    win.removeEventListener('pointerup', blockTrustedWhileActive, true);
+    win.removeEventListener('pointerup', handleMouseUp, true);
     win.removeEventListener('click', blockTrustedWhileActive, true);
     win.removeEventListener('dblclick', blockTrustedWhileActive, true);
     win.removeEventListener('mousemove', handleMouseMove, true);

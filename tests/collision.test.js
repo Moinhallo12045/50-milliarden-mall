@@ -13,9 +13,9 @@ import { SHOP_LAYOUTS, WORLD_CONFIG } from '../src/world.js';
 describe('collision hitboxes – Rolltreppen-EG-Abdichtung & gedrehte Truck-OBB', () => {
   const obstacles = createEscalatorObstacles(WORLD_CONFIG);
 
-  it('dichtet beide Rolltreppen im EG von den Seiten und von hinten komplett ab', () => {
-    // Seitliches Anlaufen an die linke & rechte Rolltreppe (auf gesamter Länge inkl. Kammplatten-Bereich!)
-    for (const zTest of [-2.4, -3.5, -5.0, -12.0, -19.8]) {
+  it('dichtet den flachen vorderen Rolltreppen-Bereich ab und erlaubt im hohen hinteren Bereich Unterlaufen im EG', () => {
+    // Seitliches Anlaufen im flachen vorderen Bereich (inkl. Kammplatten-Bereich bis vor underClearZ)
+    for (const zTest of [-2.4, -3.5, -5.0, -12.0]) {
       // Von rechts (Mittelgang X = -1.5) seitlich in die linke Rolltreppe (-5.6 .. -2.6) laufen
       const posL = { x: -2.9, y: 0, z: zTest };
       const nextSurfL = resolvePlayerSurfaceMovement(posL, 'ground', -1.8, zTest, WORLD_CONFIG, obstacles);
@@ -29,16 +29,23 @@ describe('collision hitboxes – Rolltreppen-EG-Abdichtung & gedrehte Truck-OBB'
       expect(posR.x).toBeLessThanOrEqual(WORLD_CONFIG.rightRampX.min - PLAYER_RADIUS + 0.01);
     }
 
-    // Von hinten (unter der Rolltreppe bei Z = -21.5 -> -20.0) nicht durchlaufbar!
-    const posBackL = { x: -4.1, y: 0, z: -20.0 };
-    const surfBackL = resolvePlayerSurfaceMovement(posBackL, 'ground', -4.1, -21.6, WORLD_CONFIG, obstacles);
-    expect(surfBackL).toBe('ground');
-    expect(posBackL.z).toBeLessThanOrEqual(WORLD_CONFIG.rampEndZ - 0.15 - PLAYER_RADIUS + 0.01);
+    // Im hohen hinteren Bereich (Kopffreiheit >= 2,4 m, hinter underClearZ) ist Unterlaufen im EG frei!
+    const underZ = -18.5;
+    expect(underZ).toBeLessThan(obstacles.underClearZ);
+    const posUnderL = { x: -4.1, y: 0, z: underZ };
+    const surfUnderL = resolvePlayerSurfaceMovement(posUnderL, 'ground', -4.1, -21.2, WORLD_CONFIG, obstacles);
+    expect(surfUnderL).toBe('ground');
+    expect(posUnderL.z).toBeCloseTo(underZ, 4);
 
-    const posBackR = { x: 4.1, y: 0, z: -20.0 };
-    const surfBackR = resolvePlayerSurfaceMovement(posBackR, 'ground', 4.1, -21.6, WORLD_CONFIG, obstacles);
-    expect(surfBackR).toBe('ground');
-    expect(posBackR.z).toBeLessThanOrEqual(WORLD_CONFIG.rampEndZ - 0.15 - PLAYER_RADIUS + 0.01);
+    const posUnderR = { x: 4.1, y: 0, z: underZ };
+    const surfUnderR = resolvePlayerSurfaceMovement(posUnderR, 'ground', 4.1, -21.2, WORLD_CONFIG, obstacles);
+    expect(surfUnderR).toBe('ground');
+    expect(posUnderR.z).toBeCloseTo(underZ, 4);
+
+    // Vorne an der Unterlauf-Grenze blockt der flache Trägerkörper wieder sauber ab
+    const posStopL = { x: -4.1, y: 0, z: obstacles.underClearZ + 0.4 };
+    resolvePlayerSurfaceMovement(posStopL, 'ground', -4.1, obstacles.underClearZ - 0.5, WORLD_CONFIG, obstacles);
+    expect(posStopL.z).toBeLessThanOrEqual(obstacles.underClearZ - PLAYER_RADIUS + 0.01);
   });
 
   it('erlaubt weiterhin sauberes frontales Betreten der Rolltreppen im EG & OG', () => {
@@ -478,5 +485,45 @@ describe('collision hitboxes – Rolltreppen-EG-Abdichtung & gedrehte Truck-OBB'
     resolvePlayerSurfaceMovement(alongWestWall, 'ground', -12.7, -30.5, WORLD_CONFIG, obstacles);
     expect(alongWestWall.x).toBeGreaterThan(-13.0);
     expect(alongWestWall.z).toBeGreaterThanOrEqual(WORLD_CONFIG.secretPassage.minZ - 0.01);
+  });
+
+  it('sperrt die Rolltreppen im EG bei escalatorRepair: 0 und öffnet sie ab escalatorRepair: 1', () => {
+    const blockedPos = { x: 4.1, y: 0, z: WORLD_CONFIG.rampStartZ - 0.25 };
+    const blockedSurf = resolvePlayerSurfaceMovement(
+      blockedPos,
+      'ground',
+      4.1,
+      WORLD_CONFIG.rampStartZ + 1.4,
+      WORLD_CONFIG,
+      obstacles,
+      { permUpgrades: { escalatorRepair: 0 } },
+    );
+    expect(blockedSurf).toBe('ground');
+    expect(blockedPos.z).toBeGreaterThanOrEqual(WORLD_CONFIG.rampStartZ + 0.85);
+
+    const openPos = { x: 4.1, y: 0, z: WORLD_CONFIG.rampStartZ - 0.25 };
+    const openSurf = resolvePlayerSurfaceMovement(
+      openPos,
+      'ground',
+      4.1,
+      WORLD_CONFIG.rampStartZ + 0.4,
+      WORLD_CONFIG,
+      obstacles,
+      { permUpgrades: { escalatorRepair: 1 } },
+    );
+    expect(openSurf).toBe('rightRamp');
+  });
+
+  it('hält Einkaufswagen/Hubwagen per Front-Hitbox sauber vor dem Einwurf-Trichter', () => {
+    const f = WORLD_CONFIG.funnelObstacle;
+    const startZ = f.maxZ + 1.0; // Wagen (offset 0.82) ragt sonst in den Trichter
+    const pos = { x: 0, y: 0, z: startZ };
+    resolvePlayerSurfaceMovement(pos, 'ground', 0, startZ + 0.5, WORLD_CONFIG, obstacles, {
+      permUpgrades: { conveyorEG: 1, moneyTrolley: 1 },
+      carryingVehicle: true,
+      yaw: 0, // Blick Richtung -Z (auf den Trichter)
+    });
+    const frontZ = pos.z - 0.82;
+    expect(frontZ).toBeGreaterThanOrEqual(f.maxZ + 0.42 - 0.01);
   });
 });

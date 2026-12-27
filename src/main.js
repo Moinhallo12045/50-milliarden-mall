@@ -27,14 +27,18 @@ import {
   SHOP_AUTO_STAGE_DEFS,
   formatAmountNumber,
   formatInteger,
+  getActiveCarrierType,
   getAutomationStats,
   getEffectiveBillTier,
+  getEffectiveCarryCapacity,
   getFlashSaleConfig,
   getGoldCaseConfig,
   getMaxCapacity,
   getShopById,
+  getSprintMultiplier,
   getTotalBotCount,
   getTurboConfig,
+  getWalkSpeed,
   isShopUnlocked,
 } from './economy.js';
 import {
@@ -53,7 +57,7 @@ import { createVirtualCursor } from './virtualCursor.js';
 import { SHOP_LAYOUTS, TRUCK_CRASH_IMPACT_T, WORLD_CONFIG, buildMallWorld } from './world.js';
 
 const INTRO_DURATION = 4.9;
-const BUSTED_DURATION = 1.85;
+const BUSTED_DURATION = 1.05;
 
 const canvas = document.getElementById('game-canvas');
 
@@ -195,14 +199,19 @@ const world = buildMallWorld(scene);
 world.syncPermUpgrades(gameState.meta.permUpgrades);
 const automation = createAutomationSystem(scene);
 automation.carveGroundFloor(world.groundFloor);
-const player = createPlayerController(camera);
+const player = createPlayerController(camera, scene);
 player.setMouseSensitivity(gameState.meta.mouseSensitivity);
 const bots = createBotManager(scene);
 const npcs = createNPCManager(scene);
 
 let activeZone = null;
 let activeAction = null;
+let bufferDepositCooldown = 0;
+let lastPhoneAnimTs = 0;
+let phoneAnimActive = false;
 let lastCountdownWhole = 999;
+let escalatorHintCooldown = 0;
+let policeReinforcementNotified = 0;
 let particleSpawnAccum = 0;
 let spendPopupAccum = 0;
 let spendPopupTimer = 0;
@@ -659,28 +668,39 @@ function finishBustedSequence() {
   if (gameState.phase !== 'busted') return;
   camera.fov = 72;
   camera.updateProjectionMatrix();
-  gameState.setPhase('prestige');
+  gameState.finishRunToPrestige('police');
   ui.syncPhase();
   maybeStartSkilltreeTour();
   syncCaptureMode();
   markStaticSceneDirty();
 }
 
-function handleRunExpired() {
+function startPoliceChase() {
+  gameState.startPoliceChase();
+  audio.playPoliceSiren();
+  policeReinforcementNotified = 0;
+  ui.showToast(
+    '🚨 POLIZEI STÜRMT DIE MALL! Lauf weg – du kannst weiter ausgeben, bis sie dich erwischen!',
+    '#b91c1c',
+  );
+  ui.syncPhase();
+}
+
+function handlePlayerCaught(officer = null) {
+  if (gameState.phase !== 'playing') return;
   flushSpendPopup(true);
   audio.playPoliceSiren();
   player.clearKeys();
   player.setHandVisible(false);
 
-  // Startet die kurze, überspringbare Polizei-Zugriffs-Sequenz (~1,85 s) vor der Abrechnung
   camera.getWorldDirection(bustedDirScratch);
   bustedLookFrom.copy(camera.position).addScaledVector(bustedDirScratch, 4.0);
-  const leadTarget = npcs.beginPoliceBust(player.pos, player.yaw, handleNpcBubbleCallback);
+  const leadTarget = npcs.beginPoliceBust(player.pos, player.yaw, handleNpcBubbleCallback, officer);
   bustedLookTarget.copy(leadTarget);
   bustedTimer = 0;
 
   gameState.setPhase('busted');
-  ui.setCutsceneCaption('🚨 POLIZEI-ZUGRIFF! „Hände hoch – die Zeit ist abgelaufen!“');
+  ui.setCutsceneCaption('🚨 ERWISCHT! „Hände hoch – der Run ist vorbei!“');
   ui.syncPhase();
   syncCaptureMode();
 }
@@ -704,6 +724,8 @@ function prepareRunWorld() {
   bots.syncCount(getTotalBotCount(gameState.meta.permUpgrades), gameState.meta.botNames);
   bots.resetAllBots();
   lastCountdownWhole = Math.ceil(gameState.run.timeRemaining);
+  escalatorHintCooldown = 0;
+  policeReinforcementNotified = 0;
   activeZone = null;
   activeAction = null;
   touchAutoInteractZone = null;
@@ -876,6 +898,11 @@ function returnToMainMenu() {
 
 function openUpgradesModal() {
   if (gameState.phase !== 'playing') return;
+  if (gameState.run?.policeChaseActive) {
+    audio.playError();
+    ui.showToast('🚨 Polizei verfolgt dich – keine Zeit für Menüs!', '#b91c1c');
+    return;
+  }
   if (!canAccessRunUpgrades()) {
     audio.playError();
     terminalGuideTimer = 8.0;
@@ -885,10 +912,19 @@ function openUpgradesModal() {
     );
     return;
   }
+  const viaMobileBanking =
+    activeZone?.type !== 'terminal' && (gameState.meta.permUpgrades.mobileBanking ?? 0) >= 1;
   player.clearKeys();
   gameState.save();
   gameState.setSkilltreeContext('terminal');
   gameState.setPhase('upgrades');
+  document.activeElement?.blur?.();
+  if (viaMobileBanking) {
+    player.setPhoneOverlayActive(true);
+    phoneAnimActive = true;
+    lastPhoneAnimTs = performance.now();
+    staticSceneDirty = true;
+  }
   ui.syncPhase();
   maybeStartSkilltreeTour();
   syncCaptureMode();
@@ -896,13 +932,22 @@ function openUpgradesModal() {
 
 function closeUpgradesModal({ fromKeyboard = false } = {}) {
   if (gameState.phase !== 'upgrades') return;
+  player.setPhoneOverlayActive(false);
+  phoneAnimActive = true;
+  lastPhoneAnimTs = performance.now();
   resumePlaying({ fromKeyboard });
 }
 
 function openSlotmachineModal() {
   if (gameState.phase !== 'playing') return;
+  if (gameState.run?.policeChaseActive) {
+    audio.playError();
+    ui.showToast('🚨 Polizei verfolgt dich – keine Zeit für Menüs!', '#b91c1c');
+    return;
+  }
   player.clearKeys();
   gameState.setPhase('slotmachine');
+  document.activeElement?.blur?.();
   ui.syncPhase();
   syncCaptureMode();
 }
@@ -918,9 +963,15 @@ function closeSlotmachineModal({ fromKeyboard = false } = {}) {
 
 function openSecretDealModal() {
   if (gameState.phase !== 'playing') return;
+  if (gameState.run?.policeChaseActive) {
+    audio.playError();
+    ui.showToast('🚨 Polizei verfolgt dich – keine Zeit für Menüs!', '#b91c1c');
+    return;
+  }
   player.clearKeys();
   gameState.save();
   gameState.setPhase('secretDeal');
+  document.activeElement?.blur?.();
   ui.syncPhase();
   syncCaptureMode();
 }
@@ -947,10 +998,16 @@ function handleSignSecretDeal() {
 }
 
 function openCollectionModal() {
+  if (gameState.phase === 'playing' && gameState.run?.policeChaseActive) {
+    audio.playError();
+    ui.showToast('🚨 Polizei verfolgt dich – keine Zeit für Menüs!', '#b91c1c');
+    return;
+  }
   if (gameState.phase === 'playing') {
     player.clearKeys();
     gameState.save();
   }
+  document.activeElement?.blur?.();
   ui.openCollection();
   syncCaptureMode();
   markStaticSceneDirty();
@@ -1039,6 +1096,8 @@ function showUpgradeBoughtToast(upgradeId, newLevel, boughtCount = 1) {
   if (!def) return;
   if (upgradeId === 'conveyorEG' && newLevel === 1 && boughtCount === 1) {
     ui.showToast('Freigeschaltet: EG-Einwurf-Trichter inkl. Kiosk-Band!', '#14422f');
+  } else if (upgradeId === 'escalatorRepair') {
+    ui.showToast('🛠️ Rolltreppen repariert – das 1. Obergeschoss ist jetzt offen!', '#14422f');
   } else if (upgradeId === 'moneyElevator') {
     ui.showToast('Freigeschaltet: 1.-OG-Geld-Aufzug (OG in „Laden-Logistik“)!', '#14422f');
   } else if (upgradeId === 'fullAutomation') {
@@ -1218,6 +1277,125 @@ const touchNdc = new THREE.Vector2();
 const touchTestCenter = new THREE.Vector3();
 const touchTestVec = new THREE.Vector3();
 
+const CARRIER_LABELS = {
+  basket: 'Einkaufskorb',
+  trolley: 'Einkaufswagen',
+  forklift: 'Hubwagen',
+};
+
+function isNearParkedCarrier(maxDist = 2.8) {
+  const parked = gameState.run?.parkedCarrier;
+  if (!parked) return false;
+  if (Math.abs(player.pos.y - parked.y) > 1.8) return false;
+  return Math.hypot(player.pos.x - parked.x, player.pos.z - parked.z) <= maxDist;
+}
+
+function toggleCarrierPark() {
+  if (gameState.phase !== 'playing') return;
+  const parked = gameState.run?.parkedCarrier;
+  if (parked) {
+    if (!isNearParkedCarrier(2.8)) {
+      const lbl = CARRIER_LABELS[parked.type] ?? 'Träger';
+      ui.showToast(`Gehe näher an deinen abgestellten ${lbl} heran ([E]).`, '#b8892e');
+      return;
+    }
+    const res = gameState.pickupParkedCarrier();
+    if (res.ok) {
+      const lbl = CARRIER_LABELS[res.type] ?? 'Träger';
+      audio.playCashPickup(0.75);
+      ui.showToast(
+        res.cashRecovered > 0.01
+          ? `🛒 ${lbl} aufgenommen (+${formatAmountNumber(res.cashRecovered)} HT)`
+          : `🛒 ${lbl} aufgenommen`,
+        '#14422f',
+      );
+    }
+    return;
+  }
+
+  const activeCarrier = getActiveCarrierType(gameState.meta.permUpgrades);
+  if (!activeCarrier) {
+    ui.showToast('Noch kein Korb, Einkaufswagen oder Hubwagen zum Abstellen freigeschaltet.', '#b8892e');
+    return;
+  }
+  if (player.surface === 'leftRamp' || player.surface === 'rightRamp') {
+    ui.showToast('Auf der Rolltreppe kannst du nichts abstellen.', '#b8892e');
+    return;
+  }
+  const offset = activeCarrier === 'forklift' ? 0.94 : activeCarrier === 'trolley' ? 0.88 : 0.72;
+  const px = player.pos.x - Math.sin(player.yaw) * offset;
+  const pz = player.pos.z - Math.cos(player.yaw) * offset;
+  const res = gameState.parkCarrier({
+    type: activeCarrier,
+    x: px,
+    y: player.pos.y,
+    z: pz,
+    yaw: player.yaw,
+    floor: player.floor,
+  });
+  if (res.ok) {
+    const lbl = CARRIER_LABELS[res.type] ?? 'Träger';
+    audio.playButtonClick?.();
+    ui.showToast(
+      res.cashStored > 0.01
+        ? `🅿️ ${lbl} abgestellt (${formatAmountNumber(res.cashStored)} HT bleiben drin) – [E] zum Aufnehmen`
+        : `🅿️ ${lbl} abgestellt – [E] zum Aufnehmen`,
+      '#14422f',
+    );
+  }
+}
+
+function performBufferDeposit(shop, layout) {
+  if (!shop || !layout) return false;
+  const res = gameState.depositCashToShopBuffer(shop.id);
+  if (res.deposited <= 0.001) {
+    if (res.bufferFull) {
+      ui.showToast(`📦 Pufferkiste bei ${shop.shortName} ist voll!`, '#b8892e');
+    } else if ((gameState.run.carriedCash ?? 0) <= 0.01) {
+      ui.showToast('Kein Bargeld dabei – hol dir Nachschub am Transporter!', '#b8892e');
+    }
+    return false;
+  }
+  activeAction = 'spend';
+  player.triggerBasketPour();
+  audio.playCashSpend(shop.tier);
+  const effectiveBillTier = getEffectiveBillTier(gameState.meta.permUpgrades);
+  player.getHandWorldPosition(handWorldPos);
+  const bufferBox = WORLD_CONFIG.shopAutomationObstacles?.[shop.id]?.bufferBox;
+  if (bufferBox) {
+    bufferOriginScratch.set(
+      (bufferBox.minX + bufferBox.maxX) * 0.5,
+      layout.y + 0.65,
+      (bufferBox.minZ + bufferBox.maxZ) * 0.5,
+    );
+    world.cashParticles.spawn(handWorldPos, bufferOriginScratch, effectiveBillTier, 8);
+  }
+  scratchPopupPos.set(
+    bufferBox ? (bufferBox.minX + bufferBox.maxX) * 0.5 : layout.bufferZoneX ?? layout.zoneX,
+    layout.y + 1.25,
+    bufferBox ? (bufferBox.minZ + bufferBox.maxZ) * 0.5 : layout.bufferZoneZ ?? layout.zoneZ,
+  );
+  ui.spawnFloatingText(
+    scratchPopupPos,
+    `+${formatAmountNumber(res.deposited)}`,
+    '#f59e0b',
+    false,
+    true,
+  );
+  if (res.bufferFull) {
+    ui.showToast(
+      `📦 ${formatAmountNumber(res.deposited)} HT in ${shop.shortName}-Puffer gekippt (jetzt voll).`,
+      '#14422f',
+    );
+  } else {
+    ui.showToast(
+      `📦 ${formatAmountNumber(res.deposited)} HT in ${shop.shortName}-Puffer gekippt!`,
+      '#14422f',
+    );
+  }
+  return true;
+}
+
 function triggerZoneTapAction(zone) {
   if (!zone) return false;
   if (zone.type === 'terminal') {
@@ -1236,13 +1414,21 @@ function triggerZoneTapAction(zone) {
     return true;
   }
   if (zone.type === 'pickup') {
-    const maxCap = getMaxCapacity(gameState.meta.permUpgrades);
+    const maxCap = getEffectiveCarryCapacity(
+      gameState.meta.permUpgrades,
+      gameState.run.parkedCarrier?.type ?? null,
+    );
     if (gameState.run.carriedCash >= maxCap - 0.01) {
       touchAutoInteractZone = null;
       ui.showToast('Hände voll – tippe einen Laden an, um auszugeben!', '#14422f');
       return true;
     }
     touchAutoInteractZone = touchAutoInteractZone === 'pickup' ? null : 'pickup';
+    return true;
+  }
+  if (zone.type === 'shopBuffer' && zone.shop) {
+    touchAutoInteractZone = null;
+    performBufferDeposit(zone.shop, zone.layout);
     return true;
   }
   if (zone.type === 'shop' && zone.shop) {
@@ -1509,6 +1695,7 @@ function triggerEarlyPrestige() {
 
 function continueEndless() {
   gameState.continueEndlessAfterVictory();
+  npcs.resetPolice();
   player.setHandVisible(true);
   ui.syncPhase();
   ui.showToast('Endlos-Modus aktiv – kein Polizei-Limit, brich deinen Rekord!', '#b8892e');
@@ -1981,6 +2168,9 @@ window.addEventListener('keydown', (e) => {
     case 'returnToMainMenu':
       returnToMainMenu();
       return;
+    case 'toggleCarrierPark':
+      toggleCarrierPark();
+      return;
     case 'activateTurbo':
       triggerTurboAction();
       return;
@@ -2180,6 +2370,7 @@ function handleNpcBubbleCallback(worldPos, text, color, isSpeech) {
 // MAIN GAME LOOP & ECHTE CRASH-INTRO-CUTSCENE
 // =========================================================================
 const handWorldPos = new THREE.Vector3();
+const bufferOriginScratch = new THREE.Vector3();
 const camPosA = new THREE.Vector3();
 const camPosB = new THREE.Vector3();
 const camLookA = new THREE.Vector3();
@@ -2319,14 +2510,20 @@ function tick(now = performance.now()) {
     staticSceneDirty = true;
   }
 
-  // Im Pause-/Upgrade-/Skilltree-/Einstellungs-Menü: nur 1× statisch rendern, danach 0 % GPU-Last!
+  // Im Pause-/Upgrade-/Skilltree-/Einstellungs-Menü: nur 1× statisch rendern (Ausnahme: laufende Smartphone-Hochheb-Animation), danach 0 % GPU-Last!
   if (isStaticMenuPhase) {
+    if (phoneAnimActive && phase === 'upgrades') {
+      const animDt = Math.min(0.05, Math.max(0.001, (now - (lastPhoneAnimTs || now)) / 1000));
+      lastPhoneAnimTs = now;
+      phoneAnimActive = player.updatePhoneAnimation(animDt);
+      staticSceneDirty = true;
+    }
     if (staticSceneDirty) {
       staticSceneDirty = false;
       ui.updateFloatingTexts(0, camera);
       ui.updateEventArrow(null);
       syncCaptureMode();
-      renderFrame({ forceShadow: true });
+      renderFrame({ forceShadow: !phoneAnimActive });
     }
     framePacer.reset(now);
     return;
@@ -2375,15 +2572,11 @@ function tick(now = performance.now()) {
   if (phase === 'playing') {
     // 1. Timer & Buff-Countdown
     const timerRes = gameState.tickTimer(dt);
-    if (timerRes.expired) {
-      handleRunExpired();
-      world.update(dt, 0, null, { upgradeAffordable: false, bustedMode: true });
-      ui.updateFloatingTexts(dt, camera);
-      renderFrame();
-      return;
+    if (timerRes.chaseStarted) {
+      startPoliceChase();
     }
 
-    if (!gameState.run.endlessContinued && gameState.run.timeRemaining <= 15) {
+    if (!gameState.run.endlessContinued && !gameState.run.policeChaseActive && gameState.run.timeRemaining <= 15) {
       const wholeSec = Math.ceil(gameState.run.timeRemaining);
       if (wholeSec < lastCountdownWhole && wholeSec > 0) {
         lastCountdownWhole = wholeSec;
@@ -2400,19 +2593,51 @@ function tick(now = performance.now()) {
     }
 
     // 2. Spielerbewegung & Zonenerkennung
-    const maxCap = getMaxCapacity(gameState.meta.permUpgrades);
+    const fullMaxCap = getMaxCapacity(gameState.meta.permUpgrades);
+    const maxCap = getEffectiveCarryCapacity(
+      gameState.meta.permUpgrades,
+      gameState.run.parkedCarrier?.type ?? null,
+    );
     const effectiveBillTier = getEffectiveBillTier(gameState.meta.permUpgrades);
     const moveBuffs = gameState.getBuffs();
+    bufferDepositCooldown = Math.max(0, bufferDepositCooldown - dt);
+    if (phoneAnimActive) {
+      phoneAnimActive = player.updatePhoneAnimation(dt);
+    }
     activeZone = player.update(dt, {
       permUpgrades: gameState.meta.permUpgrades,
       buffs: moveBuffs,
       billSizeLevel: effectiveBillTier,
       carriedCash: gameState.run.carriedCash,
       maxCapacity: maxCap,
+      fullMaxCapacity: fullMaxCap,
       activeAction,
       shopAutomation: gameState.meta.shopAutomation,
       unlockedShopIds: gameState.run.unlockedShopIds,
+      parkedCarrier: gameState.run.parkedCarrier,
     });
+
+    escalatorHintCooldown = Math.max(0, escalatorHintCooldown - dt);
+    if (
+      (gameState.meta.permUpgrades.escalatorRepair ?? 0) < 1 &&
+      player.floor === 1 &&
+      escalatorHintCooldown <= 0
+    ) {
+      const barrierZ = WORLD_CONFIG.rampStartZ + 0.85;
+      const inLeft =
+        player.pos.x >= WORLD_CONFIG.leftRampX.min - 0.45 &&
+        player.pos.x <= WORLD_CONFIG.leftRampX.max + 0.45;
+      const inRight =
+        player.pos.x >= WORLD_CONFIG.rightRampX.min - 0.45 &&
+        player.pos.x <= WORLD_CONFIG.rightRampX.max + 0.45;
+      if ((inLeft || inRight) && Math.abs(player.pos.z - barrierZ) < 0.75) {
+        escalatorHintCooldown = 4.5;
+        ui.showToast(
+          '🚧 Rolltreppen außer Betrieb – erst im Skilltree reparieren (nach allen 4 EG-Läden)!',
+          '#b8892e',
+        );
+      }
+    }
 
     // 2a. Versteckte Mall-Akten einsammeln (öffnen sich direkt als lesbares Pause-Dokument!)
     const hitRelic = world.checkRelicPickup(player.pos, gameState.meta.foundRelics);
@@ -2553,6 +2778,11 @@ function tick(now = performance.now()) {
         if (gameState.run.carriedCash >= maxCap - 0.01 && touchAutoInteractZone === 'pickup') {
           touchAutoInteractZone = null;
         }
+      } else if (activeZone.type === 'shopBuffer') {
+        if (player.isInteracting && bufferDepositCooldown <= 0) {
+          performBufferDeposit(activeZone.shop, activeZone.layout);
+          bufferDepositCooldown = 0.45;
+        }
       } else if (activeZone.type === 'shop') {
         const { shop, layout } = activeZone;
         const hasCashOrBuffer =
@@ -2576,13 +2806,49 @@ function tick(now = performance.now()) {
             particleSpawnAccum += dt;
             if (particleSpawnAccum >= 0.075) {
               particleSpawnAccum = 0;
-              player.getHandWorldPosition(handWorldPos);
-              world.cashParticles.spawn(
-                handWorldPos,
-                layout.counterTarget,
-                effectiveBillTier,
-                2,
-              );
+              const spentFromBuffer = res.spentFromBuffer ?? 0;
+              const spentFromHand = Math.max(0, res.spent - spentFromBuffer);
+              const bufferBox = WORLD_CONFIG.shopAutomationObstacles?.[shop.id]?.bufferBox;
+              const hasBufferOrigin = Boolean(bufferBox);
+              if (hasBufferOrigin) {
+                bufferOriginScratch.set(
+                  (bufferBox.minX + bufferBox.maxX) * 0.5,
+                  layout.y + 0.95,
+                  (bufferBox.minZ + bufferBox.maxZ) * 0.5,
+                );
+              }
+              if (spentFromBuffer > 0.0001 && spentFromHand > 0.0001) {
+                if (hasBufferOrigin) {
+                  world.cashParticles.spawn(
+                    bufferOriginScratch,
+                    layout.counterTarget,
+                    effectiveBillTier,
+                    1,
+                  );
+                }
+                player.getHandWorldPosition(handWorldPos);
+                world.cashParticles.spawn(
+                  handWorldPos,
+                  layout.counterTarget,
+                  effectiveBillTier,
+                  1,
+                );
+              } else if (spentFromBuffer > 0.0001 && hasBufferOrigin) {
+                world.cashParticles.spawn(
+                  bufferOriginScratch,
+                  layout.counterTarget,
+                  effectiveBillTier,
+                  2,
+                );
+              } else if (spentFromHand > 0.0001) {
+                player.getHandWorldPosition(handWorldPos);
+                world.cashParticles.spawn(
+                  handWorldPos,
+                  layout.counterTarget,
+                  effectiveBillTier,
+                  2,
+                );
+              }
             }
             if (res.flashSaleClaimed) {
               if (res.flashSaleBonusKK > 0) {
@@ -2681,12 +2947,32 @@ function tick(now = performance.now()) {
     const remainingRatio = Math.max(0, 1 - (gameState.run.runSpent + gameState.run.carriedCash) / GOAL_AMOUNT);
     world.updateTruckCashVisual(remainingRatio);
 
-    // 6. Ambient Mall-NPCs (Polizei erst ab 16 s — im Endlos-Modus nie!)
-    const effectivePoliceTimer = gameState.run.endlessContinued ? 999 : gameState.run.timeRemaining;
+    // 6. Ambient Mall-NPCs (Polizei erst ab 16 s; aktive Verfolgung bei timeRemaining <= 0 — im Endlos-Modus nie!)
+    const effectivePoliceTimer = gameState.run.endlessContinued
+      ? 999
+      : gameState.run.policeChaseActive
+        ? 0
+        : gameState.run.timeRemaining;
+    const playerSprintSpeed =
+      getWalkSpeed(gameState.meta.permUpgrades, buffs) *
+      getSprintMultiplier(gameState.meta.permUpgrades);
     npcs.update(dt, {
       playerPos: player.pos,
       timeRemaining: effectivePoliceTimer,
       onBubble: handleNpcBubbleCallback,
+      policeChaseActive: Boolean(gameState.run.policeChaseActive),
+      policeChaseElapsed: gameState.run.policeChaseElapsed ?? 0,
+      playerSprintSpeed,
+      escalatorsRepaired: (gameState.meta.permUpgrades.escalatorRepair ?? 0) >= 1,
+      onPoliceCaught: handlePlayerCaught,
+      onPoliceReinforcement: (count) => {
+        gameState.run.policeReinforcementCount = count;
+        if (count > policeReinforcementNotified) {
+          policeReinforcementNotified = count;
+          audio.playPoliceSiren();
+          ui.showToast(`🚨 Verstärkung trifft ein! (${count} Polizisten in der Mall)`, '#b91c1c');
+        }
+      },
     });
 
     // 7. HUD (liefert `anyAffordable` ohne doppelte Schleife), Event-Pfeil, Floating Popups & World
@@ -2694,6 +2980,7 @@ function tick(now = performance.now()) {
       floor: player.floor,
       activeZone,
       activeAction,
+      nearParkedCarrier: isNearParkedCarrier(2.8),
       liveSpendPerSec: getLiveSpendPerSec(),
       precomputedBuffs: buffs,
       precomputedAutoStats: autoStats,
@@ -2701,6 +2988,10 @@ function tick(now = performance.now()) {
     world.update(dt, effectivePoliceTimer, activeZone?.id ?? null, {
       upgradeAffordable,
       secretDealReady: gameState.canSignSecretDeal().ok,
+      bustedMode: Boolean(gameState.run.policeChaseActive),
+      activeZoneType: activeZone?.type ?? null,
+      shopAutomation: gameState.meta.shopAutomation,
+      permUpgrades: gameState.meta.permUpgrades,
       onPoliceAudio: handlePoliceAudioCallback,
     });
     ui.updateFloatingTexts(dt, camera);
@@ -2710,8 +3001,8 @@ function tick(now = performance.now()) {
   const policeMoving =
     phase === 'playing' &&
     !gameState.run.endlessContinued &&
-    gameState.run.timeRemaining <= 16.5 &&
-    gameState.run.timeRemaining >= 9.5;
+    (gameState.run.policeChaseActive ||
+      (gameState.run.timeRemaining <= 16.5 && gameState.run.timeRemaining >= 9.5));
   renderFrame({ dynamicShadow: policeMoving });
 }
 

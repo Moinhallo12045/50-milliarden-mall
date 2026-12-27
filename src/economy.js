@@ -167,8 +167,15 @@ export const BOT_ROLES = {
 export const BOT_ROLE_IDS = Object.keys(BOT_ROLES);
 export const DEFAULT_BOT_ROLES = DEFAULT_BOT_NAMES.map(() => 'allrounder');
 
-export function selectBotTargetShop(roleId, runSpent, activeFlashSaleShopId = null) {
-  const unlocked = SHOPS.filter((s) => isShopUnlocked(s, runSpent));
+export function selectBotTargetShop(
+  roleId,
+  runSpent,
+  activeFlashSaleShopId = null,
+  escalatorsRepaired = true,
+) {
+  const unlocked = SHOPS.filter(
+    (s) => isShopUnlocked(s, runSpent) && (escalatorsRepaired || s.floor === 1),
+  );
   if (unlocked.length === 0) return SHOPS[0];
 
   if (roleId === 'flashHunter' && activeFlashSaleShopId) {
@@ -194,8 +201,11 @@ export function selectCashierTargetShop(
   shopBuffers = null,
   shopAutomation = null,
   activeFlashSaleShopId = null,
+  escalatorsRepaired = true,
 ) {
-  const unlocked = SHOPS.filter((s) => isShopUnlocked(s, runSpent));
+  const unlocked = SHOPS.filter(
+    (s) => isShopUnlocked(s, runSpent) && (escalatorsRepaired || s.floor === 1),
+  );
   if (unlocked.length === 0) return SHOPS[0];
 
   if (activeFlashSaleShopId) {
@@ -627,6 +637,9 @@ export const SKILL_BRANCHES = {
   },
 };
 
+export const EG_SHOP_IDS = ['kiosk', 'sneaker', 'electronics', 'gucci'];
+export const OG_SHOP_IDS = ['supercar', 'island', 'space'];
+
 export const SYNERGY_NODE_IDS = [
   'synMagnetCash',
   'synTurboRush',
@@ -635,9 +648,9 @@ export const SYNERGY_NODE_IDS = [
 ];
 
 /**
- * Tiefer Skilltree (38 Knoten über 4 Äste + 4 goldene Synergie-Brücken, 4–5 Tiefenstufen, max. Lv. 1–5):
- * - 4 Einstiegs-Knoten am Kern (Cashback), knackiges Pacing, verzweigte Spezial-Pfade,
- *   4 Endgame-Meilensteine (Keystones) und 4 Ast-übergreifende Synergie-Knoten (`parentIds`).
+ * Tiefer Skilltree (41 Knoten über 4 Äste + 4 goldene Synergie-Brücken, 4–5 Tiefenstufen, max. Lv. 1–5):
+ * - 4 Einstiegs-Knoten am Kern (Cashback), sequenzielle Ketten (`maxLevel - 1`), verzweigte Spezial-Pfade,
+ *   4 Endgame-Meilensteine (Keystones), `escalatorRepair` für das 1. OG und 4 Synergie-Knoten (`parentIds`).
  */
 export const PERM_UPGRADES = {
   // =========================================================================
@@ -691,6 +704,23 @@ export const PERM_UPGRADES = {
     factor: 1.0,
     maxLevel: 1,
   },
+  escalatorRepair: {
+    id: 'escalatorRepair',
+    name: 'Rolltreppen-Reparatur',
+    shortName: '1. OG öffnen',
+    icon: '🛠️',
+    currency: 'kronkorken',
+    branch: 'comfort',
+    tier: 3,
+    parentId: 'autoInteract',
+    requiresAllEgShops: true,
+    x: 452,
+    y: 176,
+    effectLabel: 'Repariert beide Rolltreppen und schaltet das komplette 1. Obergeschoss frei',
+    baseCost: 35,
+    factor: 1.0,
+    maxLevel: 1,
+  },
   escalatorExpress: {
     id: 'escalatorExpress',
     name: 'Rolltreppen-Express',
@@ -699,9 +729,9 @@ export const PERM_UPGRADES = {
     currency: 'kronkorken',
     branch: 'comfort',
     tier: 4,
-    parentId: 'mobileBanking',
+    parentId: 'escalatorRepair',
     x: 276,
-    y: 96,
+    y: 176,
     effectLabel: '+65 % Rolltreppen-Schub zwischen EG & OG sowie +18 % Lauftempo',
     baseCost: 11,
     factor: 1.0,
@@ -716,6 +746,7 @@ export const PERM_UPGRADES = {
     branch: 'comfort',
     tier: 2,
     parentId: 'speed',
+    requireParentNearMax: true,
     x: 628,
     y: 256,
     effectLabel: '+16 % Lauftempo & +10 % stärkerer [Shift]-Sprint pro Level (max. Lv. 4)',
@@ -748,6 +779,7 @@ export const PERM_UPGRADES = {
     branch: 'comfort',
     tier: 4,
     parentId: 'policeDelay',
+    requireParentNearMax: true,
     x: 276,
     y: 256,
     effectLabel: 'Blockiert die Zufahrt: +55 Sekunden pro Level auf den Polizei-Timer (max. Lv. 3)',
@@ -765,6 +797,7 @@ export const PERM_UPGRADES = {
     tier: 5,
     isKeystone: true,
     parentId: 'trafficJam',
+    requireParentNearMax: true,
     x: 100,
     y: 256,
     effectLabel: 'Endgame-Meilenstein: +60 Sek. Run-Zeit, +38 % Lauftempo & +12 % Sprint-Schub',
@@ -849,6 +882,7 @@ export const PERM_UPGRADES = {
     branch: 'cash',
     tier: 3,
     parentId: 'billSize',
+    requireParentNearMax: true,
     x: 1468,
     y: 182,
     effectLabel: 'Vervierfacht Scheinwert & Aufhebe-Rate (500er → Gold → Diamant → Platin, ×4, max. Lv. 5)',
@@ -866,6 +900,7 @@ export const PERM_UPGRADES = {
     tier: 4,
     isKeystone: true,
     parentId: 'vipBills',
+    requireParentNearMax: true,
     x: 1644,
     y: 182,
     effectLabel: 'Endgame-Meilenstein: ×2 Scheinwert, +50 % Kassier-Tempo & +4 % Extra-Cashback',
@@ -882,6 +917,7 @@ export const PERM_UPGRADES = {
     branch: 'cash',
     tier: 2,
     parentId: 'checkout',
+    requireParentNearMax: true,
     x: 1292,
     y: 268,
     effectLabel: '+40 % Ausgabetempo in allen Läden pro Level (max. Lv. 4)',
@@ -914,6 +950,7 @@ export const PERM_UPGRADES = {
     branch: 'cash',
     tier: 4,
     parentId: 'cashbackCard',
+    requireParentNearMax: true,
     x: 1644,
     y: 268,
     effectLabel: '+80 % Ausgabetempo in allen Läden pro Level (max. Lv. 3)',
@@ -927,9 +964,9 @@ export const PERM_UPGRADES = {
   // =========================================================================
   capacity: {
     id: 'capacity',
-    name: 'Geld-Rucksack',
-    shortName: 'Rucksack',
-    icon: '🎒',
+    name: 'Einkaufskorb',
+    shortName: 'Korb',
+    icon: '🧺',
     currency: 'cashback',
     branch: 'active',
     tier: 1,
@@ -998,6 +1035,7 @@ export const PERM_UPGRADES = {
     branch: 'active',
     tier: 3,
     parentId: 'pickup',
+    requireParentNearMax: true,
     x: 1468,
     y: 468,
     effectLabel: '×2,4 Aufhebe-Tempo pro Level am Geldtransporter (max. Lv. 4)',
@@ -1014,6 +1052,7 @@ export const PERM_UPGRADES = {
     branch: 'active',
     tier: 2,
     parentId: 'capacity',
+    requireParentNearMax: true,
     x: 1292,
     y: 566,
     effectLabel: '×2,1 Tragekapazität pro Level (max. Lv. 4)',
@@ -1030,6 +1069,7 @@ export const PERM_UPGRADES = {
     branch: 'active',
     tier: 3,
     parentId: 'moneyTrolley',
+    requireParentNearMax: true,
     x: 1468,
     y: 566,
     effectLabel: '×3,0 Tragekapazität & ×2,4 Aufhebe-Tempo pro Level (max. Lv. 4)',
@@ -1047,6 +1087,7 @@ export const PERM_UPGRADES = {
     tier: 4,
     isKeystone: true,
     parentId: 'forkliftPallet',
+    requireParentNearMax: true,
     x: 1644,
     y: 566,
     effectLabel: 'Endgame-Meilenstein: ×2,5 Tragekapazität & ×3,0 Aufhebe-Tempo',
@@ -1083,6 +1124,8 @@ export const PERM_UPGRADES = {
     branch: 'automation',
     tier: 2,
     parentId: 'conveyorEG',
+    requiresEscalatorRepair: true,
+    requiresAnyOgShop: true,
     x: 628,
     y: 404,
     effectLabel: 'Aktiviert den Glas-Aufzug & schaltet Stufe 1 (Band) + Stufe 2 (Kaufmaschine) pro OG-Laden frei',
@@ -1164,6 +1207,7 @@ export const PERM_UPGRADES = {
     tier: 5,
     isKeystone: true,
     parentId: 'logisticsCapacity',
+    requireParentNearMax: true,
     x: 100,
     y: 456,
     effectLabel: 'Endgame-Meilenstein: +14 % Vollautomatik-Basis & halbiert Umschaltzeit pro Laden',
@@ -1228,6 +1272,7 @@ export const PERM_UPGRADES = {
     branch: 'automation',
     tier: 3,
     parentId: 'bots',
+    requireParentNearMax: true,
     x: 452,
     y: 610,
     effectLabel: '+2 weitere NPC-Helfer pro Level (erweitert deine Crew von 4 auf bis zu 12 Bots)',
@@ -1351,13 +1396,72 @@ export function getPermUpgradeCost(upgradeId, currentLevel) {
   return getUpgradeCost(def.baseCost, def.factor, currentLevel);
 }
 
-export function isPermUpgradeUnlocked(upgradeId, permUpgrades) {
+export function getVisibleParentLevel(parentId, childId) {
+  const child = PERM_UPGRADES[childId];
+  const parent = PERM_UPGRADES[parentId];
+  if (!child || !parent) return 1;
+  if (child.requireParentNearMax) {
+    return Math.max(1, (parent.maxLevel ?? 1) - 1);
+  }
+  return 1;
+}
+
+export function getRequiredParentLevel(parentId, childId) {
+  const child = PERM_UPGRADES[childId];
+  const parent = PERM_UPGRADES[parentId];
+  if (!child || !parent) return 1;
+  if (child.requireParentNearMax) {
+    return Math.max(1, parent.maxLevel ?? 1);
+  }
+  return 1;
+}
+
+export function isPermUpgradeVisible(upgradeId, permUpgrades, meta = null) {
   const def = PERM_UPGRADES[upgradeId];
   if (!def) return false;
+  // Bereits gekaufte Knoten bleiben immer sichtbar & aktiv (kein Fortschrittsverlust)
   if ((permUpgrades?.[upgradeId] ?? 0) > 0) return true;
   const parents = getSkillParentIds(upgradeId);
-  if (parents.length === 0) return true;
-  return parents.every((pid) => (permUpgrades?.[pid] ?? 0) >= 1);
+  for (const pid of parents) {
+    const visLv = getVisibleParentLevel(pid, upgradeId);
+    if ((permUpgrades?.[pid] ?? 0) < visLv) return false;
+  }
+  if (def.requiresEscalatorRepair && (permUpgrades?.escalatorRepair ?? 0) < 1) {
+    return false;
+  }
+  if (meta && Array.isArray(meta.discoveredShopIds)) {
+    if (def.requiresAllEgShops && !EG_SHOP_IDS.every((sid) => meta.discoveredShopIds.includes(sid))) {
+      return false;
+    }
+    if (def.requiresAnyOgShop && !OG_SHOP_IDS.some((sid) => meta.discoveredShopIds.includes(sid))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function isPermUpgradeUnlocked(upgradeId, permUpgrades, meta = null) {
+  const def = PERM_UPGRADES[upgradeId];
+  if (!def) return false;
+  // Bereits gekaufte Knoten bleiben immer sichtbar & aktiv (kein Fortschrittsverlust)
+  if ((permUpgrades?.[upgradeId] ?? 0) > 0) return true;
+  const parents = getSkillParentIds(upgradeId);
+  for (const pid of parents) {
+    const reqLv = getRequiredParentLevel(pid, upgradeId);
+    if ((permUpgrades?.[pid] ?? 0) < reqLv) return false;
+  }
+  if (def.requiresEscalatorRepair && (permUpgrades?.escalatorRepair ?? 0) < 1) {
+    return false;
+  }
+  if (meta && Array.isArray(meta.discoveredShopIds)) {
+    if (def.requiresAllEgShops && !EG_SHOP_IDS.every((sid) => meta.discoveredShopIds.includes(sid))) {
+      return false;
+    }
+    if (def.requiresAnyOgShop && !OG_SHOP_IDS.some((sid) => meta.discoveredShopIds.includes(sid))) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function getSkillNodeDepth(upgradeId, visited = new Set()) {
@@ -1463,6 +1567,48 @@ export function getMaxCapacity(permUpgrades) {
     palletMult *
     hyperMult *
     getBillValueMultiplier(permUpgrades)
+  );
+}
+
+/**
+ * Liefert den aktuell höchsten freigeschalteten Trage-Träger ('forklift' | 'trolley' | 'basket' | null).
+ */
+export function getActiveCarrierType(permUpgrades) {
+  const p = permUpgrades ?? {};
+  if ((p.forkliftPallet ?? 0) >= 1) return 'forklift';
+  if ((p.moneyTrolley ?? 0) >= 1) return 'trolley';
+  if ((p.capacity ?? 0) >= 1) return 'basket';
+  return null;
+}
+
+/**
+ * Effektive Tragekapazität des Spielers unter Berücksichtigung eines geparkten Trägers.
+ * - Kein geparkter Träger -> volle getMaxCapacity
+ * - Korb geparkt -> ohne Einkaufskorb-Multiplikator (reine Hand-Kapazität)
+ * - Einkaufswagen/Hubwagen geparkt -> ohne Wagen-/Hubwagen-Multiplikator (Hand-/Korb-Kapazität bleibt erhalten)
+ */
+export function getEffectiveCarryCapacity(permUpgrades, parkedCarrierType = null) {
+  if (!parkedCarrierType) {
+    return getMaxCapacity(permUpgrades);
+  }
+  const p = permUpgrades ?? {};
+  const basketMult = parkedCarrierType === 'basket' ? 1 : Math.pow(1.5, p.capacity ?? 0);
+  const trolleyMult =
+    parkedCarrierType === 'trolley' || parkedCarrierType === 'forklift'
+      ? 1
+      : Math.pow(2.1, p.moneyTrolley ?? 0);
+  const palletMult =
+    parkedCarrierType === 'trolley' || parkedCarrierType === 'forklift'
+      ? 1
+      : Math.pow(3.0, p.forkliftPallet ?? 0);
+  const hyperMult = (p.hyperHands ?? 0) >= 1 ? 2.5 : 1;
+  return (
+    BASE_CARRY_CAPACITY *
+    basketMult *
+    trolleyMult *
+    palletMult *
+    hyperMult *
+    getBillValueMultiplier(p)
   );
 }
 

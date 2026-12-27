@@ -45,7 +45,7 @@ export function getAppVersion() {
   if (typeof __APP_VERSION__ === 'string' && __APP_VERSION__.trim()) {
     return __APP_VERSION__.trim();
   }
-  return CREDITS_TOKEN_STATS.appVersion || '3.14.0';
+  return CREDITS_TOKEN_STATS.appVersion || '3.15.0';
 }
 
 /**

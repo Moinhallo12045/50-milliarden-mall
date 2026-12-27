@@ -246,6 +246,8 @@ button.vc-hover:not(:disabled):not(.skill-node),
 /* Klassischer Banknoten-Doppelrahmen */
 .banknote-frame {
   position: relative;
+  border-radius: 18px;
+  corner-shape: squircle;
   background: linear-gradient(180deg, var(--paper) 0%, var(--paper-alt) 100%);
   color: var(--ink);
   border: 2px solid var(--emerald);
@@ -1027,7 +1029,7 @@ kbd {
   background: var(--paper);
   border: 1px solid rgba(20, 66, 47, 0.4);
   border-bottom-width: 2px;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 
 /* Toasts */
@@ -2035,7 +2037,8 @@ kbd {
   width: 142px;
   height: 46px;
   padding: 5px 8px;
-  border-radius: 9px;
+  border-radius: 12px;
+  corner-shape: squircle;
   background: var(--node-bg);
   border: 2px solid var(--node-border-kk);
   color: var(--ink);
@@ -2060,7 +2063,7 @@ kbd {
 }
 
 .skill-node.owned {
-  background: var(--tag-live-bg);
+  background: linear-gradient(var(--tag-live-bg), var(--tag-live-bg)), var(--node-bg);
   border-color: var(--branch-color, var(--emerald));
 }
 
@@ -2082,7 +2085,7 @@ kbd {
 }
 
 .skill-node.currency-cashback.owned {
-  background: var(--tag-brass-bg);
+  background: linear-gradient(var(--tag-brass-bg), var(--tag-brass-bg)), var(--node-bg);
   border-color: var(--brass);
 }
 
@@ -2155,7 +2158,7 @@ kbd {
 }
 
 .skill-node.synergy.owned {
-  background: linear-gradient(135deg, var(--tag-brass-bg) 0%, var(--tag-live-bg) 100%);
+  background: linear-gradient(135deg, var(--tag-brass-bg) 0%, var(--tag-live-bg) 100%), var(--node-bg);
   border-color: var(--brass-bright);
 }
 
@@ -3122,7 +3125,7 @@ kbd {
   display: inline-block;
   width: 9px;
   height: 9px;
-  border-radius: 2px;
+  border-radius: 3px;
   margin-right: 5px;
   border: 1.5px solid currentColor;
   vertical-align: -1px;
@@ -3256,7 +3259,7 @@ kbd {
   color: var(--crimson);
   border: 2px solid var(--crimson);
   padding: 2px 8px;
-  border-radius: 4px;
+  border-radius: 7px;
   transform: rotate(-3deg);
   text-transform: uppercase;
 }
@@ -4234,4 +4237,77 @@ body.touch-active .hud-bottom-center {
   .guide-controls-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* Einheitlicher Squircle-Stil für Karten, Modals, Buttons & Eingabefelder
+   (Kreise 50 % und Pillen 999px bleiben bewusst rund; ältere Browser fallen sauber auf border-radius zurück) */
+.banknote-frame,
+.loading-card,
+.hud-card,
+.howto-card,
+.skilltree-board,
+.skilltree-inspector,
+.skill-node,
+.save-slot-card,
+.shop-log-card,
+.skilltree-tour-card,
+.toast,
+.feedback-status,
+.feedback-msg,
+.insp-parent-jump,
+.btn,
+.modal-tab-btn,
+.shop-stage-btn,
+.slot-bet-btn,
+.crew-role-pill,
+.title-tip-plaque,
+.buff-gold,
+.buff-turbo,
+.buff-sale,
+.buff-spezi,
+input:not([type='range']):not([type='checkbox']):not([type='radio']),
+select,
+textarea {
+  corner-shape: squircle;
+}
+
+.hud-card,
+.save-slot-card,
+.shop-log-card,
+.skilltree-inspector,
+.howto-card,
+.toast {
+  border-radius: 14px;
+}
+
+.loading-card,
+.skilltree-board,
+.skilltree-tour-card {
+  border-radius: 18px;
+}
+
+.btn,
+.modal-tab-btn,
+.shop-stage-btn,
+.slot-bet-btn,
+.crew-role-pill,
+.insp-parent-jump,
+.feedback-status,
+.feedback-msg,
+.buff-gold,
+.buff-turbo,
+.buff-sale,
+.buff-spezi,
+input:not([type='range']):not([type='checkbox']):not([type='radio']),
+select,
+textarea {
+  border-radius: 10px;
+}
+
+.legend-synergy,
+.legend-cashback,
+.legend-kk,
+.legend-keystone {
+  border-radius: 8px;
+  corner-shape: squircle;
 }

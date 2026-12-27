@@ -215,22 +215,17 @@ export function resolveMenuKeyAction({
     return { type: 'closeSubModal', modal: openSubModal, preventDefault: true };
   }
 
-  // Bei offenem Untermenü keine Spiel-Hotkeys durchreichen – Ausnahme: Skilltree-Führung sperrt niemals das Verlassen per [U]/[Tab]/[F]
+  // Bei offenem Untermenü keine Spiel-Hotkeys durchreichen – Ausnahme: Skilltree-Führung sperrt niemals das Verlassen per [U]
   if (openSubModal) {
-    if (openSubModal === 'skilltreeTour' && !repeat) {
-      if (code === 'Tab' || code === 'KeyU') {
-        if (phase === 'upgrades') {
-          return { type: 'closeUpgrades', fromKeyboard: true, preventDefault: code === 'Tab' };
-        }
-        if (phase === 'prestige' && skilltreeContext === 'title') {
-          return { type: 'returnToMainMenu', preventDefault: code === 'Tab' };
-        }
-      }
-      if (code === 'KeyF' && phase === 'upgrades') {
+    if (openSubModal === 'skilltreeTour' && !repeat && code === 'KeyU') {
+      if (phase === 'upgrades') {
         return { type: 'closeUpgrades', fromKeyboard: true, preventDefault: false };
       }
+      if (phase === 'prestige' && skilltreeContext === 'title') {
+        return { type: 'returnToMainMenu', preventDefault: false };
+      }
     }
-    return { type: 'noop', preventDefault: code === 'Tab' };
+    return { type: 'noop', preventDefault: false };
   }
 
   // Intro & Zugriffs-Sequenz überspringen
@@ -248,22 +243,27 @@ export function resolveMenuKeyAction({
     return { type: 'noop', preventDefault: false };
   }
 
-  // Tab / U: Skilltree symmetrisch öffnen & schließen
-  if (code === 'Tab' || code === 'KeyU') {
-    if (repeat) return { type: 'noop', preventDefault: code === 'Tab' };
+  // [U]: Skilltree symmetrisch öffnen & schließen ([Tab] ist frei)
+  if (code === 'KeyU') {
+    if (repeat) return { type: 'noop', preventDefault: false };
     if (phase === 'playing') {
-      return { type: 'openUpgrades', preventDefault: code === 'Tab' };
+      return { type: 'openUpgrades', preventDefault: false };
     }
     if (phase === 'upgrades') {
-      return { type: 'closeUpgrades', fromKeyboard: true, preventDefault: code === 'Tab' };
+      return { type: 'closeUpgrades', fromKeyboard: true, preventDefault: false };
     }
     if (phase === 'prestige' && skilltreeContext === 'title') {
-      return { type: 'returnToMainMenu', preventDefault: code === 'Tab' };
+      return { type: 'returnToMainMenu', preventDefault: false };
     }
-    return { type: 'noop', preventDefault: code === 'Tab' };
+    return { type: 'noop', preventDefault: false };
   }
 
-  // [F]: Symmetrisches Öffnen & Schließen für Terminal, Slotmachine und Geheim-Vertrag
+  // [E]: Korb, Einkaufswagen oder Hubwagen abstellen / wieder aufnehmen
+  if (code === 'KeyE' && !repeat && phase === 'playing') {
+    return { type: 'toggleCarrierPark', preventDefault: false };
+  }
+
+  // [F]: Öffnen am Terminal (Verlassen über [Esc]/[U]) sowie symmetrisch für Slotmachine & Geheim-Vertrag
   if (code === 'KeyF' && !repeat) {
     if (phase === 'playing') {
       if (activeZoneType === 'terminal') {
@@ -275,8 +275,6 @@ export function resolveMenuKeyAction({
       if (activeZoneType === 'secretDeal') {
         return { type: 'openSecretDeal', preventDefault: false };
       }
-    } else if (phase === 'upgrades') {
-      return { type: 'closeUpgrades', fromKeyboard: true, preventDefault: false };
     } else if (phase === 'slotmachine') {
       return { type: 'closeSlotmachine', fromKeyboard: true, preventDefault: false };
     } else if (phase === 'secretDeal') {

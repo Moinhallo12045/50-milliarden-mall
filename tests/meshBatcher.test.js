@@ -242,6 +242,7 @@ describe('scene performance budgets', () => {
     bots.syncCount(12);
 
     let visibleDrawCalls = 0;
+    let visibleTris = 0;
     let shadowCasters = 0;
     let approxTris = 0;
 
@@ -262,12 +263,16 @@ describe('scene performance budgets', () => {
         const count = o.geometry.index
           ? o.geometry.index.count
           : (o.geometry.attributes.position?.count ?? 0);
-        approxTris += (count / 3) * (o.isInstancedMesh ? o.count : 1);
+        const tris = (count / 3) * (o.isInstancedMesh ? o.count : 1);
+        approxTris += tris;
+        if (vis) visibleTris += tris;
       }
     });
 
     expect(visibleDrawCalls).toBeLessThan(900);
-    expect(approxTris).toBeLessThan(250000);
+    expect(visibleTris).toBeLessThan(250000);
+    // Gesamt-Szene inkl. ausgeblendetem 8-Polizisten-Verfolgungs-Pool, Rolltreppen-Absperrungen, Wand-Deko & Ladenschildern
+    expect(approxTris).toBeLessThan(282000);
     expect(shadowCasters).toBeLessThan(70);
   });
 });

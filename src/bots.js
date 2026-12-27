@@ -816,7 +816,13 @@ export function createBotManager(scene) {
       if (shouldStop?.()) break;
       let roleId = crewControlActive ? (botRoles[bot.id] ?? 'allrounder') : 'allrounder';
       if (roleId === 'funnelFeeder' && (permUpgrades?.conveyorEG ?? 0) < 1) roleId = 'allrounder';
-      const preferredShop = selectBotTargetShop(roleId, runSpent, activeFlashSaleShopId);
+      const escalatorsRepaired = (permUpgrades?.escalatorRepair ?? 1) >= 1;
+      const preferredShop = selectBotTargetShop(
+        roleId,
+        runSpent,
+        activeFlashSaleShopId,
+        escalatorsRepaired,
+      );
       const activeShop = bot.targetShop ?? preferredShop;
       const stats = getBotStats(permUpgrades, activeShop, buffs, meta);
       if (bot.mesh.userData.cashStack && bot.mesh.userData.cashStack.material !== bundleMats) {
@@ -872,6 +878,7 @@ export function createBotManager(scene) {
               shopBuffers,
               shopAutomation,
               activeFlashSaleShopId,
+              escalatorsRepaired,
             );
             bot.targetShop = target;
             bot.waypoints = buildSafeShopRouteFromBot(bot, target);
@@ -980,6 +987,7 @@ export function createBotManager(scene) {
             shopBuffers,
             shopAutomation,
             activeFlashSaleShopId,
+            escalatorsRepaired,
           );
           bot.targetShop = target;
           bot.waypoints = buildSafeShopRouteFromBot(bot, target);
@@ -1219,6 +1227,7 @@ export function createBotManager(scene) {
             shopBuffers,
             shopAutomation,
             activeFlashSaleShopId,
+            escalatorsRepaired,
           );
           if (
             nextTarget &&

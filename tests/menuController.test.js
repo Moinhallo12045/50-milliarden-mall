@@ -107,11 +107,17 @@ describe('menuController – deterministische Menü-Navigation & Keybindings', (
     ).toBe(true);
   });
 
-  it('behandelt [F], [Tab] und [U] symmetrisch beim Öffnen & Schließen und überspringt Zugriffs-Sequenz', () => {
+  it('behandelt [U], [F] am Terminal, [E] und andere Tasten korrekt und überspringt Zugriffs-Sequenz', () => {
     expect(
       resolveMenuKeyAction({ code: 'KeyF', phase: 'playing', activeZoneType: 'terminal' }).type,
     ).toBe('openUpgrades');
-    expect(resolveMenuKeyAction({ code: 'KeyF', phase: 'upgrades' }).type).toBe('closeUpgrades');
+    // [F] schließt den Skilltree nicht mehr (Verlassen über [Esc] / [U])
+    expect(resolveMenuKeyAction({ code: 'KeyF', phase: 'upgrades' }).type).toBe('noop');
+    // [Tab] ist komplett frei
+    expect(resolveMenuKeyAction({ code: 'Tab', phase: 'playing' }).type).toBe('gameKey');
+    expect(resolveMenuKeyAction({ code: 'Tab', phase: 'upgrades' }).type).toBe('noop');
+    // [E] stellt Korb/Wagen/Hubwagen ab oder nimmt ihn wieder auf
+    expect(resolveMenuKeyAction({ code: 'KeyE', phase: 'playing' }).type).toBe('toggleCarrierPark');
 
     expect(
       resolveMenuKeyAction({ code: 'KeyF', phase: 'playing', activeZoneType: 'slotmachine' }).type,
@@ -138,7 +144,7 @@ describe('menuController – deterministische Menü-Navigation & Keybindings', (
       resolveMenuKeyAction({ code: 'Escape', phase: 'playing', openSubModal: 'collection' }),
     ).toMatchObject({ type: 'closeSubModal', modal: 'collection', preventDefault: true });
 
-    expect(resolveMenuKeyAction({ code: 'Tab', phase: 'upgrades' }).type).toBe('closeUpgrades');
+    expect(resolveMenuKeyAction({ code: 'Tab', phase: 'upgrades' }).type).toBe('noop');
     expect(resolveMenuKeyAction({ code: 'KeyU', phase: 'upgrades' }).type).toBe('closeUpgrades');
     expect(
       resolveMenuKeyAction({ code: 'KeyU', phase: 'prestige', skilltreeContext: 'title' }).type,
@@ -381,9 +387,9 @@ describe('menuController – deterministische Menü-Navigation & Keybindings', (
         phase: 'upgrades',
         openSubModal: 'firstRunIntro',
       }),
-    ).toMatchObject({ type: 'noop', preventDefault: true });
+    ).toMatchObject({ type: 'noop', preventDefault: false });
 
-    // Die Skilltree-Führung sperrt das Verlassen per U / Tab / F niemals aus!
+    // Die Skilltree-Führung sperrt das Verlassen per [U] niemals aus ([Tab] und [F] bleiben frei/blockiert)
     expect(
       resolveMenuKeyAction({
         code: 'KeyU',
@@ -397,14 +403,14 @@ describe('menuController – deterministische Menü-Navigation & Keybindings', (
         phase: 'upgrades',
         openSubModal: 'skilltreeTour',
       }),
-    ).toMatchObject({ type: 'closeUpgrades', fromKeyboard: true, preventDefault: true });
+    ).toMatchObject({ type: 'noop', preventDefault: false });
     expect(
       resolveMenuKeyAction({
         code: 'KeyF',
         phase: 'upgrades',
         openSubModal: 'skilltreeTour',
       }),
-    ).toMatchObject({ type: 'closeUpgrades', fromKeyboard: true });
+    ).toMatchObject({ type: 'noop' });
     expect(
       resolveMenuKeyAction({
         code: 'KeyU',

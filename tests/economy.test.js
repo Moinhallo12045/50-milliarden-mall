@@ -58,6 +58,7 @@ import {
   getNextLockedShop,
   getPermUpgradeCost,
   getPickupRate,
+  getRequiredParentLevel,
   getRunDuration,
   getShopAutoStageCost,
   getShopAutoStageMaxLevel,
@@ -76,8 +77,10 @@ import {
   getTotalBotCount,
   getTurboConfig,
   getUpgradeCost,
+  getVisibleParentLevel,
   getWalkSpeed,
   isPermUpgradeUnlocked,
+  isPermUpgradeVisible,
   isShopAutoStageUnlocked,
   rollSlotOutcome,
   selectBotTargetShop,
@@ -114,8 +117,8 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
     expect(calculateKronkorken(GOAL_AMOUNT)).toBe(7_071);
   });
 
-  it('defines a deep 4-to-5-tier skilltree (40 nodes = 36 branch + 4 golden synergy bridges, 4 roots, max Lv. <= 5)', () => {
-    expect(PERM_UPGRADE_IDS).toHaveLength(40);
+  it('defines a deep 4-to-5-tier skilltree (41 nodes = 37 branch + 4 golden synergy bridges, 4 roots, max Lv. <= 5)', () => {
+    expect(PERM_UPGRADE_IDS).toHaveLength(41);
     expect(SYNERGY_NODE_IDS).toHaveLength(4);
 
     const roots = PERM_UPGRADE_IDS.filter((id) => getSkillParentIds(id).length === 0);
@@ -155,7 +158,7 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
     expect(getUpgradeCost(50, 2.2, 2)).toBe(242);
   });
 
-  it('guarantees zero node overlaps, zero core overlaps, zero curve pass-throughs & zero line crossings across all 40 nodes & 44 edges', () => {
+  it('guarantees zero node overlaps, zero core overlaps, zero curve pass-throughs & zero line crossings across all 41 nodes & 45 edges', () => {
     const hw = SKILLTREE_STAGE.nodeWidth / 2;
     const hh = SKILLTREE_STAGE.nodeHeight / 2;
     const pad = 8;
@@ -210,7 +213,7 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
         edges.push({ id, parentId: pid, samples });
       }
     }
-    expect(edges).toHaveLength(44);
+    expect(edges).toHaveLength(45);
 
     for (const edge of edges) {
       for (const otherId of PERM_UPGRADE_IDS) {
@@ -534,7 +537,36 @@ describe('economy formulas & deep 38-node skilltree with 4 synergies', () => {
     expect(isPermUpgradeUnlocked('autoInteract', { ...empty, speed: 1 })).toBe(true);
     expect(isPermUpgradeUnlocked('mobileBanking', { ...empty, speed: 1, autoInteract: 1 })).toBe(true);
     expect(isPermUpgradeUnlocked('turboSkill', { ...empty, capacity: 1, pickup: 1 })).toBe(true);
-    expect(isPermUpgradeUnlocked('moneyElevator', { ...empty, conveyorEG: 1 })).toBe(true);
+
+    // Sequenzielles Freischalten: sichtbar ab maxLevel - 1, kaufbar erst bei Vorgänger auf MAX!
+    expect(getVisibleParentLevel('speed', 'sprintShoes')).toBe(3);
+    expect(getRequiredParentLevel('speed', 'sprintShoes')).toBe(4);
+    expect(isPermUpgradeVisible('sprintShoes', { ...empty, speed: 2 })).toBe(false);
+    expect(isPermUpgradeUnlocked('sprintShoes', { ...empty, speed: 2 })).toBe(false);
+    expect(isPermUpgradeVisible('sprintShoes', { ...empty, speed: 3 })).toBe(true);
+    expect(isPermUpgradeUnlocked('sprintShoes', { ...empty, speed: 3 })).toBe(false);
+    expect(isPermUpgradeVisible('sprintShoes', { ...empty, speed: 4 })).toBe(true);
+    expect(isPermUpgradeUnlocked('sprintShoes', { ...empty, speed: 4 })).toBe(true);
+
+    // Bereits gekaufte Knoten bleiben immer sichtbar & aktiv
+    expect(isPermUpgradeVisible('sprintShoes', { ...empty, speed: 0, sprintShoes: 1 })).toBe(true);
+    expect(isPermUpgradeUnlocked('sprintShoes', { ...empty, speed: 0, sprintShoes: 1 })).toBe(true);
+
+    // Rolltreppen-Reparatur erst nach allen 4 EG-Läden; Geld-Aufzug erst nach Reparatur + 1 OG-Laden
+    const egMeta = { discoveredShopIds: ['kiosk', 'sneaker', 'electronics', 'gucci'] };
+    const partialEgMeta = { discoveredShopIds: ['kiosk', 'sneaker', 'electronics'] };
+    const ogMeta = { discoveredShopIds: ['kiosk', 'sneaker', 'electronics', 'gucci', 'supercar'] };
+    expect(isPermUpgradeUnlocked('escalatorRepair', { ...empty, autoInteract: 1 }, partialEgMeta)).toBe(false);
+    expect(isPermUpgradeUnlocked('escalatorRepair', { ...empty, autoInteract: 1 }, egMeta)).toBe(true);
+    expect(isPermUpgradeUnlocked('escalatorExpress', { ...empty, escalatorRepair: 1 })).toBe(true);
+    expect(isPermUpgradeUnlocked('moneyElevator', { ...empty, conveyorEG: 1 }, ogMeta)).toBe(false);
+    expect(isPermUpgradeUnlocked('moneyElevator', { ...empty, conveyorEG: 1, escalatorRepair: 1 }, egMeta)).toBe(false);
+    expect(isPermUpgradeUnlocked('moneyElevator', { ...empty, conveyorEG: 1, escalatorRepair: 1 }, ogMeta)).toBe(true);
+
+    // Bot-/Kassierer-Zielwahl ignoriert OG-Läden, solange Rolltreppen nicht repariert sind
+    const unlockedWithOg = ['kiosk', 'sneaker', 'electronics', 'gucci', 'supercar'];
+    expect(selectBotTargetShop(unlockedWithOg, null, {}, false)?.floor).toBe(1);
+    expect(selectCashierTargetShop(unlockedWithOg, { supercar: 5000, kiosk: 10 }, null, false)?.id).toBe('kiosk');
 
     const invested = calculateTotalInvested({
       ...empty,

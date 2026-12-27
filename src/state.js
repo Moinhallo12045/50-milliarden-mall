@@ -13,6 +13,7 @@ import {
   MALL_PHANTOM_DELAY_BONUS,
   MALL_RELICS,
   MALL_RELIC_IDS,
+  OG_SHOP_IDS,
   PERM_UPGRADES,
   PERM_UPGRADE_IDS,
   POLICE_DELAY_PER_LEVEL,
@@ -36,6 +37,8 @@ import {
   getEffectiveBillTier,
   getFlashSaleConfig,
   getGoldCaseConfig,
+  getActiveCarrierType,
+  getEffectiveCarryCapacity,
   getMaxCapacity,
   getNextLockedShop,
   getPermUpgradeCost,
@@ -324,6 +327,7 @@ function createRunState(meta) {
     totalDuration: duration,
     elapsed: 0,
     carriedCash: 0,
+    parkedCarrier: null,
     funnelBuffer: 0,
     shopBuffers: createEmptyShopBuffers(),
     runSpent: 0,
@@ -331,6 +335,9 @@ function createRunState(meta) {
     automationSpent: 0,
     runCashbackEarned: 0,
     unlockedShopIds: ['kiosk'],
+    policeChaseActive: false,
+    policeChaseElapsed: 0,
+    policeReinforcementCount: 0,
     victoryTriggered: false,
     victoryIsNewPB: false,
     secretEndingTriggered: false,
@@ -461,6 +468,7 @@ function migrateLegacyPermUpgrades(rawPerm, rawCashback, rawKronkorken, intFn) {
     ['forkliftPallet', v4Perm.capacity > 17 ? Math.min(4, Math.ceil((v4Perm.capacity - 17) / 3)) : 0],
 
     ['conveyorEG', v4Perm.automation >= 1 || v4Perm.bots >= 1 ? 1 : 0],
+    ['escalatorRepair', v4Perm.automation >= 2 ? 1 : 0],
     ['moneyElevator', v4Perm.automation >= 2 ? 1 : 0],
     ['fullAutomation', v4Perm.automation >= 3 ? 1 : 0],
     ['logisticsSpeed', v4Perm.automation >= 3 ? Math.min(5, Math.ceil(v4Perm.logisticsSpeed / 3)) : 0],
@@ -580,6 +588,14 @@ function sanitizeMeta(raw) {
     VALID_SHOP_IDS,
     defaultDiscoveredShops.length > 0 ? defaultDiscoveredShops : ['kiosk'],
   );
+  // Bestehende Spielstände mit entdecktem OG-Laden oder Geld-Aufzug behalten die reparierten Rolltreppen
+  if (
+    (permUpgrades.escalatorRepair ?? 0) < 1 &&
+    (OG_SHOP_IDS.some((sid) => discoveredShopIds.includes(sid)) ||
+      (permUpgrades.moneyElevator ?? 0) >= 1)
+  ) {
+    permUpgrades.escalatorRepair = 1;
+  }
   const foundRelics = sanitizeStringList(raw.foundRelics, VALID_RELIC_IDS, []);
   const seenEvents = sanitizeStringList(raw.seenEvents, VALID_EVENT_IDS, []);
   const currentBillTier = Math.min(BILL_TIERS.length - 1, getEffectiveBillTier(permUpgrades));
@@ -1057,7 +1073,10 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
 
   function pickupCash(dt) {
     if (dt <= 0) return 0;
-    const maxCap = getMaxCapacity(state.meta.permUpgrades);
+    const maxCap = getEffectiveCarryCapacity(
+      state.meta.permUpgrades,
+      state.run.parkedCarrier?.type ?? null,
+    );
     const missing = Math.max(0, maxCap - state.run.carriedCash);
     if (missing <= 0) return 0;
 
@@ -1065,6 +1084,71 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     const added = Math.min(missing, rate * dt);
     state.run.carriedCash += added;
     return added;
+  }
+
+  function parkCarrier({ type, x, y, z, yaw, floor = 1 }) {
+    if (!state.run) return { ok: false, reason: 'no_run' };
+    if (state.run.parkedCarrier) return { ok: false, reason: 'already_parked' };
+    const resolvedType = type || getActiveCarrierType(state.meta.permUpgrades);
+    if (!resolvedType) return { ok: false, reason: 'no_carrier' };
+    const parkedCash = Math.max(0, state.run.carriedCash ?? 0);
+    state.run.parkedCarrier = {
+      type: resolvedType,
+      x: Number.isFinite(x) ? x : 0,
+      y: Number.isFinite(y) ? y : 0,
+      z: Number.isFinite(z) ? z : 0,
+      yaw: Number.isFinite(yaw) ? yaw : 0,
+      floor: floor === 2 ? 2 : 1,
+      cash: parkedCash,
+    };
+    state.run.carriedCash = 0;
+    return { ok: true, type: resolvedType, cashStored: parkedCash };
+  }
+
+  function pickupParkedCarrier() {
+    if (!state.run?.parkedCarrier) return { ok: false, reason: 'none_parked' };
+    const { type, cash } = state.run.parkedCarrier;
+    const maxCap = getMaxCapacity(state.meta.permUpgrades);
+    const recovered = Math.max(0, cash ?? 0);
+    state.run.carriedCash = Math.min(maxCap, (state.run.carriedCash ?? 0) + recovered);
+    state.run.parkedCarrier = null;
+    return { ok: true, type, cashRecovered: recovered };
+  }
+
+  function depositCashToShopBuffer(shopId) {
+    const shop = getShopById(shopId);
+    const perm = state.meta.permUpgrades;
+    const empty = { deposited: 0, bufferAfter: 0, bufferCap: 0, bufferFull: false };
+    if (!shop || !state.run || !isShopUnlocked(shop, state.run.runSpent)) return empty;
+    const hasEG = (perm?.conveyorEG ?? 0) >= 1;
+    const floorAllowed = shop.floor === 1 ? hasEG : hasEG && (perm?.moneyElevator ?? 0) >= 1;
+    if (!floorAllowed) return empty;
+    const auto = state.meta.shopAutomation?.[shopId];
+    const s1 = auto?.stage1Level ?? 0;
+    if (s1 < 1) return empty;
+    const bufLv = auto?.bufferLevel ?? 0;
+    const cap = getShopBufferCapacity(shop, s1, perm, bufLv);
+    const cur = state.run.shopBuffers?.[shopId] ?? 0;
+    const free = Math.max(0, cap - cur);
+    const hand = Math.max(0, state.run.carriedCash ?? 0);
+    if (free <= 0.001 || hand <= 0.001) {
+      return {
+        deposited: 0,
+        bufferAfter: cur,
+        bufferCap: cap,
+        bufferFull: free <= 0.001,
+      };
+    }
+    const deposited = Math.min(hand, free);
+    state.run.carriedCash = Math.max(0, hand - deposited);
+    state.run.shopBuffers[shopId] = cur + deposited;
+    const after = state.run.shopBuffers[shopId];
+    return {
+      deposited,
+      bufferAfter: after,
+      bufferCap: cap,
+      bufferFull: after >= cap - 0.01,
+    };
   }
 
   function isRunActivePhase() {
@@ -1798,7 +1882,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       return { ok: false, reason: 'kronkorken_only_outside_run', currency: 'kronkorken' };
     }
 
-    if (!isPermUpgradeUnlocked(upgradeId, state.meta.permUpgrades)) {
+    if (!isPermUpgradeUnlocked(upgradeId, state.meta.permUpgrades, state.meta)) {
       return { ok: false, reason: 'prerequisite_locked', parentId: def.parentId };
     }
 
@@ -1834,7 +1918,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       return { ok: false, reason: 'kronkorken_only_outside_run', currency: 'kronkorken' };
     }
 
-    if (!isPermUpgradeUnlocked(upgradeId, state.meta.permUpgrades)) {
+    if (!isPermUpgradeUnlocked(upgradeId, state.meta.permUpgrades, state.meta)) {
       return { ok: false, reason: 'prerequisite_locked', parentId: def.parentId };
     }
 
@@ -1899,8 +1983,9 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       }
       state.run.carriedCash = Math.min(
         state.run.carriedCash,
-        getMaxCapacity(state.meta.permUpgrades),
+        getEffectiveCarryCapacity(state.meta.permUpgrades, null),
       );
+      state.run.parkedCarrier = null;
       state.run.shopBuffers = createEmptyShopBuffers();
       state.run.funnelBuffer = 0;
       state.run.goldCaseTimer = 0;
@@ -1972,9 +2057,19 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     return state.meta.mouseSensitivity;
   }
 
+  function startPoliceChase() {
+    if (!state.run || state.run.policeChaseActive || state.run.endlessContinued) {
+      return { started: false };
+    }
+    state.run.timeRemaining = 0;
+    state.run.policeChaseActive = true;
+    state.run.policeChaseElapsed = 0;
+    return { started: true };
+  }
+
   function tickTimer(dt) {
     if (state.phase !== 'playing' || dt <= 0) {
-      return { expired: false };
+      return { expired: false, chaseStarted: false, chaseActive: false };
     }
     state.run.elapsed += dt;
     state.run.tierRampTimer += dt;
@@ -1998,14 +2093,18 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       state.run.speziHypeTimer = Math.max(0, state.run.speziHypeTimer - dt);
     }
     if (state.run.endlessContinued) {
-      return { expired: false };
+      return { expired: false, chaseStarted: false, chaseActive: false };
+    }
+    if (state.run.policeChaseActive) {
+      state.run.policeChaseElapsed += dt;
+      return { expired: false, chaseStarted: false, chaseActive: true };
     }
     state.run.timeRemaining = Math.max(0, state.run.timeRemaining - dt);
     if (state.run.timeRemaining <= 0) {
-      finishRunToPrestige('police');
-      return { expired: true };
+      startPoliceChase();
+      return { expired: true, chaseStarted: true, chaseActive: true };
     }
-    return { expired: false };
+    return { expired: false, chaseStarted: false, chaseActive: false };
   }
 
   function hasUnsettledWonRun() {
@@ -2058,6 +2157,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
       state.run.settledRunCounted = true;
     }
     state.skilltreeContext = context;
+    state.run.policeChaseActive = false;
     state.phase = 'prestige';
     runStartMetaSnapshot = null;
     save();
@@ -2072,6 +2172,8 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
 
   function continueEndlessAfterVictory() {
     state.run.endlessContinued = true;
+    state.run.policeChaseActive = false;
+    state.run.policeChaseElapsed = 0;
     state.phase = 'playing';
   }
 
@@ -2176,6 +2278,9 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     abandonActiveRun,
     markIntroSeen,
     pickupCash,
+    parkCarrier,
+    pickupParkedCarrier,
+    depositCashToShopBuffer,
     spendCashAtShop,
     spendBotCashAtShop,
     spendBotBufferAtShop,
@@ -2202,6 +2307,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
     setMouseSensitivity,
     setTheme,
     setInputMode,
+    startPoliceChase,
     tickTimer,
     finishRunToPrestige,
     continueEndlessAfterVictory,

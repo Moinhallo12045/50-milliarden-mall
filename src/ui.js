@@ -56,6 +56,7 @@ import {
   getBotEfficiencyMultiplier,
   getCashbackRate,
   getCheckoutMultiplier,
+  getEffectiveCarryCapacity,
   getEscalatorSpeed,
   getGoldCaseConfig,
   getHighestUnlockedShop,
@@ -65,6 +66,7 @@ import {
   getNextLockedShop,
   getPermUpgradeCost,
   getPickupRate,
+  getRequiredParentLevel,
   getRunDuration,
   getFunnelFeederShare,
   getFunnelUnloadRate,
@@ -83,6 +85,7 @@ import {
   getWalkSpeed,
   hasCrewControl,
   isPermUpgradeUnlocked,
+  isPermUpgradeVisible,
   isShopAutoStageUnlocked,
   isShopUnlocked,
 } from './economy.js';
@@ -2921,8 +2924,13 @@ export function createUIController({
     }
     if (key === 'mobileBanking') {
       return isMax
-        ? 'Aktiv: Skilltree ([Tab]/[U]) von überall nutzbar'
+        ? 'Aktiv: Skilltree ([U]) von überall nutzbar'
         : 'Nur am Van-Terminal → Überall in der Mall nutzbar';
+    }
+    if (key === 'escalatorRepair') {
+      return isMax
+        ? 'Aktiv: Rolltreppen laufen • 1. OG geöffnet'
+        : 'Außer Betrieb → Rolltreppen laufen & 1. OG öffnet sich';
     }
     if (key === 'escalatorExpress') {
       const curEsc = getEscalatorSpeed(perm).toFixed(1).replace('.', ',');
@@ -3287,6 +3295,16 @@ export function createUIController({
     const floorShops = SHOPS.filter((s) => s.floor === logisticsFloor);
     el.shopLogisticsGrid.textContent = '';
 
+    if (logisticsFloor === 2 && (meta.permUpgrades?.escalatorRepair ?? 0) < 1) {
+      const lockNote = document.createElement('div');
+      lockNote.className = 'shop-log-empty';
+      lockNote.style.gridColumn = '1 / -1';
+      lockNote.textContent =
+        '🔒 Das 1. Obergeschoss ist noch gesperrt – repariere zuerst die Rolltreppen im Skilltree (sichtbar nach Entdeckung aller 4 EG-Läden).';
+      el.shopLogisticsGrid.appendChild(lockNote);
+      return;
+    }
+
     for (const shop of floorShops) {
       const auto = meta.shopAutomation?.[shop.id] ?? { stage1Level: 0, bufferLevel: 0, stage2Level: 0, stage3Level: 0 };
       const buf = run?.shopBuffers?.[shop.id] ?? 0;
@@ -3430,7 +3448,7 @@ export function createUIController({
     const budget = isCashback ? meta.cashback : meta.kronkorken;
     const level = meta.permUpgrades[skillId] ?? 0;
     const isMax = level >= def.maxLevel;
-    const unlocked = isPermUpgradeUnlocked(skillId, meta.permUpgrades);
+    const unlocked = isPermUpgradeUnlocked(skillId, meta.permUpgrades, meta);
     const cost = getPermUpgradeCost(skillId, level);
     const affordable = unlocked && !isMax && !kkLockedInRun && budget + 1e-6 >= cost;
     const maxInfo =
@@ -3473,25 +3491,38 @@ export function createUIController({
 
     el.inspPreview.textContent = '';
     const parents = getSkillParentIds(skillId);
+    const hasUnmetMaxParent =
+      !unlocked &&
+      parents.some((pid) => {
+        const reqLv = getRequiredParentLevel(pid, skillId);
+        return reqLv > 1 && (meta.permUpgrades[pid] ?? 0) < reqLv;
+      });
     if (!unlocked && parents.length > 0) {
       el.inspPreview.append(document.createTextNode('🔒 Voraussetzung: Erst '));
       parents.forEach((pid, idx) => {
         const pDef = PERM_UPGRADES[pid];
-        const pOwned = (meta.permUpgrades[pid] ?? 0) >= 1;
+        const reqLv = getRequiredParentLevel(pid, skillId);
+        const pLv = meta.permUpgrades[pid] ?? 0;
+        const pMet = pLv >= reqLv;
         if (idx > 0) {
           el.inspPreview.append(document.createTextNode(' & '));
         }
         const jumpBtn = document.createElement('button');
         jumpBtn.type = 'button';
         jumpBtn.className = 'insp-parent-jump';
-        jumpBtn.textContent = `„${pDef.name}“${pOwned ? ' ✓' : ''}`;
+        jumpBtn.textContent =
+          reqLv > 1 && !pMet
+            ? `„${pDef.name}“ (${pLv}/${reqLv})`
+            : `„${pDef.name}“${pMet ? ' ✓' : ''}`;
         jumpBtn.addEventListener('click', () => {
           renderSkillInspector(pDef.id);
           focusTreePoint(pDef.x, pDef.y, Math.max(treeCam.scale, 0.9), { smooth: true });
         });
         el.inspPreview.append(jumpBtn);
       });
-      el.inspPreview.append(document.createTextNode(' freischalten'));
+      el.inspPreview.append(
+        document.createTextNode(hasUnmetMaxParent ? ' auf MAX ausbauen' : ' freischalten'),
+      );
     } else {
       el.inspPreview.textContent = getPermUpgradePreviewText(skillId);
     }
@@ -3509,7 +3540,7 @@ export function createUIController({
       el.btnInspBuy.textContent = '🔒 Nur außerhalb des Runs';
     } else if (!unlocked) {
       el.btnInspBuy.className = 'btn btn-ivory';
-      el.btnInspBuy.textContent = 'Gesperrt';
+      el.btnInspBuy.textContent = hasUnmetMaxParent ? '🔒 Vorgänger auf MAX' : 'Gesperrt';
     } else if (isCashback) {
       el.btnInspBuy.className = 'btn btn-brass';
       const label = def.maxLevel === 1 ? 'Freischalten (' : '+1 Kaufen (';
@@ -3675,9 +3706,63 @@ export function createUIController({
       el.btnRespecKk.title = '';
     }
 
-    // SVG Bezier-Linien im exakten Stage-Koordinatensystem (1760×660, kollisionsfrei)
+    // SVG Bezier-Linien im exakten Stage-Koordinatensystem (1760×660, kollisionsfrei & unter Kacheln maskiert)
     const ns = 'http://www.w3.org/2000/svg';
     el.skilltreeSvg.textContent = '';
+
+    updateCollectionBadges();
+
+    const visibleSkillIds = PERM_UPGRADE_IDS.filter((id) =>
+      isPermUpgradeVisible(id, meta.permUpgrades, meta),
+    );
+    const visibleSet = new Set(visibleSkillIds);
+    if (!visibleSet.has(selectedSkillId)) {
+      selectedSkillId = visibleSet.has('capacity') ? 'capacity' : (visibleSkillIds[0] ?? 'capacity');
+    }
+
+    // SVG-Maske: blendet Verbindungslinien und Achsen exakt unter allen sichtbaren Kacheln & dem Kern aus
+    const defsEl = document.createElementNS(ns, 'defs');
+    const maskEl = document.createElementNS(ns, 'mask');
+    maskEl.setAttribute('id', 'skilltree-line-mask');
+    maskEl.setAttribute('maskUnits', 'userSpaceOnUse');
+    maskEl.setAttribute('x', '0');
+    maskEl.setAttribute('y', '0');
+    maskEl.setAttribute('width', String(SKILLTREE_STAGE.width));
+    maskEl.setAttribute('height', String(SKILLTREE_STAGE.height));
+
+    const maskBase = document.createElementNS(ns, 'rect');
+    maskBase.setAttribute('x', '0');
+    maskBase.setAttribute('y', '0');
+    maskBase.setAttribute('width', String(SKILLTREE_STAGE.width));
+    maskBase.setAttribute('height', String(SKILLTREE_STAGE.height));
+    maskBase.setAttribute('fill', '#ffffff');
+    maskEl.appendChild(maskBase);
+
+    const coreCut = document.createElementNS(ns, 'circle');
+    coreCut.setAttribute('cx', String(SKILLTREE_STAGE.coreX));
+    coreCut.setAttribute('cy', String(SKILLTREE_STAGE.coreY));
+    coreCut.setAttribute('r', String(SKILLTREE_STAGE.coreRadius + 1));
+    coreCut.setAttribute('fill', '#000000');
+    maskEl.appendChild(coreCut);
+
+    for (const id of visibleSkillIds) {
+      const nDef = PERM_UPGRADES[id];
+      const cutRect = document.createElementNS(ns, 'rect');
+      cutRect.setAttribute('x', String(nDef.x - SKILLTREE_STAGE.nodeWidth / 2));
+      cutRect.setAttribute('y', String(nDef.y - SKILLTREE_STAGE.nodeHeight / 2));
+      cutRect.setAttribute('width', String(SKILLTREE_STAGE.nodeWidth));
+      cutRect.setAttribute('height', String(SKILLTREE_STAGE.nodeHeight));
+      cutRect.setAttribute('rx', '12');
+      cutRect.setAttribute('ry', '12');
+      cutRect.setAttribute('fill', '#000000');
+      maskEl.appendChild(cutRect);
+    }
+    defsEl.appendChild(maskEl);
+    el.skilltreeSvg.appendChild(defsEl);
+
+    const maskedGroup = document.createElementNS(ns, 'g');
+    maskedGroup.setAttribute('mask', 'url(#skilltree-line-mask)');
+    el.skilltreeSvg.appendChild(maskedGroup);
 
     // Dezente Quadranten-Trennlinien im Hintergrund
     const hAxis = document.createElementNS(ns, 'line');
@@ -3689,7 +3774,7 @@ export function createUIController({
     hAxis.setAttribute('stroke-width', '1');
     hAxis.setAttribute('stroke-dasharray', '4 8');
     hAxis.setAttribute('opacity', '0.42');
-    el.skilltreeSvg.appendChild(hAxis);
+    maskedGroup.appendChild(hAxis);
 
     const vAxis = document.createElementNS(ns, 'line');
     vAxis.setAttribute('x1', String(SKILLTREE_STAGE.coreX));
@@ -3700,19 +3785,18 @@ export function createUIController({
     vAxis.setAttribute('stroke-width', '1');
     vAxis.setAttribute('stroke-dasharray', '4 8');
     vAxis.setAttribute('opacity', '0.42');
-    el.skilltreeSvg.appendChild(vAxis);
+    maskedGroup.appendChild(vAxis);
 
-    updateCollectionBadges();
-
-    for (const id of PERM_UPGRADE_IDS) {
+    for (const id of visibleSkillIds) {
       const def = PERM_UPGRADES[id];
       const branch = SKILL_BRANCHES[def.branch];
       const parents = getSkillParentIds(id);
       const sourceIds = parents.length > 0 ? parents : [null];
-      const unlocked = isPermUpgradeUnlocked(id, meta.permUpgrades);
+      const unlocked = isPermUpgradeUnlocked(id, meta.permUpgrades, meta);
       const owned = (meta.permUpgrades[id] ?? 0) > 0;
 
       for (const pid of sourceIds) {
+        if (pid !== null && !visibleSet.has(pid)) continue;
         const pX = pid ? PERM_UPGRADES[pid].x : SKILLTREE_STAGE.coreX;
         const pY = pid ? PERM_UPGRADES[pid].y : SKILLTREE_STAGE.coreY;
         const parentOwned = pid ? (meta.permUpgrades[pid] ?? 0) > 0 : true;
@@ -3749,13 +3833,13 @@ export function createUIController({
           if (!unlocked) path.setAttribute('stroke-dasharray', '7 5');
         }
         path.setAttribute('stroke-linecap', 'round');
-        el.skilltreeSvg.appendChild(path);
+        maskedGroup.appendChild(path);
       }
     }
 
-    // 38 Skilltree-Knoten über 4 Äste + 4 goldene Synergie-Brücken
+    // Sichtbare Skilltree-Knoten über 4 Äste + goldene Synergie-Brücken
     el.skilltreeNodes.textContent = '';
-    for (const id of PERM_UPGRADE_IDS) {
+    for (const id of visibleSkillIds) {
       const def = PERM_UPGRADES[id];
       const branch = SKILL_BRANCHES[def.branch];
       const isCashback = def.currency === 'cashback';
@@ -3763,7 +3847,7 @@ export function createUIController({
       const budget = isCashback ? meta.cashback : meta.kronkorken;
       const level = meta.permUpgrades[id] ?? 0;
       const isMax = level >= def.maxLevel;
-      const unlocked = isPermUpgradeUnlocked(id, meta.permUpgrades);
+      const unlocked = isPermUpgradeUnlocked(id, meta.permUpgrades, meta);
       const cost = getPermUpgradeCost(id, level);
       const affordable = unlocked && !isMax && !kkLockedInRun && budget + 1e-6 >= cost;
 
@@ -4124,7 +4208,9 @@ export function createUIController({
     const showPoliceVignette =
       isBusted ||
       (phase === 'prestige' && ctx === 'police') ||
-      (phase === 'playing' && !gameState.run?.endlessContinued && (gameState.run?.timeRemaining ?? 999) <= 15);
+      (phase === 'playing' &&
+        !gameState.run?.endlessContinued &&
+        (gameState.run?.policeChaseActive || (gameState.run?.timeRemaining ?? 999) <= 15));
     el.vignette.classList.toggle('hidden', !showPoliceVignette);
     el.vignette.classList.toggle('intense', isBusted);
 
@@ -4204,29 +4290,39 @@ export function createUIController({
     });
   }
 
-  function updateHUD({ floor, activeZone, activeAction, liveSpendPerSec = 0, precomputedBuffs = null, precomputedAutoStats = null }) {
+  function updateHUD({ floor, activeZone, activeAction, nearParkedCarrier = false, liveSpendPerSec = 0, precomputedBuffs = null, precomputedAutoStats = null }) {
     const { meta, run, phase } = gameState;
-    const maxCap = getMaxCapacity(meta.permUpgrades);
+    const maxCap = getEffectiveCarryCapacity(meta.permUpgrades, run.parkedCarrier?.type ?? null);
     const fillRatio = maxCap > 0 ? Math.min(1, run.carriedCash / maxCap) : 0;
     const buffs = precomputedBuffs || gameState.getBuffs();
     const hasAutoE = (meta.permUpgrades.autoInteract ?? 0) >= 1;
     const hasMobile = (meta.permUpgrades.mobileBanking ?? 0) >= 1;
     const hasTurbo = (meta.permUpgrades.turboSkill ?? 0) >= 1;
 
-    // Vignette & Timer (im Endlos-Modus kein roter Countdown mehr!)
+    // Vignette & Timer (im Endlos-Modus kein roter Countdown mehr; bei aktiver Polizei-Verfolgung Flucht-Modus!)
     const ctx = phase === 'upgrades' ? 'terminal' : (gameState.skilltreeContext || 'police');
-    const urgent = phase === 'playing' && !run.endlessContinued && run.timeRemaining <= 15;
+    const chaseActive = phase === 'playing' && !run.endlessContinued && Boolean(run.policeChaseActive);
+    const urgent = phase === 'playing' && !run.endlessContinued && (chaseActive || run.timeRemaining <= 15);
     const showVignette = urgent || (phase === 'prestige' && ctx === 'police');
     el.vignette.classList.toggle('hidden', !showVignette);
+    el.vignette.classList.toggle('intense', chaseActive);
     if (el.timerCaptionText) {
       setTextCached(
         el.timerCaptionText,
-        run.endlessContinued ? 'ENDLOS-MODUS • LAUFZEIT' : 'POLIZEI TRIFFT EIN IN',
+        run.endlessContinued
+          ? 'ENDLOS-MODUS • LAUFZEIT'
+          : chaseActive
+            ? '🚨 FLUCHT • POLIZEI JAGT DICH'
+            : 'POLIZEI TRIFFT EIN IN',
       );
     }
     setTextCached(
       el.timer,
-      run.endlessContinued ? `∞ ${formatTimer(run.elapsed)}` : formatTimer(run.timeRemaining),
+      run.endlessContinued
+        ? `∞ ${formatTimer(run.elapsed)}`
+        : chaseActive
+          ? `🚨 ${formatTimer(run.policeChaseElapsed ?? 0)}`
+          : formatTimer(run.timeRemaining),
     );
     el.timer.classList.toggle('danger', urgent);
     el.endlessTag.classList.toggle('hidden', !run.endlessContinued);
@@ -4381,7 +4477,7 @@ export function createUIController({
 
     // Im Run: nur Cashback-Upgrades & Laden-Logistik als „Upgrade bereit“ werten (Kronkorken erst nach dem Run!)
     const inRunNow = gameState.isRunActivePhase();
-    const nextAffordKey = `${inRunNow ? 1 : 0}|${Math.floor(meta.cashback)}|${meta.kronkorken}`;
+    const nextAffordKey = `${inRunNow ? 1 : 0}|${Math.floor(meta.cashback)}|${meta.kronkorken}|${meta.discoveredShopIds?.length ?? 0}|${meta.permUpgrades?.escalatorRepair ?? 0}`;
     let anyAffordable = affordCacheResult;
     if (nextAffordKey !== affordCacheKey) {
       affordCacheKey = nextAffordKey;
@@ -4390,7 +4486,7 @@ export function createUIController({
         const def = PERM_UPGRADES[id];
         if (inRunNow && def.currency === 'kronkorken') continue;
         const level = meta.permUpgrades[id] ?? 0;
-        if (level >= def.maxLevel || !isPermUpgradeUnlocked(id, meta.permUpgrades)) continue;
+        if (level >= def.maxLevel || !isPermUpgradeUnlocked(id, meta.permUpgrades, meta)) continue;
         const cost = getPermUpgradeCost(id, level);
         const budget = def.currency === 'cashback' ? meta.cashback : meta.kronkorken;
         if (budget + 1e-6 >= cost) {
@@ -4474,7 +4570,22 @@ export function createUIController({
     // Mitte: Kontext-Prompt
     el.crosshair.classList.toggle('active', Boolean(activeAction));
     if (!activeZone || phase !== 'playing') {
-      el.prompt.classList.add('hidden');
+      if (phase === 'playing' && nearParkedCarrier && run.parkedCarrier) {
+        const parkedNames = {
+          basket: 'Einkaufskorb',
+          trolley: 'Einkaufswagen',
+          forklift: 'Hubwagen',
+        };
+        const lbl = parkedNames[run.parkedCarrier.type] ?? 'Träger';
+        el.prompt.classList.remove('hidden', 'locked');
+        setTextCached(el.promptText, `🅿️ [E] – ${lbl} wieder aufnehmen`);
+        setMoney(el.promptSub, run.parkedCarrier.cash ?? 0, {
+          prefix: 'Geparktes Bargeld: ',
+        });
+        el.promptBarWrap.classList.add('hidden');
+      } else {
+        el.prompt.classList.add('hidden');
+      }
       return anyAffordable;
     }
 
@@ -4508,7 +4619,7 @@ export function createUIController({
         el.promptText,
         touchModeActive
           ? '🖥️ Terminal oder hier antippen – Skilltree öffnen'
-          : '🖥️ [F] / [Tab] / [U] – Skilltree öffnen',
+          : '🖥️ [F] / [U] – Skilltree öffnen',
       );
       setMoney(el.promptSub, meta.cashback, {
         prefix: anyAffordable ? 'Upgrade bereit • Cashback: ' : 'Cashback: ',
@@ -4732,6 +4843,33 @@ export function createUIController({
           setWidthPctCached(el.promptBar, barPct);
         }
       }
+    } else if (activeZone.type === 'shopBuffer') {
+      const { shop } = activeZone;
+      const auto = meta.shopAutomation?.[shop.id];
+      const s1 = auto?.stage1Level ?? 0;
+      const bufLv = auto?.bufferLevel ?? 0;
+      const cap = getShopBufferCapacity(shop, s1, meta.permUpgrades, bufLv);
+      const cur = run.shopBuffers?.[shop.id] ?? 0;
+      const pct = cap > 0 ? Math.min(100, (cur / cap) * 100) : 0;
+      const isFull = cap > 0 && cur >= cap - 0.01;
+      el.prompt.classList.toggle('locked', isFull);
+      if (isFull) {
+        setTextCached(el.promptText, `📦 Pufferkiste bei ${shop.shortName} ist voll`);
+        setTextCached(el.promptSub, `${formatAmountNumber(cur)} / ${formatAmountNumber(cap)} HT`);
+      } else if (run.carriedCash <= 0.01) {
+        setTextCached(el.promptText, `📦 Pufferkiste (${shop.shortName}) – Kein Bargeld dabei`);
+        setTextCached(el.promptSub, `${formatAmountNumber(cur)} / ${formatAmountNumber(cap)} HT im Puffer`);
+      } else {
+        setTextCached(
+          el.promptText,
+          touchModeActive
+            ? `👆 Pufferkiste antippen – Bargeld in ${shop.shortName} kippen`
+            : `📦 [F] – Bargeld in Pufferkiste kippen (${shop.shortName})`,
+        );
+        setTextCached(el.promptSub, `${formatAmountNumber(cur)} / ${formatAmountNumber(cap)} HT im Puffer`);
+      }
+      el.promptBarWrap.classList.remove('hidden');
+      setWidthPctCached(el.promptBar, pct);
     } else if (activeZone.type === 'shop') {
       const { shop } = activeZone;
       const unlocked = isShopUnlocked(shop, run.runSpent);

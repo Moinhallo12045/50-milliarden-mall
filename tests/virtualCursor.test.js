@@ -162,8 +162,9 @@ function createFakeEnv() {
       winListeners.set(ev, winListeners.get(ev).filter((f) => f !== fn));
     },
     emit(ev, targetObj) {
+      const eventObj = targetObj && targetObj.type === undefined ? { type: ev, ...targetObj } : targetObj;
       const list = winListeners.get(ev) ?? [];
-      for (const fn of list) fn(targetObj);
+      for (const fn of list) fn(eventObj);
     },
   };
   let nowMs = 1000;
@@ -509,6 +510,42 @@ describe('virtualCursor – In-Game-Cursor & Event-Bridge', () => {
     });
     expect(capturedWheel?.ctrlKey).toBe(true);
     expect(capturedWheel?.shiftKey).toBe(true);
+    vc.destroy();
+  });
+
+  it('verarbeitet pointerdown/pointerup-only, dedupliziert Dual-Events, erholt sich bei buttons: 0 und setzt State bei setActive(true) zurück', () => {
+    const env = createFakeEnv();
+    const btn = createFakeElement('BUTTON', { matchesSelector: true });
+    env.setHovered(btn);
+
+    const vc = createVirtualCursor({ doc: env.doc, win: env.win });
+    vc.setActive(true, { center: true });
+
+    // 1. Reines pointerdown/pointerup-Paar löst sauber click aus
+    env.win.emit('pointerdown', { isTrusted: true, button: 0, buttons: 1, stopImmediatePropagation: vi.fn() });
+    env.win.emit('pointerup', { isTrusted: true, button: 0, buttons: 0, stopImmediatePropagation: vi.fn() });
+    expect(btn.click).toHaveBeenCalledTimes(1);
+
+    // 2. Dual-Event (pointerdown + mousedown / pointerup + mouseup) im selben Moment feuert nur 1× click
+    env.win.emit('pointerdown', { isTrusted: true, button: 0, buttons: 1, stopImmediatePropagation: vi.fn() });
+    env.win.emit('mousedown', { isTrusted: true, button: 0, buttons: 1, stopImmediatePropagation: vi.fn() });
+    env.win.emit('pointerup', { isTrusted: true, button: 0, buttons: 0, stopImmediatePropagation: vi.fn() });
+    env.win.emit('mouseup', { isTrusted: true, button: 0, buttons: 0, stopImmediatePropagation: vi.fn() });
+    expect(btn.click).toHaveBeenCalledTimes(2);
+
+    // 3. Auto-Recovery: hängendes pressed wird bei mousemove mit buttons: 0 zurückgesetzt
+    env.win.emit('mousedown', { isTrusted: true, button: 0, buttons: 1, stopImmediatePropagation: vi.fn() });
+    env.win.emit('mousemove', { isTrusted: true, movementX: 2, movementY: 0, buttons: 0, stopImmediatePropagation: vi.fn() });
+    env.win.emit('mouseup', { isTrusted: true, button: 0, buttons: 0, stopImmediatePropagation: vi.fn() });
+    expect(btn.click).toHaveBeenCalledTimes(2);
+
+    // 4. Sauberer Reset bei setActive(true): verworfener Alt-Press verhindert keinen neuen Klick
+    env.win.emit('mousedown', { isTrusted: true, button: 0, buttons: 1, stopImmediatePropagation: vi.fn() });
+    vc.setActive(true, { center: false });
+    env.win.emit('mousedown', { isTrusted: true, button: 0, buttons: 1, stopImmediatePropagation: vi.fn() });
+    env.win.emit('mouseup', { isTrusted: true, button: 0, buttons: 0, stopImmediatePropagation: vi.fn() });
+    expect(btn.click).toHaveBeenCalledTimes(3);
+
     vc.destroy();
   });
 });

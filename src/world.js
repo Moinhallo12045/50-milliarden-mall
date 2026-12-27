@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { createCashBundleBoxGeometry, getSharedCashBundleMaterials } from './cashVisuals.js';
 import { MALL_RELICS, SHOPS, formatAmountNumber, getBillStyle } from './economy.js';
 import {
@@ -185,9 +186,12 @@ export const SHOP_LAYOUTS = {
     y: 0,
     x: 13.0,
     z: -8.0,
-    zoneX: 10.4,
-    zoneZ: -8.0,
-    zoneRadius: 2.9,
+    zoneX: 11.15,
+    zoneZ: -5.95,
+    zoneRadius: 1.45,
+    bufferZoneX: 10.75,
+    bufferZoneZ: -8.55,
+    bufferZoneRadius: 1.15,
     counterTarget: new THREE.Vector3(14.0, 1.6, -8.0),
   },
   sneaker: {
@@ -196,9 +200,12 @@ export const SHOP_LAYOUTS = {
     y: 0,
     x: -13.0,
     z: -18.0,
-    zoneX: -10.4,
-    zoneZ: -18.0,
-    zoneRadius: 2.9,
+    zoneX: -11.15,
+    zoneZ: -15.95,
+    zoneRadius: 1.45,
+    bufferZoneX: -10.75,
+    bufferZoneZ: -18.55,
+    bufferZoneRadius: 1.15,
     counterTarget: new THREE.Vector3(-14.0, 1.6, -18.0),
   },
   electronics: {
@@ -207,9 +214,12 @@ export const SHOP_LAYOUTS = {
     y: 0,
     x: 13.0,
     z: -30.0,
-    zoneX: 10.4,
-    zoneZ: -30.0,
-    zoneRadius: 2.9,
+    zoneX: 11.15,
+    zoneZ: -27.95,
+    zoneRadius: 1.45,
+    bufferZoneX: 10.75,
+    bufferZoneZ: -30.55,
+    bufferZoneRadius: 1.15,
     counterTarget: new THREE.Vector3(14.0, 1.6, -30.0),
   },
   gucci: {
@@ -218,9 +228,12 @@ export const SHOP_LAYOUTS = {
     y: 0,
     x: -13.0,
     z: -42.0,
-    zoneX: -10.4,
-    zoneZ: -42.0,
-    zoneRadius: 2.9,
+    zoneX: -11.15,
+    zoneZ: -39.95,
+    zoneRadius: 1.45,
+    bufferZoneX: -10.75,
+    bufferZoneZ: -42.55,
+    bufferZoneRadius: 1.15,
     counterTarget: new THREE.Vector3(-14.0, 1.6, -42.0),
   },
   supercar: {
@@ -229,9 +242,12 @@ export const SHOP_LAYOUTS = {
     y: WORLD_CONFIG.floor2Y,
     x: 13.0,
     z: -32.0,
-    zoneX: 10.4,
-    zoneZ: -32.0,
-    zoneRadius: 3.0,
+    zoneX: 11.15,
+    zoneZ: -29.95,
+    zoneRadius: 1.5,
+    bufferZoneX: 10.75,
+    bufferZoneZ: -32.55,
+    bufferZoneRadius: 1.15,
     counterTarget: new THREE.Vector3(14.0, WORLD_CONFIG.floor2Y + 1.8, -32.0),
   },
   island: {
@@ -240,9 +256,12 @@ export const SHOP_LAYOUTS = {
     y: WORLD_CONFIG.floor2Y,
     x: -13.0,
     z: -38.0,
-    zoneX: -10.4,
-    zoneZ: -38.0,
-    zoneRadius: 3.0,
+    zoneX: -11.15,
+    zoneZ: -35.95,
+    zoneRadius: 1.5,
+    bufferZoneX: -10.75,
+    bufferZoneZ: -38.55,
+    bufferZoneRadius: 1.15,
     counterTarget: new THREE.Vector3(-14.0, WORLD_CONFIG.floor2Y + 1.8, -38.0),
   },
   space: {
@@ -251,9 +270,12 @@ export const SHOP_LAYOUTS = {
     y: WORLD_CONFIG.floor2Y,
     x: 0,
     z: -53.5,
-    zoneX: 0,
-    zoneZ: -50.2,
-    zoneRadius: 3.6,
+    zoneX: 2.15,
+    zoneZ: -51.4,
+    zoneRadius: 1.65,
+    bufferZoneX: -0.65,
+    bufferZoneZ: -50.85,
+    bufferZoneRadius: 1.25,
     counterTarget: new THREE.Vector3(0, WORLD_CONFIG.floor2Y + 2.4, -55.5),
   },
 };
@@ -1136,7 +1158,7 @@ function buildShopProps(shopId, accentColor) {
     }
 
     const counter = new THREE.Mesh(
-      new THREE.BoxGeometry(1.3, 1.12, 4.8),
+      new RoundedBoxGeometry(1.3, 1.12, 4.8, 2, 0.06),
       new THREE.MeshStandardMaterial({ color: '#0284c7', roughness: 0.3, metalness: 0.15 }),
     );
     counter.position.set(1.35, 0.56, 0);
@@ -1239,12 +1261,12 @@ function buildShopProps(shopId, accentColor) {
 
     // Messing-Arbeitsplatte + dunkler Sockel + Kartenleser + echt gerahmte Glas-Snackvitrine
     const counterBase = new THREE.Mesh(
-      new THREE.BoxGeometry(1.34, 0.14, 4.84),
+      new RoundedBoxGeometry(1.34, 0.14, 4.84, 1, 0.03),
       new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.4 }),
     );
     counterBase.position.set(1.35, 0.07, 0);
     const counterTop = new THREE.Mesh(
-      new THREE.BoxGeometry(1.42, 0.08, 4.9),
+      new RoundedBoxGeometry(1.42, 0.08, 4.9, 1, 0.025),
       new THREE.MeshStandardMaterial({ color: '#d4a843', metalness: 0.72, roughness: 0.28 }),
     );
     counterTop.position.set(1.35, 1.12, 0);
@@ -1452,7 +1474,7 @@ function buildShopProps(shopId, accentColor) {
     const arch = new THREE.Mesh(new THREE.TorusGeometry(1.65, 0.11, 8, 22, Math.PI), goldMat);
     arch.rotation.y = Math.PI / 2;
     arch.position.set(4.66, 1.35, 0);
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.96, 1.9), marblePedMat);
+    const counter = new THREE.Mesh(new RoundedBoxGeometry(0.88, 0.96, 1.9, 2, 0.05), marblePedMat);
     counter.position.set(3.4, 0.48, 2.35);
     group.add(velvetBack, arch, counter);
   } else if (shopId === 'supercar') {
@@ -3200,24 +3222,24 @@ function buildThomasBreakRoom(glassMat, trimMat, brassTrimMat) {
   group.add(signBox, signFace);
 
   // Smaragdgrüne Couch an der Rückwand + 2 Kissen
-  const couchSeat = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.44, 2.75), couchMat);
+  const couchSeat = new THREE.Mesh(new RoundedBoxGeometry(0.92, 0.44, 2.75, 2, 0.08), couchMat);
   couchSeat.position.set(17.0, 0.28, -19.6);
-  const couchBack = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.72, 2.75), couchMat);
+  const couchBack = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.72, 2.75, 2, 0.06), couchMat);
   couchBack.position.set(17.36, 0.72, -19.6);
-  const armN = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.56, 0.22), couchMat);
+  const armN = new THREE.Mesh(new RoundedBoxGeometry(0.92, 0.56, 0.22, 1, 0.05), couchMat);
   armN.position.set(17.0, 0.48, -20.88);
-  const armS = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.56, 0.22), couchMat);
+  const armS = new THREE.Mesh(new RoundedBoxGeometry(0.92, 0.56, 0.22, 1, 0.05), couchMat);
   armS.position.set(17.0, 0.48, -18.32);
-  const pillow1 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, 0.44), cushionMat);
+  const pillow1 = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.34, 0.44, 1, 0.06), cushionMat);
   pillow1.position.set(17.16, 0.68, -20.42);
   pillow1.rotation.z = 0.22;
-  const pillow2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, 0.44), cushionMat);
+  const pillow2 = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.34, 0.44, 1, 0.06), cushionMat);
   pillow2.position.set(17.16, 0.68, -18.78);
   pillow2.rotation.z = 0.22;
   group.add(couchSeat, couchBack, armN, armS, pillow1, pillow2);
 
   // Holztisch mit Spezi-Dose & Kaffeetasse (leicht nach innen gerückt für freien Türbereich)
-  const tableTop = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.08, 1.44), woodDarkMat);
+  const tableTop = new THREE.Mesh(new RoundedBoxGeometry(0.78, 0.08, 1.44, 1, 0.025), woodDarkMat);
   tableTop.position.set(15.45, 0.54, -19.6);
   for (const [lx, lz] of [
     [-0.31, -0.62],
@@ -3253,7 +3275,7 @@ function buildThomasBreakRoom(glassMat, trimMat, brassTrimMat) {
   group.add(fridgeBody, fridgeFront, speziCrate);
 
   // Kleine Kaffeebar/Theke mit Kaffeemaschine
-  const counter = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.9, 0.66), woodDarkMat);
+  const counter = new THREE.Mesh(new RoundedBoxGeometry(1.15, 0.9, 0.66, 2, 0.045), woodDarkMat);
   counter.position.set(14.4, 0.45, -16.2);
   const coffeeMachine = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.42, 0.32), fridgeMat);
   coffeeMachine.position.set(14.4, 1.11, -16.2);
@@ -3582,6 +3604,21 @@ function buildAtriumFountain() {
   pillar.position.y = 1.32;
   group.add(pillar);
 
+  // Gestufter Messing-Drehsockel oben auf der Marmorsäule (kein Marmor-Clipping!)
+  const pedestalBrassMat = new THREE.MeshStandardMaterial({
+    color: '#c49a3c',
+    metalness: 0.86,
+    roughness: 0.22,
+  });
+  const capitalPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.44, 0.12, 16), marbleMat);
+  capitalPlate.position.y = 2.14;
+  const turntableBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.36, 0.42, 0.1, 16),
+    pedestalBrassMat,
+  );
+  turntableBase.position.y = 2.25;
+  group.add(capitalPlate, turntableBase);
+
   const coinRimMat = new THREE.MeshStandardMaterial({
     color: '#facc15',
     metalness: 0.92,
@@ -3597,14 +3634,30 @@ function buildAtriumFountain() {
     emissive: '#a16207',
     emissiveIntensity: 0.28,
   });
+
+  // Rotierende Einheit: Drehachse + U-Fassung + Riesen-Huebenthaler-Münze bündig auf y = 2.44 m
+  const coinAssembly = new THREE.Group();
+  const spindle = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.08, 0.1, 0.18, 10),
+    pedestalBrassMat,
+  );
+  spindle.position.y = 2.38;
+  const cradleBase = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.1, 0.24), pedestalBrassMat);
+  cradleBase.position.y = 2.46;
+  const cradleCheekGeo = new THREE.BoxGeometry(0.3, 0.14, 0.04);
+  const cradleFront = new THREE.Mesh(cradleCheekGeo, pedestalBrassMat);
+  cradleFront.position.set(0, 2.52, 0.115);
+  const cradleBack = new THREE.Mesh(cradleCheekGeo, pedestalBrassMat);
+  cradleBack.position.set(0, 2.52, -0.115);
   const coin = new THREE.Mesh(
     new THREE.CylinderGeometry(1.02, 1.02, 0.2, 32),
     [coinRimMat, coinFaceMat, coinFaceMat],
   );
   coin.rotation.order = 'YXZ';
   coin.rotation.x = Math.PI / 2;
-  coin.position.y = 2.95;
-  group.add(coin);
+  coin.position.y = 3.46;
+  coinAssembly.add(spindle, cradleBase, cradleFront, cradleBack, coin);
+  group.add(coinAssembly);
 
   const jet = group.children; // water jets & glow ring don't cast shadows
   enableShadows(group, true, true);
@@ -3615,7 +3668,11 @@ function buildAtriumFountain() {
     }
   }
   coin.castShadow = false;
-  group.userData = { coin, jetRing };
+  spindle.castShadow = false;
+  cradleBase.castShadow = false;
+  cradleFront.castShadow = false;
+  cradleBack.castShadow = false;
+  group.userData = { coin: coinAssembly, jetRing };
   return group;
 }
 
@@ -3680,7 +3737,7 @@ function buildUpgradeTerminal() {
 
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.78, 0.24, 24), bodyMat);
   base.position.y = 0.12;
-  const column = new THREE.Mesh(new THREE.BoxGeometry(0.96, 2.35, 0.56), bodyMat);
+  const column = new THREE.Mesh(new RoundedBoxGeometry(0.96, 2.35, 0.56, 2, 0.07), bodyMat);
   column.position.y = 1.32;
   group.add(base, column);
 
@@ -3697,7 +3754,7 @@ function buildUpgradeTerminal() {
   screen.rotation.x = -0.18;
   group.add(screen);
 
-  const screenFrame = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.96, 0.08), trimMat);
+  const screenFrame = new THREE.Mesh(new RoundedBoxGeometry(1.26, 0.96, 0.08, 1, 0.03), trimMat);
   screenFrame.position.set(0, 1.72, 0.29);
   screenFrame.rotation.x = -0.18;
   group.add(screenFrame);
@@ -3844,279 +3901,339 @@ function buildChandelier(zPos) {
  */
 function makeShopBrandSignTexture(shop) {
   const canvas = document.createElement('canvas');
-  canvas.width = 896;
-  canvas.height = 256;
+  canvas.width = 1024;
+  canvas.height = 288;
   const ctx = canvas.getContext('2d');
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
 
-  const W = 896;
-  const H = 256;
+  const W = 1024;
+  const H = 288;
   ctx.clearRect(0, 0, W, H);
 
-  if (shop.id === 'kiosk') {
-    // 1. Kiosk & Süßigkeiten: Retro-Markise + Spezi-Sunset-Dose links + Lollipop-Emblem rechts
-    ctx.fillStyle = '#faf3e0';
-    ctx.fillRect(0, 0, W, H);
-    for (let x = 0; x < W; x += 56) {
-      ctx.fillStyle = (x / 56) % 2 === 0 ? '#dc2626' : '#fef9c3';
-      ctx.fillRect(x, 0, 56, 40);
+  const drawCornerBrackets = (color, inset = 22, len = 26, lw = 3) => {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    const pts = [
+      [inset, inset + len, inset, inset, inset + len, inset],
+      [W - inset - len, inset, W - inset, inset, W - inset, inset + len],
+      [inset, H - inset - len, inset, H - inset, inset + len, H - inset],
+      [W - inset - len, H - inset, W - inset, H - inset, W - inset, H - inset - len],
+    ];
+    for (const [x1, y1, x2, y2, x3, y3] of pts) {
       ctx.beginPath();
-      ctx.arc(x + 28, 40, 28, 0, Math.PI);
-      ctx.fill();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.lineTo(x3, y3);
+      ctx.stroke();
     }
-    ctx.strokeStyle = '#0284c7';
-    ctx.lineWidth = 10;
-    ctx.strokeRect(8, 8, W - 16, H - 16);
+    ctx.restore();
+  };
 
-    // Retro-Spezi-Emblem links
-    drawSpeziSunsetWaves(ctx, 42, 74, 68, 126);
-    ctx.strokeStyle = '#1c1330';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(42, 74, 68, 126);
+  if (shop.id === 'kiosk') {
+    // 1. Kiosk & Süßigkeiten: Tief-Marine + edle Sunset-Akzentkante + Spezi-Emblem links + Lollipop rechts
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#0a2540');
+    bg.addColorStop(0.55, '#0f3c61');
+    bg.addColorStop(1, '#102a43');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
 
-    // Lollipop-Icon rechts
-    ctx.strokeStyle = '#78350f';
-    ctx.lineWidth = 7;
+    // Feine Markisen-Akzentleiste oben
+    const topBar = ctx.createLinearGradient(0, 0, W, 0);
+    topBar.addColorStop(0, '#dc2626');
+    topBar.addColorStop(0.38, '#f97316');
+    topBar.addColorStop(0.7, '#facc15');
+    topBar.addColorStop(1, '#0284c7');
+    ctx.fillStyle = topBar;
+    ctx.fillRect(0, 0, W, 14);
+    ctx.fillRect(0, H - 14, W, 14);
+
+    // Spezi-Sunset-Plakette links
+    ctx.save();
+    ctx.fillStyle = '#fef9ee';
     ctx.beginPath();
-    ctx.moveTo(818, 154);
-    ctx.lineTo(818, 210);
+    ctx.roundRect(42, 62, 108, 164, 18);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect(52, 72, 88, 144, 12);
+    ctx.clip();
+    drawSpeziSunsetWaves(ctx, 52, 72, 88, 144);
+    ctx.restore();
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(42, 62, 108, 164, 18);
+    ctx.stroke();
+
+    // Minimalistisches Lollipop-Siegel rechts
+    ctx.strokeStyle = '#fde68a';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(924, 168);
+    ctx.lineTo(924, 226);
     ctx.stroke();
     ctx.fillStyle = '#ec4899';
     ctx.beginPath();
-    ctx.arc(818, 122, 34, 0, Math.PI * 2);
+    ctx.arc(924, 128, 38, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#fef9c3';
+    ctx.strokeStyle = '#fef3c7';
     ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.arc(818, 122, 20, 0, Math.PI * 1.5);
+    ctx.arc(924, 128, 22, 0, Math.PI * 1.5);
     ctx.stroke();
 
-    ctx.fillStyle = '#0c4a6e';
-    ctx.font = '900 62px Georgia, serif';
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.font = '900 66px Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('KIOSK & SÜSSIGKEITEN', 456, 128, 635);
+    ctx.fillText('KIOSK & SÜẞIGKEITEN', 534, 126, 680);
+    ctx.fillStyle = '#fffbeb';
+    ctx.fillText('KIOSK & SÜẞIGKEITEN', 532, 122, 680);
 
-    ctx.fillStyle = '#c2410c';
-    ctx.font = '800 26px system-ui, sans-serif';
-    ctx.fillText('SNACKS  •  LIMONADE  •  GÖTTERTRUNK', 456, 198);
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.7)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(212, 168);
+    ctx.lineTo(852, 168);
+    ctx.stroke();
+
+    ctx.fillStyle = '#fde047';
+    ctx.font = '800 24px system-ui, sans-serif';
+    ctx.fillText('SNACKS   •   LIMONADE   •   GÖTTERTRUNK', 532, 208);
   } else if (shop.id === 'sneaker') {
-    // 2. Sneaker-Store: Urban Streetwear Mattschwarz + Signal-Orange Slash + High-Top-Icon
-    ctx.fillStyle = '#141417';
+    // 2. Sneaker-Store: Urban Carbon + schräge Signal-Orange-Sektion + High-Top-Emblem
+    ctx.fillStyle = '#111216';
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = '#ea580c';
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.lineTo(230, 0);
-    ctx.lineTo(162, H);
+    ctx.lineTo(246, 0);
+    ctx.lineTo(176, H);
     ctx.lineTo(0, H);
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = '#fb923c';
+    ctx.fillStyle = '#fdba74';
     ctx.beginPath();
-    ctx.moveTo(246, 0);
-    ctx.lineTo(266, 0);
-    ctx.lineTo(198, H);
-    ctx.lineTo(178, H);
+    ctx.moveTo(260, 0);
+    ctx.lineTo(278, 0);
+    ctx.lineTo(208, H);
+    ctx.lineTo(190, H);
     ctx.closePath();
     ctx.fill();
 
+    // Sneaker-Silhouette
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.moveTo(32, 160);
-    ctx.lineTo(54, 86);
-    ctx.lineTo(94, 86);
-    ctx.lineTo(106, 122);
-    ctx.lineTo(156, 134);
-    ctx.quadraticCurveTo(174, 148, 162, 166);
-    ctx.lineTo(32, 166);
+    ctx.moveTo(38, 174);
+    ctx.lineTo(62, 92);
+    ctx.lineTo(106, 92);
+    ctx.lineTo(118, 132);
+    ctx.lineTo(172, 146);
+    ctx.quadraticCurveTo(192, 162, 178, 182);
+    ctx.lineTo(38, 182);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#141417';
-    ctx.fillRect(32, 166, 132, 12);
+    ctx.fillStyle = '#111216';
+    ctx.fillRect(38, 182, 144, 13);
 
-    ctx.strokeStyle = '#fb923c';
-    ctx.lineWidth = 8;
-    ctx.strokeRect(8, 8, W - 16, H - 16);
+    drawCornerBrackets('#fb923c', 18, 28, 4);
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'italic 900 72px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(234, 88, 12, 0.45)';
+    ctx.font = 'italic 900 80px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('SNEAKER-STORE', 542, 114, 595);
+    ctx.fillText('SNEAKER-STORE', 606, 124, 670);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('SNEAKER-STORE', 602, 120, 670);
 
-    ctx.fillStyle = '#fb923c';
-    ctx.font = '800 27px system-ui, sans-serif';
-    ctx.fillText('LIMITED DROPS  •  STREETWEAR', 542, 188);
+    ctx.strokeStyle = 'rgba(251, 146, 60, 0.75)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(286, 168);
+    ctx.lineTo(920, 168);
+    ctx.stroke();
+
+    ctx.fillStyle = '#fdba74';
+    ctx.font = '800 25px system-ui, sans-serif';
+    ctx.fillText('LIMITED DROPS   •   STREETWEAR   •   ARCHIVE', 602, 208);
   } else if (shop.id === 'electronics') {
-    // 3. Elektronik-Markt: Tiefblau-Metall + leuchtende PCB-Leiterbahnen + Prozessor-Emblem
+    // 3. Elektronik-Markt: Tiefblau-Schiefer + präzise PCB-Leiterbahnen + Chip-Emblem
     const grad = ctx.createLinearGradient(0, 0, W, H);
-    grad.addColorStop(0, '#091124');
-    grad.addColorStop(0.55, '#172554');
-    grad.addColorStop(1, '#1e3a8a');
+    grad.addColorStop(0, '#050b18');
+    grad.addColorStop(0.5, '#0f2147');
+    grad.addColorStop(1, '#172554');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
 
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
-    ctx.lineWidth = 4;
-    for (const cy of [44, 212]) {
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.48)';
+    ctx.lineWidth = 3.5;
+    for (const cy of [46, 242]) {
       ctx.beginPath();
-      ctx.moveTo(26, cy);
-      ctx.lineTo(158, cy);
-      ctx.lineTo(186, cy + (cy < 100 ? 22 : -22));
+      ctx.moveTo(28, cy);
+      ctx.lineTo(188, cy);
+      ctx.lineTo(216, cy + (cy < 120 ? 20 : -20));
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(W - 26, cy);
-      ctx.lineTo(W - 110, cy);
-      ctx.lineTo(W - 134, cy + (cy < 100 ? 18 : -18));
+      ctx.moveTo(W - 28, cy);
+      ctx.lineTo(W - 140, cy);
+      ctx.lineTo(W - 168, cy + (cy < 120 ? 20 : -20));
       ctx.stroke();
     }
 
+    // Prozessor-Icon
     ctx.strokeStyle = '#7dd3fc';
     ctx.lineWidth = 5;
     for (let p = 0; p < 4; p++) {
-      const py = 92 + p * 22;
+      const py = 104 + p * 26;
       ctx.beginPath();
-      ctx.moveTo(34, py);
-      ctx.lineTo(54, py);
-      ctx.moveTo(140, py);
-      ctx.lineTo(160, py);
+      ctx.moveTo(42, py);
+      ctx.lineTo(66, py);
+      ctx.moveTo(156, py);
+      ctx.lineTo(180, py);
       ctx.stroke();
     }
-    ctx.strokeRect(54, 80, 86, 86);
+    ctx.strokeRect(66, 88, 90, 96);
     ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(74, 100, 46, 46);
-    ctx.fillStyle = '#091124';
-    ctx.fillRect(86, 112, 22, 22);
+    ctx.fillRect(88, 112, 46, 48);
+    ctx.fillStyle = '#050b18';
+    ctx.fillRect(100, 124, 22, 24);
 
-    ctx.strokeStyle = '#60a5fa';
-    ctx.lineWidth = 8;
-    ctx.strokeRect(8, 8, W - 16, H - 16);
+    drawCornerBrackets('#38bdf8', 18, 30, 4);
 
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '900 62px system-ui, sans-serif';
+    ctx.font = '900 68px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('ELEKTRONIK-MARKT', 524, 114, 630);
+    ctx.fillText('ELEKTRONIK-MARKT', 586, 122, 710);
+
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.65)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(232, 168);
+    ctx.lineTo(942, 168);
+    ctx.stroke();
 
     ctx.fillStyle = '#7dd3fc';
-    ctx.font = '800 26px system-ui, sans-serif';
-    ctx.fillText('HIGH-END TECH  •  AUDIO  •  8K', 524, 188);
+    ctx.font = '800 24px system-ui, sans-serif';
+    ctx.fillText('HIGH-END TECH   •   STUDIO AUDIO   •   8K OLED', 586, 208);
   } else if (shop.id === 'gucci') {
-    // 4. Gucci-Boutique: Pariser Haute-Couture Mattschwarz + Gold-Doppelrahmen + Grün-Rot-Grün-Webstreifen
-    ctx.fillStyle = '#0b0b0a';
+    // 4. Gucci-Boutique: Mattschwarz-Haute-Couture + Webstreifen + edler Gold-Doppelrahmen
+    ctx.fillStyle = '#090908';
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = '#14532d';
-    ctx.fillRect(24, 24, W - 48, 13);
+    ctx.fillRect(28, 28, W - 56, 14);
     ctx.fillStyle = '#b91c1c';
-    ctx.fillRect(24, 37, W - 48, 16);
+    ctx.fillRect(28, 42, W - 56, 18);
     ctx.fillStyle = '#14532d';
-    ctx.fillRect(24, 53, W - 48, 13);
+    ctx.fillRect(28, 60, W - 56, 14);
 
     ctx.strokeStyle = '#d4a843';
-    ctx.lineWidth = 8;
-    ctx.strokeRect(10, 10, W - 20, H - 20);
+    ctx.lineWidth = 7;
+    ctx.strokeRect(12, 12, W - 24, H - 24);
     ctx.lineWidth = 2;
-    ctx.strokeRect(24, 24, W - 48, H - 48);
+    ctx.strokeRect(28, 28, W - 56, H - 56);
 
     ctx.fillStyle = '#f5d77f';
-    for (const dx of [74, W - 74]) {
+    for (const dx of [96, W - 96]) {
       ctx.beginPath();
-      ctx.moveTo(dx, 132);
-      ctx.lineTo(dx + 14, 146);
-      ctx.lineTo(dx, 160);
-      ctx.lineTo(dx - 14, 146);
+      ctx.moveTo(dx, 146);
+      ctx.lineTo(dx + 16, 162);
+      ctx.lineTo(dx, 178);
+      ctx.lineTo(dx - 16, 162);
       ctx.closePath();
       ctx.fill();
     }
 
     ctx.fillStyle = '#f5d77f';
-    ctx.font = '700 72px Georgia, serif';
+    ctx.font = '700 84px Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('G U C C I', 448, 138, 660);
+    ctx.fillText('G U C C I', 512, 152, 710);
 
     ctx.fillStyle = '#d4a843';
-    ctx.font = '700 25px Georgia, serif';
-    ctx.fillText('B O U T I Q U E   •   M I L A N O', 448, 202);
+    ctx.font = '700 24px Georgia, serif';
+    ctx.fillText('B O U T I Q U E   •   M I L A N O   •   V I P', 512, 224);
   } else if (shop.id === 'supercar') {
-    // 5. Supersportwagen-Showroom: Rosso Corsa Rot + Carbon-Finish + Zielflagge + GT-Wappen
-    ctx.fillStyle = '#111113';
-    ctx.fillRect(0, 0, W, H);
+    // 5. Supersportwagen-Showroom: Rosso Corsa Verlauf + Carbon + GT-Wappen + Zielflagge
     const grad = ctx.createLinearGradient(0, 0, W, 0);
-    grad.addColorStop(0, '#7f1d1d');
-    grad.addColorStop(0.52, '#dc2626');
-    grad.addColorStop(1, '#18181b');
+    grad.addColorStop(0, '#5c1111');
+    grad.addColorStop(0.5, '#c81e1e');
+    grad.addColorStop(1, '#141519');
     ctx.fillStyle = grad;
-    ctx.fillRect(10, 10, W - 20, H - 20);
+    ctx.fillRect(0, 0, W, H);
 
+    // GT-Wappen links
     ctx.fillStyle = '#facc15';
     ctx.beginPath();
-    ctx.moveTo(48, 62);
-    ctx.lineTo(126, 62);
-    ctx.lineTo(126, 148);
-    ctx.quadraticCurveTo(87, 198, 48, 148);
+    ctx.moveTo(56, 68);
+    ctx.lineTo(148, 68);
+    ctx.lineTo(148, 168);
+    ctx.quadraticCurveTo(102, 226, 56, 168);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = '#15803d';
-    ctx.fillRect(48, 62, 26, 16);
+    ctx.fillRect(56, 68, 31, 18);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(74, 62, 26, 16);
+    ctx.fillRect(87, 68, 30, 18);
     ctx.fillStyle = '#dc2626';
-    ctx.fillRect(100, 62, 26, 16);
+    ctx.fillRect(117, 68, 31, 18);
     ctx.fillStyle = '#111113';
-    ctx.font = 'italic 900 34px Georgia, serif';
+    ctx.font = 'italic 900 40px Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('GT', 87, 128);
+    ctx.fillText('GT', 102, 146);
 
+    // Kompakte Zielflagge rechts
     for (let r = 0; r < 6; r++) {
       for (let c = 0; c < 3; c++) {
-        ctx.fillStyle = (r + c) % 2 === 0 ? '#ffffff' : '#18181b';
-        ctx.fillRect(W - 122 + c * 34, 24 + r * 34, 34, 34);
+        ctx.fillStyle = (r + c) % 2 === 0 ? '#f8fafc' : '#18181b';
+        ctx.fillRect(W - 134 + c * 36, 36 + r * 36, 36, 36);
       }
     }
-    ctx.strokeStyle = '#f8fafc';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(10, 10, W - 20, H - 20);
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(12, 12, W - 24, H - 24);
 
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.font = 'italic 900 66px Georgia, serif';
+    ctx.fillText('SUPERSPORTWAGEN', 518, 124, 670);
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'italic 900 58px Georgia, serif';
-    ctx.fillText('SUPERSPORTWAGEN', 446, 108, 600);
+    ctx.fillText('SUPERSPORTWAGEN', 514, 120, 670);
 
     ctx.fillStyle = '#fde047';
-    ctx.font = '800 26px system-ui, sans-serif';
-    ctx.fillText('HYPERCAR SHOWROOM  •  MODENA', 446, 184);
+    ctx.font = '800 24px system-ui, sans-serif';
+    ctx.fillText('HYPERCAR SHOWROOM   •   MODENA', 514, 206);
   } else if (shop.id === 'island') {
-    // 6. Privatinsel-Makler: Lagunen-Türkis -> Goldener Sonnenuntergang + Sonne + Palmen-Silhouette
+    // 6. Privatinsel-Makler: Lagunen-Türkis -> Gold-Horizont + Sonne + Palmen-Silhouette
     const grad = ctx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, '#0f766e');
-    grad.addColorStop(0.62, '#14b8a6');
-    grad.addColorStop(1, '#f59e0b');
+    grad.addColorStop(0, '#0b524d');
+    grad.addColorStop(0.6, '#0d9488');
+    grad.addColorStop(1, '#d97706');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
 
     ctx.fillStyle = '#fef08a';
     ctx.beginPath();
-    ctx.arc(108, 122, 54, 0, Math.PI * 2);
+    ctx.arc(124, 136, 62, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = '#042f2e';
-    ctx.lineWidth = 7;
+    ctx.lineWidth = 8;
     ctx.beginPath();
-    ctx.moveTo(96, 206);
-    ctx.quadraticCurveTo(116, 148, 126, 114);
+    ctx.moveTo(110, 232);
+    ctx.quadraticCurveTo(132, 166, 144, 128);
     ctx.stroke();
-    ctx.fillStyle = '#065f46';
+    ctx.fillStyle = '#064e3b';
     for (const ang of [-2.4, -1.7, -0.7, 0.1]) {
       ctx.beginPath();
       ctx.ellipse(
-        126 + Math.cos(ang) * 26,
-        114 + Math.sin(ang) * 18,
-        28,
-        8,
+        144 + Math.cos(ang) * 30,
+        128 + Math.sin(ang) * 20,
+        32,
+        9,
         ang,
         0,
         Math.PI * 2,
@@ -4124,75 +4241,354 @@ function makeShopBrandSignTexture(shop) {
       ctx.fill();
     }
 
-    ctx.strokeStyle = '#fef3c7';
-    ctx.lineWidth = 8;
-    ctx.strokeRect(10, 10, W - 20, H - 20);
+    drawCornerBrackets('#fef3c7', 18, 30, 4);
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 60px Georgia, serif';
+    ctx.fillStyle = 'rgba(4,47,46,0.45)';
+    ctx.font = '900 66px Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('PRIVATINSEL-MAKLER', 514, 110, 640);
+    ctx.fillText('PRIVATINSEL-MAKLER', 586, 124, 710);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('PRIVATINSEL-MAKLER', 582, 120, 710);
 
-    ctx.fillStyle = '#042f2e';
-    ctx.font = '800 26px system-ui, sans-serif';
-    ctx.fillText('EXKLUSIVE SÜDSEE-ATOLLE  •  RESORTS', 514, 186);
+    ctx.fillStyle = '#fef3c7';
+    ctx.font = '800 24px system-ui, sans-serif';
+    ctx.fillText('EXKLUSIVE SÜDSEE-ATOLLE   •   RESORTS', 582, 206);
   } else {
-    // 7. Raumfahrt-Kiosk: Weltraum-Indigo + Sternenfeld + gold-violetter Saturn-Ring + Rakete
+    // 7. Raumfahrt-Kiosk: Tiefraum-Indigo + Sternenfeld + Gold-Saturn + Rakete
     const grad = ctx.createLinearGradient(0, 0, W, H);
-    grad.addColorStop(0, '#0a061e');
+    grad.addColorStop(0, '#070418');
     grad.addColorStop(0.5, '#2e1065');
     grad.addColorStop(1, '#1e1b4b');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
 
     ctx.fillStyle = '#fef9c3';
-    for (let i = 0; i < 48; i++) {
-      const sx = ((i * 137) % (W - 60)) + 30;
-      const sy = ((i * 73) % (H - 50)) + 25;
-      ctx.fillRect(sx, sy, i % 3 === 0 ? 4 : 2, i % 3 === 0 ? 4 : 2);
+    for (let i = 0; i < 60; i++) {
+      const sx = ((i * 151) % (W - 60)) + 30;
+      const sy = ((i * 83) % (H - 50)) + 25;
+      ctx.fillRect(sx, sy, i % 4 === 0 ? 4 : 2, i % 4 === 0 ? 4 : 2);
     }
 
     ctx.strokeStyle = '#d4a843';
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 6;
     ctx.beginPath();
-    ctx.ellipse(110, 128, 70, 26, -0.38, 0, Math.PI * 2);
+    ctx.ellipse(126, 144, 78, 28, -0.36, 0, Math.PI * 2);
     ctx.stroke();
     ctx.fillStyle = '#c084fc';
     ctx.beginPath();
-    ctx.arc(110, 128, 30, 0, Math.PI * 2);
+    ctx.arc(126, 144, 34, 0, Math.PI * 2);
     ctx.fill();
 
+    // Minimalistische Rakete rechts
     ctx.fillStyle = '#f8fafc';
     ctx.beginPath();
-    ctx.moveTo(816, 78);
-    ctx.lineTo(834, 128);
-    ctx.lineTo(834, 174);
-    ctx.lineTo(798, 174);
-    ctx.lineTo(798, 128);
+    ctx.moveTo(924, 78);
+    ctx.lineTo(944, 134);
+    ctx.lineTo(944, 186);
+    ctx.lineTo(904, 186);
+    ctx.lineTo(904, 134);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = '#f59e0b';
     ctx.beginPath();
-    ctx.moveTo(806, 176);
-    ctx.lineTo(816, 204);
-    ctx.lineTo(826, 176);
+    ctx.moveTo(912, 188);
+    ctx.lineTo(924, 224);
+    ctx.lineTo(936, 188);
     ctx.closePath();
     ctx.fill();
 
-    ctx.strokeStyle = '#c084fc';
-    ctx.lineWidth = 8;
-    ctx.strokeRect(10, 10, W - 20, H - 20);
+    drawCornerBrackets('#c084fc', 18, 30, 4);
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 62px Georgia, serif';
+    ctx.font = '900 70px Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('RAUMFAHRT-KIOSK', 474, 110, 595);
+    ctx.fillText('RAUMFAHRT-KIOSK', 536, 122, 660);
+
+    ctx.strokeStyle = 'rgba(192, 132, 252, 0.7)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(234, 168);
+    ctx.lineTo(852, 168);
+    ctx.stroke();
 
     ctx.fillStyle = '#fde047';
+    ctx.font = '800 24px system-ui, sans-serif';
+    ctx.fillText('ORBITAL FLIGHTS   •   GALAXY TRAVEL', 536, 208);
+  }
+
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeCitylightPosterTexture(kind) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 640;
+  const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+
+  const W = 512;
+  const H = 640;
+
+  if (kind === 'goettertrunk') {
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#1b1133');
+    bg.addColorStop(0.55, '#3b1548');
+    bg.addColorStop(1, '#120a24');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(46, 56, W - 92, 270, 24);
+    ctx.clip();
+    drawSpeziSunsetWaves(ctx, 46, 56, W - 92, 270);
+    ctx.restore();
+
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.roundRect(46, 56, W - 92, 270, 24);
+    ctx.stroke();
+
+    ctx.fillStyle = '#fef08a';
+    ctx.font = '900 46px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('GÖTTERTRUNK', W / 2, 392);
+
+    ctx.fillStyle = '#f9a8d4';
+    ctx.font = '800 24px system-ui, sans-serif';
+    ctx.fillText('EISKALT IM KIOSK', W / 2, 444);
+
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.7)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(96, 490);
+    ctx.lineTo(W - 96, 490);
+    ctx.stroke();
+
+    ctx.fillStyle = '#fde68a';
+    ctx.font = '700 20px system-ui, sans-serif';
+    ctx.fillText('LIMITIERTES KRONKORKEN-ANGEBOT', W / 2, 536);
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.font = '700 18px system-ui, sans-serif';
+    ctx.fillText('ERDGESCHOSS  •  RECHTS', W / 2, 578);
+  } else if (kind === 'huebenthaler50b') {
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#0c291e');
+    bg.addColorStop(0.55, '#14422f');
+    bg.addColorStop(1, '#091f16');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = '#d4a843';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(20, 20, W - 40, H - 40);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(36, 36, W - 72, H - 72);
+
+    ctx.fillStyle = '#f5d77f';
+    ctx.font = '800 24px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('50-MILLIARDEN-MALL', W / 2, 92);
+
+    ctx.fillStyle = '#fef9c3';
+    ctx.font = '900 72px Georgia, serif';
+    ctx.fillText('50 MRD.', W / 2, 182);
+
+    drawTintedUELogo(ctx, W / 2, 316, 236, 134, '#facc15', 0.96);
+
+    ctx.fillStyle = '#fef3c7';
+    ctx.font = '900 34px system-ui, sans-serif';
+    ctx.fillText('ALLES MUSS RAUS!', W / 2, 456);
+
+    ctx.fillStyle = '#d4a843';
+    ctx.font = '700 20px Georgia, serif';
+    ctx.fillText('KEIN ZURÜCK  •  NUR HUEBENTHALER', W / 2, 526);
+    ctx.fillStyle = 'rgba(254, 243, 199, 0.78)';
+    ctx.font = '700 18px system-ui, sans-serif';
+    ctx.fillText('OPEN END SHOPPING', W / 2, 574);
+  } else if (kind === 'streetwear868') {
+    ctx.fillStyle = '#0e0e11';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = '#d4a843';
+    ctx.fillRect(0, 0, W, 16);
+    ctx.fillRect(0, H - 16, W, 16);
+
+    ctx.strokeStyle = 'rgba(212, 168, 67, 0.45)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(30, 44, W - 60, H - 88);
+
+    drawTintedUELogo(ctx, W / 2, 176, 190, 108, '#f8fafc', 0.95);
+
+    ctx.fillStyle = '#facc15';
+    ctx.font = '900 118px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('868', W / 2, 326);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '800 36px system-ui, sans-serif';
+    ctx.fillText('STREETWEAR', W / 2, 424);
+
+    ctx.fillStyle = '#d4a843';
+    ctx.fillRect(106, 466, W - 212, 4);
+
+    ctx.fillStyle = '#e5e7eb';
+    ctx.font = '700 22px system-ui, sans-serif';
+    ctx.fillText('NEUE KOLLEKTION', W / 2, 514);
+    ctx.fillStyle = '#9ca3af';
+    ctx.font = '700 18px system-ui, sans-serif';
+    ctx.fillText('LIMITED HOODIE DROP  •  MALL EDITION', W / 2, 560);
+  } else if (kind === 'thomasMonth') {
+    ctx.fillStyle = '#f5efe0';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = '#14422f';
+    ctx.lineWidth = 12;
+    ctx.strokeRect(18, 18, W - 36, H - 36);
+    ctx.strokeStyle = '#b8892e';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(34, 34, W - 72, H - 72);
+
+    ctx.fillStyle = '#14422f';
+    ctx.fillRect(54, 58, W - 108, 72);
+    ctx.fillStyle = '#fef9c3';
+    ctx.font = '900 24px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('MITARBEITER DES MONATS', W / 2, 94);
+
+    // Kleines Porträt-Medaillon (Thomas mit Cap)
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.arc(W / 2, 260, 96, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#b8892e';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    ctx.fillStyle = '#14422f';
+    ctx.beginPath();
+    ctx.arc(W / 2, 314, 52, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = '#f1c27d';
+    ctx.beginPath();
+    ctx.arc(W / 2, 248, 38, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.arc(W / 2, 232, 38, Math.PI, 0);
+    ctx.fill();
+    ctx.fillRect(W / 2 - 4, 224, 48, 10);
+
+    ctx.fillStyle = '#14422f';
+    ctx.font = '900 54px Georgia, serif';
+    ctx.fillText('THOMAS', W / 2, 422);
+
+    ctx.fillStyle = '#9a3412';
+    ctx.font = '800 24px system-ui, sans-serif';
+    ctx.fillText('GERADE IN SPEZI-PAUSE', W / 2, 486);
+
+    ctx.fillStyle = '#57534e';
+    ctx.font = '700 18px system-ui, sans-serif';
+    ctx.fillText('PAUSENRAUM: EG OSTWAND', W / 2, 548);
+  } else if (kind === 'upperFloorWayfinding') {
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#0f2920');
+    bg.addColorStop(1, '#18181b');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = '#d4a843';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(20, 20, W - 40, H - 40);
+
+    ctx.fillStyle = '#facc15';
+    ctx.font = '900 78px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('↑ 1. OG', W / 2, 134);
+
+    ctx.strokeStyle = '#d4a843';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(64, 212);
+    ctx.lineTo(W - 64, 212);
+    ctx.stroke();
+
+    const items = [
+      ['SUPERSPORTWAGEN', 'RECHTS  →', '#f87171'],
+      ['PRIVATINSEL-MAKLER', '←  LINKS', '#2dd4bf'],
+      ['RAUMFAHRT-KIOSK', '↑  NORDWAND', '#c084fc'],
+    ];
+    items.forEach(([title, dir, color], i) => {
+      const yy = 294 + i * 96;
+      ctx.fillStyle = color;
+      ctx.font = '900 30px system-ui, sans-serif';
+      ctx.fillText(title, W / 2, yy);
+      ctx.fillStyle = '#e5e7eb';
+      ctx.font = '700 20px system-ui, sans-serif';
+      ctx.fillText(dir, W / 2, yy + 34);
+    });
+
+    ctx.fillStyle = '#fde68a';
+    ctx.font = '700 18px system-ui, sans-serif';
+    ctx.fillText('AUFZUG & ROLLTREPPEN IN DER MITTE', W / 2, 578);
+  } else {
+    // speziVip
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#1e1b4b');
+    bg.addColorStop(0.5, '#0f3d2e');
+    bg.addColorStop(1, '#111827');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(20, 20, W - 40, H - 40);
+
+    // Gold-/VIP-Karten-Grafik
+    ctx.save();
+    ctx.translate(W / 2, 210);
+    ctx.rotate(-0.08);
+    ctx.fillStyle = '#111827';
+    ctx.beginPath();
+    ctx.roundRect(-145, -88, 290, 176, 18);
+    ctx.fill();
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.roundRect(-114, -22, 48, 36, 6);
+    ctx.fill();
+    drawTintedUELogo(ctx, 64, -34, 88, 50, '#facc15', 0.95);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '800 20px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('BLACK VIP', -114, 52);
+    ctx.restore();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#facc15';
+    ctx.font = '900 44px system-ui, sans-serif';
+    ctx.fillText('SPEZI-CLUB VIP', W / 2, 392);
+
+    ctx.fillStyle = '#fde68a';
     ctx.font = '800 26px system-ui, sans-serif';
-    ctx.fillText('ORBITAL FLIGHTS  •  GALAXY TRAVEL', 474, 186);
+    ctx.fillText('CASHBACK OHNE LIMIT', W / 2, 448);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.78)';
+    ctx.font = '700 18px system-ui, sans-serif';
+    ctx.fillText('MOBILE-BANKING  •  TASTE [U]', W / 2, 540);
   }
 
   tex.needsUpdate = true;
@@ -4970,6 +5366,102 @@ export function buildMallWorld(scene) {
     }
   }
 
+  // =========================================================================
+  // WAND-DEKO: BELEUCHTETE CITYLIGHT-POSTER (HUEBI-KANAL), WANDLEUCHTEN & ZIERLEISTEN
+  // =========================================================================
+  const posterTexCache = {
+    goettertrunk: makeCitylightPosterTexture('goettertrunk'),
+    huebenthaler50b: makeCitylightPosterTexture('huebenthaler50b'),
+    streetwear868: makeCitylightPosterTexture('streetwear868'),
+    thomasMonth: makeCitylightPosterTexture('thomasMonth'),
+    upperFloorWayfinding: makeCitylightPosterTexture('upperFloorWayfinding'),
+    speziVip: makeCitylightPosterTexture('speziVip'),
+  };
+  const posterMatCache = Object.fromEntries(
+    Object.entries(posterTexCache).map(([k, tex]) => [
+      k,
+      new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide }),
+    ]),
+  );
+  const lightboxBodyGeo = new THREE.BoxGeometry(1.76, 2.18, 0.12);
+  const lightboxBrassTopGeo = new THREE.BoxGeometry(1.82, 0.06, 0.15);
+  const lightboxPlaneGeo = new THREE.PlaneGeometry(1.6, 2.0);
+  const sconceBracketGeo = new THREE.BoxGeometry(0.16, 0.08, 0.16);
+  const sconceLampGeo = new THREE.BoxGeometry(0.11, 0.44, 0.09);
+  const sconceCapGeo = new THREE.BoxGeometry(0.15, 0.045, 0.13);
+
+  function addWallCitylight(x, y, z, rotY, kind, withSconces = true) {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = rotY;
+    const frame = new THREE.Mesh(lightboxBodyGeo, trimMat);
+    const topBrass = new THREE.Mesh(lightboxBrassTopGeo, brassTrimMat);
+    topBrass.position.y = 1.1;
+    const botBrass = new THREE.Mesh(lightboxBrassTopGeo, brassTrimMat);
+    botBrass.position.y = -1.1;
+    const poster = new THREE.Mesh(lightboxPlaneGeo, posterMatCache[kind]);
+    poster.position.z = 0.066;
+    g.add(frame, topBrass, botBrass, poster);
+    if (withSconces) {
+      for (const sx of [-1.22, 1.22]) {
+        const bracket = new THREE.Mesh(sconceBracketGeo, brassTrimMat);
+        bracket.position.set(sx, 0.18, 0.08);
+        const lamp = new THREE.Mesh(sconceLampGeo, columnGlowMat);
+        lamp.position.set(sx, 0.42, 0.11);
+        const capTop = new THREE.Mesh(sconceCapGeo, brassTrimMat);
+        capTop.position.set(sx, 0.65, 0.11);
+        const capBot = new THREE.Mesh(sconceCapGeo, brassTrimMat);
+        capBot.position.set(sx, 0.19, 0.11);
+        g.add(bracket, lamp, capTop, capBot);
+      }
+    }
+    mallGroup.add(g);
+  }
+
+  // Rechte EG-Wand (X = +12.90, Blick nach -X -> rotY = -Math.PI/2)
+  addWallCitylight(12.9, 2.55, 3.0, -Math.PI / 2, 'goettertrunk', true);
+  addWallCitylight(12.9, 2.55, -41.5, -Math.PI / 2, 'huebenthaler50b', true);
+  addWallCitylight(12.9, 2.55, -45.5, -Math.PI / 2, 'speziVip', false);
+
+  // Linke EG-Wand (X = -12.90, Blick nach +X -> rotY = +Math.PI/2) — Geheimkammer-Poster bei Z=-30 bleibt komplett frei!
+  addWallCitylight(-12.9, 2.55, 3.0, Math.PI / 2, 'huebenthaler50b', true);
+  addWallCitylight(-12.9, 2.55, -5.6, Math.PI / 2, 'streetwear868', true);
+  addWallCitylight(-12.9, 2.55, -9.6, Math.PI / 2, 'thomasMonth', false);
+  addWallCitylight(-12.9, 2.55, -26.2, Math.PI / 2, 'upperFloorWayfinding', false);
+  addWallCitylight(-12.9, 2.55, -35.3, Math.PI / 2, 'speziVip', false);
+
+  // Nordwand EG (Z = -53.45, Blick nach +Z -> rotY = 0)
+  addWallCitylight(-7.2, 2.55, -53.45, 0, 'speziVip', true);
+  addWallCitylight(0, 2.55, -53.45, 0, 'huebenthaler50b', true);
+  addWallCitylight(7.2, 2.55, -53.45, 0, 'upperFloorWayfinding', true);
+
+  // 1. OG Seitenwände (Y = floor2Y + 2.55)
+  addWallCitylight(12.9, f2Y + 2.55, 3.0, -Math.PI / 2, 'upperFloorWayfinding', true);
+  addWallCitylight(12.9, f2Y + 2.55, -8.0, -Math.PI / 2, 'streetwear868', true);
+  addWallCitylight(12.9, f2Y + 2.55, -19.0, -Math.PI / 2, 'goettertrunk', true);
+  addWallCitylight(12.9, f2Y + 2.55, -43.5, -Math.PI / 2, 'huebenthaler50b', true);
+
+  addWallCitylight(-12.9, f2Y + 2.55, 3.0, Math.PI / 2, 'speziVip', true);
+  addWallCitylight(-12.9, f2Y + 2.55, -7.2, Math.PI / 2, 'thomasMonth', true);
+  addWallCitylight(-12.9, f2Y + 2.55, -18.2, Math.PI / 2, 'upperFloorWayfinding', true);
+  addWallCitylight(-12.9, f2Y + 2.55, -45.5, Math.PI / 2, 'streetwear868', false);
+
+  // Dezente horizontale Messing-Brüstungsleisten auf freien EG-/OG-Wandabschnitten
+  const addWallDadoRail = (x, y, z, len, isBack = false) => {
+    const geo = isBack ? new THREE.BoxGeometry(len, 0.05, 0.06) : new THREE.BoxGeometry(0.06, 0.05, len);
+    const rail = new THREE.Mesh(geo, brassTrimMat);
+    rail.position.set(x, y, z);
+    mallGroup.add(rail);
+  };
+  addWallDadoRail(12.92, 1.15, 3.6, 14.5);
+  addWallDadoRail(12.92, 1.15, -43.8, 19.0);
+  addWallDadoRail(-12.92, 1.15, -1.4, 24.4);
+  addWallDadoRail(-12.92, 1.15, -26.2, 4.2);
+  addWallDadoRail(-12.92, 1.15, -35.3, 4.8);
+  addWallDadoRail(0, 1.15, -53.46, 25.8, true);
+  addWallDadoRail(12.92, f2Y + 1.15, -8.4, 38.2);
+  addWallDadoRail(-12.92, f2Y + 1.15, -11.4, 44.2);
+
   // Front entrance glass facade — komplett mit zersprungener Einschlagsstelle!
   const entranceFacade = buildShatteredEntranceFacade(glassMat, trimMat);
   mallGroup.add(entranceFacade.group);
@@ -5279,10 +5771,13 @@ export function buildMallWorld(scene) {
     const midY = WORLD_CONFIG.floor2Y / 2;
     const accentHex = isUp ? '#22c55e' : '#f97316';
 
-    // Solides Edelstahl-Trägergehäuse (keine gekippte Textur-Box -> KEINE Seitenstreifen!)
+    // Freitragender, schlanker schräger Edelstahl-Trägerkörper (Truss) direkt unter den Stufen
+    const trussDepth = 0.88;
+    const xFoot = (trussDepth / WORLD_CONFIG.floor2Y) * rampLenHoriz;
     const housingShape = new THREE.Shape();
     housingShape.moveTo(0, 0);
-    housingShape.lineTo(rampLenHoriz, 0);
+    housingShape.lineTo(xFoot, 0);
+    housingShape.lineTo(rampLenHoriz, WORLD_CONFIG.floor2Y - trussDepth);
     housingShape.lineTo(rampLenHoriz, WORLD_CONFIG.floor2Y);
     housingShape.closePath();
 
@@ -5296,6 +5791,18 @@ export function buildMallWorld(scene) {
     housing.castShadow = true;
     housing.receiveShadow = true;
     mallGroup.add(housing);
+
+    // 2 schlanke dunkle Längs-Untergurte / Revisionsleisten entlang der freitragenden Unterseite
+    const underLen = Math.hypot(rampLenHoriz - xFoot, WORLD_CONFIG.floor2Y - trussDepth);
+    const underMidZ = WORLD_CONFIG.rampStartZ - (xFoot + rampLenHoriz) * 0.5;
+    const underMidY = (WORLD_CONFIG.floor2Y - trussDepth) * 0.5;
+    const underTrimGeo = new THREE.BoxGeometry(0.14, 0.06, underLen);
+    for (const offX of [-width * 0.34, width * 0.34]) {
+      const underTrim = new THREE.Mesh(underTrimGeo, darkMetalMat);
+      underTrim.position.set(centerX + offX, underMidY - 0.015, underMidZ);
+      underTrim.rotation.x = rampAngle;
+      mallGroup.add(underTrim);
+    }
 
     // Dunkle schräge Unterwanne unter den beweglichen 3D-Stufen (rein Anthrazit!)
     const bed = new THREE.Mesh(
@@ -5408,6 +5915,104 @@ export function buildMallWorld(scene) {
   // Rolltreppen-Express Leuchtstreifen (sichtbar ab escalatorExpress >= 1)
   const escalatorTurboGroup = new THREE.Group();
   escalatorTurboGroup.visible = false;
+
+  // Rolltreppen-Absperrungen (sichtbar solange escalatorRepair < 1)
+  const escalatorBarriersGroup = new THREE.Group();
+  escalatorBarriersGroup.visible = false;
+  const barrierHazardCanvas = document.createElement('canvas');
+  barrierHazardCanvas.width = 512;
+  barrierHazardCanvas.height = 96;
+  const bCtx = barrierHazardCanvas.getContext('2d');
+  bCtx.fillStyle = '#facc15';
+  bCtx.fillRect(0, 0, 512, 96);
+  bCtx.fillStyle = '#111827';
+  for (let hx = -96; hx < 608; hx += 64) {
+    bCtx.beginPath();
+    bCtx.moveTo(hx, 0);
+    bCtx.lineTo(hx + 32, 0);
+    bCtx.lineTo(hx - 16, 96);
+    bCtx.lineTo(hx - 48, 96);
+    bCtx.closePath();
+    bCtx.fill();
+  }
+  const barrierTapeTex = new THREE.CanvasTexture(barrierHazardCanvas);
+  barrierTapeTex.colorSpace = THREE.SRGBColorSpace;
+  barrierTapeTex.wrapS = THREE.RepeatWrapping;
+  barrierTapeTex.repeat.set(2, 1);
+  const barrierTapeMat = new THREE.MeshStandardMaterial({
+    map: barrierTapeTex,
+    roughness: 0.45,
+    metalness: 0.08,
+    side: THREE.DoubleSide,
+  });
+
+  const barrierSignCanvas = document.createElement('canvas');
+  barrierSignCanvas.width = 512;
+  barrierSignCanvas.height = 192;
+  const bsCtx = barrierSignCanvas.getContext('2d');
+  bsCtx.fillStyle = '#111827';
+  bsCtx.fillRect(0, 0, 512, 192);
+  bsCtx.strokeStyle = '#facc15';
+  bsCtx.lineWidth = 10;
+  bsCtx.strokeRect(8, 8, 496, 176);
+  bsCtx.fillStyle = '#facc15';
+  bsCtx.font = 'bold 46px system-ui, sans-serif';
+  bsCtx.textAlign = 'center';
+  bsCtx.textBaseline = 'middle';
+  bsCtx.fillText('AUẞER BETRIEB', 256, 72);
+  bsCtx.fillStyle = '#f8fafc';
+  bsCtx.font = '600 28px system-ui, sans-serif';
+  bsCtx.fillText('1. OG im Skilltree öffnen', 256, 132);
+  const barrierSignTex = new THREE.CanvasTexture(barrierSignCanvas);
+  barrierSignTex.colorSpace = THREE.SRGBColorSpace;
+  const barrierSignMat = new THREE.MeshStandardMaterial({
+    map: barrierSignTex,
+    emissive: '#facc15',
+    emissiveMap: barrierSignTex,
+    emissiveIntensity: 0.25,
+    roughness: 0.35,
+  });
+
+  const barrierPostMat = new THREE.MeshStandardMaterial({
+    color: '#1e293b',
+    roughness: 0.4,
+    metalness: 0.7,
+  });
+  const barrierBaseMat = new THREE.MeshStandardMaterial({
+    color: '#facc15',
+    roughness: 0.5,
+    metalness: 0.15,
+  });
+
+  for (const rampX of [WORLD_CONFIG.leftRampX, WORLD_CONFIG.rightRampX]) {
+    const cx = (rampX.min + rampX.max) * 0.5;
+    const width = rampX.max - rampX.min;
+    const bz = WORLD_CONFIG.rampStartZ + 1.05;
+    for (const px of [rampX.min + 0.36, rampX.max - 0.36]) {
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.1, 10), barrierBaseMat);
+      base.position.set(px, 0.05, bz);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.02, 8), barrierPostMat);
+      pole.position.set(px, 0.56, bz);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), barrierBaseMat);
+      cap.position.set(px, 1.08, bz);
+      escalatorBarriersGroup.add(base, pole, cap);
+    }
+    const tapeTop = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.65, 0.14), barrierTapeMat);
+    tapeTop.position.set(cx, 0.92, bz);
+    const tapeLow = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.65, 0.11), barrierTapeMat);
+    tapeLow.position.set(cx, 0.46, bz);
+    const signBoard = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.58, 0.06), [
+      barrierPostMat,
+      barrierPostMat,
+      barrierPostMat,
+      barrierPostMat,
+      barrierSignMat,
+      barrierSignMat,
+    ]);
+    signBoard.position.set(cx, 1.24, bz + 0.02);
+    escalatorBarriersGroup.add(tapeTop, tapeLow, signBoard);
+  }
+  mallGroup.add(escalatorBarriersGroup);
   const turboStripMat = new THREE.MeshStandardMaterial({
     color: '#38bdf8',
     emissive: '#0ea5e9',
@@ -5582,7 +6187,7 @@ export function buildMallWorld(scene) {
   ]) {
     const bench = new THREE.Group();
     bench.position.set(bx, by, bz);
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.14, 0.72), woodMat);
+    const seat = new THREE.Mesh(new RoundedBoxGeometry(2.4, 0.14, 0.72, 1, 0.04), woodMat);
     seat.position.y = 0.48;
     const legL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.45, 0.62), chromeMat);
     legL.position.set(-0.95, 0.22, 0);
@@ -5598,6 +6203,11 @@ export function buildMallWorld(scene) {
   // =========================================================================
   const shopVisuals = {};
   const animatedSpinners = [];
+  const signHousingMat = new THREE.MeshStandardMaterial({
+    color: '#18181b',
+    metalness: 0.74,
+    roughness: 0.24,
+  });
 
   for (const shop of SHOPS) {
     const layout = SHOP_LAYOUTS[shop.id];
@@ -5723,26 +6333,74 @@ export function buildMallWorld(scene) {
     statusLed.position.set(-0.14, 1.9, -alcoveWidth / 2);
     facadeGroup.add(statusLed);
 
-    // Individuell gestaltetes 3D-Markenschild in echtem Leuchtkasten-Rahmen!
+    // Individuell gestaltetes, plastisches 3D-Markenschild mit Messing-Gesims, Rundkappen & Stechschild!
     const signTex = makeShopBrandSignTexture(shop);
     const signWidth = isBack ? 9.8 : isGroundFloor ? 7.0 : 7.4;
     const signHeight = isGroundFloor ? 1.38 : 2.05;
     const signCenterY = isGroundFloor ? alcoveHeight + 0.74 : alcoveHeight + 0.88;
 
     const signBox = new THREE.Mesh(
-      new THREE.BoxGeometry(0.24, signHeight + 0.14, signWidth + 0.16),
-      new THREE.MeshStandardMaterial({ color: '#18181b', metalness: 0.72, roughness: 0.25 }),
+      new THREE.BoxGeometry(0.26, signHeight + 0.14, signWidth + 0.08),
+      signHousingMat,
     );
-    signBox.position.set(0.02, signCenterY, 0);
+    signBox.position.set(0.03, signCenterY, 0);
     facadeGroup.add(signBox);
+
+    // Abgerundete seitliche Abschlusskappen (schlanke 6-Segment-Zylinder)
+    const endCapGeo = new THREE.CylinderGeometry(0.14, 0.14, signHeight + 0.14, 6);
+    for (const sideZ of [-(signWidth + 0.08) / 2, (signWidth + 0.08) / 2]) {
+      const cap = new THREE.Mesh(endCapGeo, signHousingMat);
+      cap.position.set(0.03, signCenterY, sideZ);
+      facadeGroup.add(cap);
+    }
+
+    // Messing-Gesims oben & unten + farbige Neon-Akzent-Leiste darunter
+    const corniceGeo = new THREE.BoxGeometry(0.32, 0.065, signWidth + 0.28);
+    const topCornice = new THREE.Mesh(corniceGeo, brassTrimMat);
+    topCornice.position.set(0.01, signCenterY + signHeight / 2 + 0.09, 0);
+    const botCornice = new THREE.Mesh(corniceGeo, brassTrimMat);
+    botCornice.position.set(0.01, signCenterY - signHeight / 2 - 0.09, 0);
+    const neonUnderBar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.07, 0.045, signWidth - 0.2),
+      accentMat,
+    );
+    neonUnderBar.position.set(-0.11, signCenterY - signHeight / 2 - 0.07, 0);
+    facadeGroup.add(topCornice, botCornice, neonUnderBar);
 
     const signMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(signWidth, signHeight),
       new THREE.MeshBasicMaterial({ map: signTex, side: THREE.FrontSide }),
     );
     signMesh.rotation.y = -Math.PI / 2;
-    signMesh.position.set(-0.12, signCenterY, 0);
+    signMesh.position.set(-0.115, signCenterY, 0);
     facadeGroup.add(signMesh);
+
+    // Kompaktes Ausleger-/Stechschild links am Portalpfosten für bessere Sichtbarkeit entlang des Gangs
+    if (!isBack) {
+      const bladeZ = -alcoveWidth / 2 - 0.14;
+      const bladeY = isGroundFloor ? 2.85 : 3.25;
+      const bladeArm = new THREE.Mesh(
+        new THREE.BoxGeometry(0.72, 0.045, 0.045),
+        brassTrimMat,
+      );
+      bladeArm.position.set(-0.36, bladeY + 0.34, bladeZ);
+      const bladeArmBot = new THREE.Mesh(
+        new THREE.BoxGeometry(0.72, 0.045, 0.045),
+        brassTrimMat,
+      );
+      bladeArmBot.position.set(-0.36, bladeY - 0.34, bladeZ);
+      const bladePanel = new THREE.Mesh(
+        new THREE.BoxGeometry(0.66, 0.6, 0.055),
+        accentMat,
+      );
+      bladePanel.position.set(-0.44, bladeY, bladeZ);
+      const bladeCore = new THREE.Mesh(
+        new THREE.BoxGeometry(0.56, 0.5, 0.075),
+        signHousingMat,
+      );
+      bladeCore.position.set(-0.44, bladeY, bladeZ);
+      facadeGroup.add(bladeArm, bladeArmBot, bladePanel, bladeCore);
+    }
 
     const props = buildShopProps(shop.id, shop.color);
     if (isBack) {
@@ -5757,6 +6415,15 @@ export function buildMallWorld(scene) {
     const zoneRing = makeZoneRing(shop.color, layout.zoneRadius);
     zoneRing.position.set(layout.zoneX, layout.y, layout.zoneZ);
     shopGroup.add(zoneRing);
+
+    const bufferZoneRing = makeZoneRing('#f59e0b', layout.bufferZoneRadius ?? 1.15);
+    bufferZoneRing.position.set(
+      layout.bufferZoneX ?? layout.zoneX,
+      layout.y + 0.004,
+      layout.bufferZoneZ ?? layout.zoneZ,
+    );
+    bufferZoneRing.visible = false;
+    shopGroup.add(bufferZoneRing);
 
     let barrierGroup = null;
     let barrierField = null;
@@ -5810,6 +6477,7 @@ export function buildMallWorld(scene) {
       shop,
       layout,
       zoneRing,
+      bufferZoneRing,
       barrierGroup,
       barrierField,
       shutterPivot,
@@ -5865,6 +6533,9 @@ export function buildMallWorld(scene) {
   ]);
   for (const vis of Object.values(shopVisuals)) {
     dynamicMallExclude.add(vis.zoneRing);
+    if (vis.bufferZoneRing) {
+      dynamicMallExclude.add(vis.bufferZoneRing);
+    }
     if (vis.barrierGroup) {
       dynamicMallExclude.add(vis.barrierGroup);
     }
@@ -6167,11 +6838,14 @@ export function buildMallWorld(scene) {
   }
 
   let escalatorExpressActive = false;
+  let escalatorsRepaired = true;
 
   function syncPermUpgrades(permUpgrades) {
     const p = permUpgrades ?? {};
     escalatorExpressActive = (p.escalatorExpress ?? 0) >= 1;
-    escalatorTurboGroup.visible = escalatorExpressActive;
+    escalatorsRepaired = (p.escalatorRepair ?? 0) >= 1;
+    escalatorTurboGroup.visible = escalatorExpressActive && escalatorsRepaired;
+    escalatorBarriersGroup.visible = !escalatorsRepaired;
     if (outdoors.userData.policeConesGroup) {
       outdoors.userData.policeConesGroup.visible = (p.policeDelay ?? 0) >= 1;
     }
@@ -6194,7 +6868,15 @@ export function buildMallWorld(scene) {
     dt,
     timeRemaining,
     activeZoneId,
-    { upgradeAffordable = false, onPoliceAudio = null, bustedMode = false, secretDealReady = false } = {},
+    {
+      upgradeAffordable = false,
+      onPoliceAudio = null,
+      bustedMode = false,
+      secretDealReady = false,
+      activeZoneType = null,
+      shopAutomation = null,
+      permUpgrades = null,
+    } = {},
   ) {
     animTime += dt;
 
@@ -6204,8 +6886,8 @@ export function buildMallWorld(scene) {
       dustMotes.userData.update(dt);
     }
 
-    // Mechanisch fahrende 3D-Rolltreppenstufen per InstancedMesh (2 statt 288 Draw Calls!)
-    const stepCycleSpeed = escalatorExpressActive ? 4.3 : 2.6;
+    // Mechanisch fahrende 3D-Rolltreppenstufen per InstancedMesh (stehen still, solange nicht repariert!)
+    const stepCycleSpeed = escalatorsRepaired ? (escalatorExpressActive ? 4.3 : 2.6) : 0;
     for (const esc of animatedEscalators) {
       const dir = esc.direction === 'up' ? 1 : -1;
       const count = esc.stepCount;
@@ -6445,9 +7127,11 @@ export function buildMallWorld(scene) {
       flashSaleBeacon.userData.pillar.material.opacity = 0.11 + Math.sin(animTime * 6.5) * 0.05;
     }
 
+    const hasEGConveyor = (permUpgrades?.conveyorEG ?? 0) >= 1;
+    const hasMoneyElevator = (permUpgrades?.moneyElevator ?? 0) >= 1;
     for (const shop of SHOPS) {
       const vis = shopVisuals[shop.id];
-      const active = activeZoneId === shop.id;
+      const active = activeZoneId === shop.id && activeZoneType !== 'shopBuffer';
       vis.zoneRing.userData.dashedRing.rotation.z += dt * (active ? 4.2 : 0.7);
       vis.zoneRing.userData.innerFill.material.opacity = vis.unlocked
         ? active
@@ -6455,6 +7139,21 @@ export function buildMallWorld(scene) {
           : 0.18 + Math.sin(animTime * 3 + shop.tier) * 0.05
         : 0.05;
       vis.zoneRing.userData.outerRing.material.opacity = vis.unlocked ? 0.94 : 0.25;
+
+      if (vis.bufferZoneRing) {
+        const floorAllowed = shop.floor === 1 ? hasEGConveyor : hasEGConveyor && hasMoneyElevator;
+        const bufferActive =
+          vis.unlocked && floorAllowed && (shopAutomation?.[shop.id]?.stage1Level ?? 0) >= 1;
+        vis.bufferZoneRing.visible = bufferActive;
+        if (bufferActive) {
+          const isBufHover = activeZoneId === shop.id && activeZoneType === 'shopBuffer';
+          vis.bufferZoneRing.userData.dashedRing.rotation.z += dt * (isBufHover ? 4.6 : 0.95);
+          vis.bufferZoneRing.userData.innerFill.material.opacity = isBufHover
+            ? 0.45
+            : 0.16 + Math.sin(animTime * 3.4 + shop.tier) * 0.05;
+          vis.bufferZoneRing.userData.outerRing.material.opacity = isBufHover ? 0.98 : 0.78;
+        }
+      }
 
       if (vis.barrierGroup && vis.unlocked && vis.openProgress < 1) {
         vis.openProgress = Math.min(1, vis.openProgress + dt * 1.45);

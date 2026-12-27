@@ -379,7 +379,7 @@ export function createNPCManager(scene) {
     opacity: 0.34,
     depthWrite: false,
   });
-  const npcShadowsInst = new THREE.InstancedMesh(shadowGeo, shadowMat, 27);
+  const npcShadowsInst = new THREE.InstancedMesh(shadowGeo, shadowMat, 35);
   npcShadowsInst.userData.noAO = true;
   npcShadowsInst.frustumCulled = false;
   npcShadowsInst.count = 0;
@@ -533,63 +533,106 @@ export function createNPCManager(scene) {
     visitors.push(visitor);
   }
 
-  // 3. Polizisten (4) — steigen erst nach dem Abbremsen der 2 Streifenwagen aus den offenen Türen
-  //    und sprinten mit echter Lauf-Animation durch die Eingangstüren & das zersprungene Glas in die Mall!
+  // 3. Polizisten (8) — starten an den 2 Streifenwagen vor dem Eingang und schwärmen ab Timer = 0
+  //    (aktive Verfolgungsjagd) in Wellen in die Mall aus!
   const officers = [];
   const officerSpecs = [
     {
-      // Wagen 1 (Ost, Mall-seitige Tür bei 7.3 / 16.3) -> durch geöffnete Schiebetüren um Terminal & Rolltreppe herum
-      deployAt: 9.9,
-      speed: 6.4,
+      // Welle 1 – Wagen 1 (Ost, Mall-seitige Tür)
+      waveDelay: 0,
+      laneOffset: -0.75,
+      speedFactor: 1.0,
       waypoints: [
         { x: 7.3, z: 16.3 },
         { x: 9.0, z: 14.0 },
-        { x: 9.5, z: 11.2 },
-        { x: 9.2, z: 6.2 },
-        { x: 9.0, z: 1.5 },
-        { x: 1.7, z: 0.5 },
-        { x: 1.7, z: -4.8 },
+        { x: 9.4, z: 10.6 },
+        { x: 9.2, z: 8.6 },
       ],
     },
     {
-      // Wagen 1 (Ost, Straßen-seitige Tür bei 5.1 / 18.9) -> um das Heck herum zur Ost-Promenade
-      deployAt: 9.5,
-      speed: 6.2,
-      waypoints: [
-        { x: 5.1, z: 18.9 },
-        { x: 8.6, z: 19.6 },
-        { x: 10.4, z: 14.6 },
-        { x: 10.4, z: 11.2 },
-        { x: 9.5, z: 5.2 },
-        { x: 8.6, z: -6.2 },
-        { x: 8.4, z: -15.5 },
-      ],
-    },
-    {
-      // Wagen 2 (West, Mall-seitige Tür bei -5.0 / 17.8) -> direkt durch die zersprungene Glasfront um die linke Rolltreppe!
-      deployAt: 7.7,
-      speed: 6.6,
+      // Welle 1 – Wagen 2 (West, Mall-seitige Tür) -> durch die zersprungene Glasfront
+      waveDelay: 0,
+      laneOffset: 0.75,
+      speedFactor: 1.03,
       waypoints: [
         { x: -5.0, z: 17.8 },
         { x: -2.6, z: 14.2 },
-        { x: -2.5, z: 11.0 },
-        { x: -1.6, z: 6.2 },
-        { x: -1.6, z: 0.4 },
-        { x: -7.2, z: 0.2 },
-        { x: -7.2, z: -5.2 },
+        { x: -2.5, z: 10.6 },
+        { x: -2.0, z: 8.6 },
       ],
     },
     {
-      // Wagen 2 (West, Straßen-seitige Tür bei -2.6 / 20.2) -> sichert Eingang, Terminal & Fluchtweg
-      deployAt: 7.3,
-      speed: 6.2,
+      // Welle 1 – Wagen 2 (West, Straßen-seitige Tür)
+      waveDelay: 0,
+      laneOffset: 0.0,
+      speedFactor: 0.96,
       waypoints: [
         { x: -2.6, z: 20.2 },
         { x: 0.8, z: 17.4 },
         { x: 6.2, z: 14.2 },
-        { x: 9.6, z: 11.2 },
-        { x: 4.8, z: 6.8 },
-        { x: 1.2, z: 3.0 },
+        { x: 9.5, z: 10.6 },
+        { x: 8.8, z: 8.6 },
+      ],
+    },
+    {
+      // Verstärkung 1 (+6 s) – Wagen 1 (Ost, Straßen-seitige Tür)
+      waveDelay: 6,
+      laneOffset: -1.1,
+      speedFactor: 1.02,
+      waypoints: [
+        { x: 5.1, z: 18.9 },
+        { x: 8.6, z: 19.6 },
+        { x: 10.2, z: 14.6 },
+        { x: 9.6, z: 10.6 },
+        { x: 9.2, z: 8.6 },
+      ],
+    },
+    {
+      // Verstärkung 2 (+12 s) – West-Eingang
+      waveDelay: 12,
+      laneOffset: 1.15,
+      speedFactor: 1.06,
+      waypoints: [
+        { x: -4.2, z: 18.2 },
+        { x: -2.5, z: 14.0 },
+        { x: -2.4, z: 10.6 },
+        { x: -1.8, z: 8.6 },
+      ],
+    },
+    {
+      // Verstärkung 3 (+18 s) – Ost-Schiebetür
+      waveDelay: 18,
+      laneOffset: -0.4,
+      speedFactor: 1.08,
+      waypoints: [
+        { x: 6.8, z: 16.8 },
+        { x: 9.1, z: 13.8 },
+        { x: 9.4, z: 10.6 },
+        { x: 9.0, z: 8.6 },
+      ],
+    },
+    {
+      // Verstärkung 4 (+24 s) – West-Durchbruch
+      waveDelay: 24,
+      laneOffset: 0.45,
+      speedFactor: 1.12,
+      waypoints: [
+        { x: -3.2, z: 19.4 },
+        { x: -2.4, z: 13.6 },
+        { x: -2.4, z: 10.6 },
+        { x: -1.5, z: 8.6 },
+      ],
+    },
+    {
+      // Verstärkung 5 (+30 s) – Ost-Schiebetür (Spezialeinheit)
+      waveDelay: 30,
+      laneOffset: 0.9,
+      speedFactor: 1.16,
+      waypoints: [
+        { x: 6.0, z: 18.0 },
+        { x: 9.4, z: 14.2 },
+        { x: 9.4, z: 10.6 },
+        { x: 9.2, z: 8.6 },
       ],
     },
   ];
@@ -609,22 +652,26 @@ export function createNPCManager(scene) {
     npcGroup.add(mesh);
     officers.push({
       mesh,
-      deployAt: sp.deployAt,
-      speed: sp.speed,
+      waveDelay: sp.waveDelay,
+      laneOffset: sp.laneOffset,
+      speedFactor: sp.speedFactor,
+      speed: 7.4 * sp.speedFactor,
       waypoints: sp.waypoints,
       wpIndex: 1,
       walkPhase: i * 1.4,
       stancePhase: i * 1.7,
-      shoutCooldown: 1.5 + i * 1.4,
+      shoutCooldown: 1.5 + i * 1.1,
       deployed: false,
       bustStartX: 0,
       bustStartZ: 0,
       bustEndX: 0,
       bustEndZ: 0,
       bustY: 0,
+      bustOnRamp: false,
       bustActive: false,
     });
   }
+  let announcedWaveCount = 0;
 
   function poseOfficerHaltStance(mesh, phase) {
     const { leftLeg, rightLeg, leftArm, rightArm, bodyGroup } = mesh.userData;
@@ -642,6 +689,7 @@ export function createNPCManager(scene) {
   }
 
   function resetPolice() {
+    announcedWaveCount = 0;
     for (let i = 0; i < officers.length; i++) {
       const off = officers[i];
       const startPt = off.waypoints[0];
@@ -650,7 +698,7 @@ export function createNPCManager(scene) {
       off.mesh.rotation.y = Math.PI;
       off.wpIndex = 1;
       off.walkPhase = i * 1.4;
-      off.shoutCooldown = 1.5 + i * 1.4;
+      off.shoutCooldown = 1.5 + i * 1.1;
       off.deployed = false;
       off.bustActive = false;
       relaxCharacterLimbs(off.mesh, false);
@@ -658,10 +706,32 @@ export function createNPCManager(scene) {
   }
 
   /**
-   * Positioniert die 2 vordersten Polizisten für die kurze Zugriffs-Sequenz (1,85 s)
-   * auf der aktuellen Etage des Spielers, sodass sie direkt auf die Kamera zustürmen!
+   * Positioniert die Zugriffs-Sequenz (~1,05 s).
+   * Wenn `caughtOfficer` aus der aktiven Verfolgungsjagd übergeben wird, bleibt er exakt an seiner
+   * Position stehen (kein Teleport!) und die Kamera zoomt direkt auf ihn zu.
    */
-  function beginPoliceBust(playerPos, playerYaw, onBubble) {
+  function beginPoliceBust(playerPos, playerYaw, onBubble, caughtOfficer = null) {
+    if (caughtOfficer && caughtOfficer.mesh) {
+      const cp = caughtOfficer.mesh.position;
+      for (const off of officers) {
+        off.bustActive = off.deployed && off.mesh.visible;
+        off.bustStartX = off.mesh.position.x;
+        off.bustStartZ = off.mesh.position.z;
+        off.bustEndX = off.mesh.position.x;
+        off.bustEndZ = off.mesh.position.z;
+        off.bustY = off.mesh.position.y;
+        off.bustOnRamp =
+          off.mesh.position.y > 0.25 && off.mesh.position.y < WORLD_CONFIG.floor2Y - 0.25;
+      }
+      caughtOfficer.mesh.rotation.y = Math.atan2(playerPos.x - cp.x, playerPos.z - cp.z);
+      poseOfficerHaltStance(caughtOfficer.mesh, 0);
+      const leadTarget = new THREE.Vector3(cp.x, cp.y + 1.55, cp.z);
+      if (onBubble) {
+        scratchBubblePos.set(leadTarget.x, leadTarget.y + 0.8, leadTarget.z);
+        onBubble(scratchBubblePos, 'ERWISCHT! HÄNDE HOCH! 🚨', '#ef4444', true);
+      }
+      return leadTarget;
+    }
     const { bounds, atriumVoid, secretPassage, thomasBreakRoom } = WORLD_CONFIG;
     const onRamp = playerPos.y > 0.3 && playerPos.y < WORLD_CONFIG.floor2Y - 0.3;
     const isUpper = !onRamp && playerPos.y >= WORLD_CONFIG.floor2Y - 0.3;
@@ -797,18 +867,19 @@ export function createNPCManager(scene) {
   function updatePoliceBust(dt, elapsed, playerPos) {
     const sprintT = THREE.MathUtils.clamp(elapsed / 0.88, 0, 1);
     const eased = 1 - Math.pow(1 - sprintT, 2.4);
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < officers.length; i++) {
       const off = officers[i];
       if (!off?.bustActive) continue;
       const nx = THREE.MathUtils.lerp(off.bustStartX, off.bustEndX, eased);
       const nz = THREE.MathUtils.lerp(off.bustStartZ, off.bustEndZ, eased);
+      const distMove = Math.hypot(off.bustEndX - off.bustStartX, off.bustEndZ - off.bustStartZ);
       const ny = off.bustOnRamp ? getRampY(nz) : off.bustY;
       off.bustY = ny;
       off.mesh.position.set(nx, ny, nz);
       const faceYaw = Math.atan2(playerPos.x - nx, playerPos.z - nz);
       off.mesh.rotation.y = lerpAngle(off.mesh.rotation.y, faceYaw, dt * 12);
 
-      if (sprintT < 0.94) {
+      if (distMove > 0.15 && sprintT < 0.94) {
         off.walkPhase += dt * 19.5;
         animateCharacterWalk(off.mesh, off.walkPhase, false, 1.38);
       } else {
@@ -822,21 +893,21 @@ export function createNPCManager(scene) {
   function syncContactShadows() {
     let idx = 0;
     for (const keeper of shopkeepers.values()) {
-      if (keeper.mesh.visible && idx < 27) {
+      if (keeper.mesh.visible && idx < 35) {
         shadowMatrix.makeTranslation(keeper.mesh.position.x, keeper.baseY + 0.024, keeper.mesh.position.z);
         npcShadowsInst.setMatrixAt(idx++, shadowMatrix);
       }
     }
     for (let i = 0; i < visitors.length; i++) {
       const v = visitors[i];
-      if (v.mesh.visible && idx < 27) {
+      if (v.mesh.visible && idx < 35) {
         shadowMatrix.makeTranslation(v.mesh.position.x, v.floorY + 0.024, v.mesh.position.z);
         npcShadowsInst.setMatrixAt(idx++, shadowMatrix);
       }
     }
     for (let i = 0; i < officers.length; i++) {
       const off = officers[i];
-      if (off.mesh.visible && idx < 27) {
+      if (off.mesh.visible && idx < 35) {
         shadowMatrix.makeTranslation(off.mesh.position.x, off.mesh.position.y + 0.024, off.mesh.position.z);
         npcShadowsInst.setMatrixAt(idx++, shadowMatrix);
       }
@@ -862,7 +933,155 @@ export function createNPCManager(scene) {
     }
   }
 
-  function update(dt, { playerPos, timeRemaining, onBubble }) {
+  function computeOfficerChaseTarget(pos, playerPos, laneOffset, escalatorsRepaired) {
+    const f2Y = WORLD_CONFIG.floor2Y;
+    const { atriumVoid, secretPassage, thomasBreakRoom, rampStartZ, rampEndZ } = WORLD_CONFIG;
+    const offOnRamp = pos.y > 0.25 && pos.y < f2Y - 0.25;
+    const offUpper = !offOnRamp && pos.y >= f2Y - 0.25;
+    const offInSecret = !offOnRamp && !offUpper && pos.x < -13.05;
+    const offInBreak = !offOnRamp && !offUpper && pos.x > 13.05;
+
+    const pUpper = playerPos.y >= f2Y - 0.5;
+    const pInSecret = !pUpper && playerPos.x < -12.6;
+    const pInBreak = !pUpper && playerPos.x > 12.6;
+
+    // 1. Auf Rolltreppe immer sauber entlang der Achse fertigfahren
+    if (offOnRamp) {
+      if (pos.x >= 0) {
+        return { x: 4.1, z: rampEndZ - 1.2, mode: 'rampUp' };
+      }
+      return { x: -4.1, z: rampStartZ + 1.4, mode: 'rampDown' };
+    }
+
+    // 2. Zuerst aus Nebenräumen durch die Tür heraus, falls Spieler nicht mehr drin ist
+    if (offInSecret && !pInSecret) {
+      return { x: -11.5, z: -30.0, mode: 'ground' };
+    }
+    if (offInBreak && !pInBreak) {
+      return { x: 11.5, z: -19.0, mode: 'ground' };
+    }
+
+    // 3. Etagenwechsel über die Rolltreppen
+    if (!offUpper && pUpper && escalatorsRepaired) {
+      if (pos.z > -1.2 || Math.abs(pos.x - 4.1) > 1.35) {
+        // Über den Ost- oder Westgang kollisionsfrei zum Fuß der rechten Rolltreppe
+        if (pos.z < -22.5) {
+          return { x: 8.8, z: -23.6, mode: 'ground' };
+        }
+        if (pos.x < 1.5 && pos.z < -1.0) {
+          return { x: -8.6, z: 0.4, mode: 'ground' };
+        }
+        if (pos.z < -1.8) {
+          return { x: 8.8, z: 0.4, mode: 'ground' };
+        }
+        return { x: 4.1, z: rampStartZ + 1.15, mode: 'ground' };
+      }
+      return { x: 4.1, z: rampEndZ - 1.2, mode: 'rampUp' };
+    }
+
+    if (offUpper && !pUpper) {
+      if (pos.z < -22.8 || Math.abs(pos.x + 4.1) > 1.35) {
+        if (pos.z < -23.2 && pos.x > -5.8) {
+          if (pos.x < 0 && pos.z > -44.2) {
+            return { x: -8.4, z: -34.0, mode: 'upper' };
+          }
+          if (pos.z < -44.0) {
+            return { x: -8.4, z: -46.2, mode: 'upper' };
+          }
+          return { x: 8.4, z: -22.2, mode: 'upper' };
+        }
+        return { x: -4.1, z: rampEndZ - 1.15, mode: 'upper' };
+      }
+      return { x: -4.1, z: rampStartZ + 1.4, mode: 'rampDown' };
+    }
+
+    // 4. Im 1. OG sauber um das Atrium-Loch herumsteuern
+    if (offUpper && pUpper) {
+      const midX = (pos.x + playerPos.x) * 0.5;
+      const midZ = (pos.z + playerPos.z) * 0.5;
+      const crossesVoid =
+        midX > atriumVoid.minX - 0.5 &&
+        midX < atriumVoid.maxX + 0.5 &&
+        midZ > atriumVoid.minZ - 0.5 &&
+        midZ < atriumVoid.maxZ + 0.5;
+      if (crossesVoid) {
+        const goBack = pos.z + playerPos.z < (atriumVoid.minZ + atriumVoid.maxZ);
+        if (goBack) {
+          return { x: pos.x < 0 ? -8.4 : 8.4, z: atriumVoid.minZ - 1.8, mode: 'upper' };
+        }
+        return { x: pos.x < 0 ? -8.4 : 8.4, z: atriumVoid.maxZ + 1.8, mode: 'upper' };
+      }
+      return {
+        x: THREE.MathUtils.clamp(playerPos.x + laneOffset * 0.35, -11.6, 11.6),
+        z: THREE.MathUtils.clamp(playerPos.z, -51.6, rampEndZ - 0.9),
+        mode: 'upper',
+      };
+    }
+
+    // 5. Im EG: In Geheimkammer / Pausenraum durch die Tür folgen
+    if (pInSecret && !offInSecret) {
+      if (Math.abs(pos.z + 30.0) > 1.8 || pos.x > -10.0) {
+        if (pos.x > -6.8 && pos.z < -0.5 && pos.z > -23.0) {
+          return { x: 8.8, z: -23.6, mode: 'ground' };
+        }
+        return { x: -11.5, z: -30.0, mode: 'ground' };
+      }
+      return {
+        x: Math.max((secretPassage.chamberMinX ?? -17.6) + 0.8, playerPos.x),
+        z: THREE.MathUtils.clamp(playerPos.z, -31.2, -28.8),
+        mode: 'ground',
+      };
+    }
+
+    if (pInBreak && !offInBreak) {
+      if (Math.abs(pos.z + 19.0) > 1.8 || pos.x < 10.0) {
+        if (pos.x < 6.8 && pos.z < -0.5 && pos.z > -23.0) {
+          return { x: -8.8, z: 0.4, mode: 'ground' };
+        }
+        return { x: 11.5, z: -19.0, mode: 'ground' };
+      }
+      return {
+        x: Math.min((thomasBreakRoom.roomMaxX ?? 17.5) - 0.8, playerPos.x),
+        z: THREE.MathUtils.clamp(playerPos.z, thomasBreakRoom.roomMinZ + 0.8, thomasBreakRoom.roomMaxZ - 0.8),
+        mode: 'ground',
+      };
+    }
+
+    // 6. Im EG: Rolltreppen-Mittelblock & Brunnen sauber umlaufen
+    const tx = THREE.MathUtils.clamp(playerPos.x + laneOffset * 0.4, -11.6, 11.6);
+    const tz = THREE.MathUtils.clamp(playerPos.z, -51.4, 9.6);
+    const minX = Math.min(pos.x, tx);
+    const maxX = Math.max(pos.x, tx);
+    const minZ = Math.min(pos.z, tz);
+    const maxZ = Math.max(pos.z, tz);
+    const hitsCenterBlock = maxX > -6.0 && minX < 6.0 && maxZ > -22.8 && minZ < -1.2;
+    if (hitsCenterBlock && Math.abs(pos.x) < 6.4) {
+      const sideX = pos.x + playerPos.x >= 0 ? 8.8 : -8.8;
+      if (Math.abs(pos.z) > 12) return { x: sideX, z: -23.6, mode: 'ground' };
+      return { x: sideX, z: 0.4, mode: 'ground' };
+    }
+    if (hitsCenterBlock && Math.abs(tx) < 6.0) {
+      const sideX = pos.x >= 0 ? 8.8 : -8.8;
+      if (tz < -12) return { x: sideX, z: -23.6, mode: 'ground' };
+      return { x: sideX, z: 0.4, mode: 'ground' };
+    }
+    return { x: tx, z: tz, mode: 'ground' };
+  }
+
+  function update(
+    dt,
+    {
+      playerPos,
+      timeRemaining,
+      onBubble,
+      policeChaseActive = false,
+      policeChaseElapsed = 0,
+      playerSprintSpeed = 8.8,
+      escalatorsRepaired = true,
+      onPoliceCaught = null,
+      onPoliceReinforcement = null,
+    },
+  ) {
     time += dt;
     globalBubbleCooldown = Math.max(0, globalBubbleCooldown - dt);
 
@@ -958,19 +1177,23 @@ export function createNPCManager(scene) {
       }
     }
 
-    // Polizisten steigen nach dem Abbremsen der 2 Streifenwagen aus und sprinten mit echter Lauf-Animation in die Mall!
-    if (timeRemaining > 16) {
+    // Polizei-Einsatz: Erst ab aktiver Verfolgungsjagd (Timer = 0) strömen Polizisten vom Eingang herein!
+    if (!policeChaseActive) {
       if (officers[0]?.deployed || officers[0]?.mesh.visible) {
         resetPolice();
       }
     } else {
+      const baseChaseSpeed = Math.max(6.8, playerSprintSpeed * 0.88);
+      const escalationMult = 1 + Math.max(0, policeChaseElapsed) * 0.018;
+      let activeCount = 0;
+
       for (let i = 0; i < officers.length; i++) {
         const off = officers[i];
-        const shouldDeploy = timeRemaining <= off.deployAt;
-        if (!shouldDeploy) {
+        if (policeChaseElapsed < off.waveDelay) {
           off.mesh.visible = false;
           continue;
         }
+        activeCount += 1;
         if (!off.deployed) {
           off.deployed = true;
           const startPt = off.waypoints[0];
@@ -981,6 +1204,7 @@ export function createNPCManager(scene) {
 
         const pos = off.mesh.position;
         off.shoutCooldown = Math.max(0, off.shoutCooldown - dt);
+        const speed = baseChaseSpeed * escalationMult * off.speedFactor;
         let moving = false;
 
         if (off.wpIndex < off.waypoints.length) {
@@ -988,39 +1212,45 @@ export function createNPCManager(scene) {
           const dx = wp.x - pos.x;
           const dz = wp.z - pos.z;
           const dist = Math.hypot(dx, dz);
-          if (dist < 0.32) {
+          if (dist < 0.35) {
             off.wpIndex += 1;
           } else {
-            const step = Math.min(dist, off.speed * dt);
+            const step = Math.min(dist, speed * dt);
             pos.x += (dx / dist) * step;
             pos.z += (dz / dist) * step;
+            pos.y = 0;
             const targetYaw = Math.atan2(dx, dz);
-            off.mesh.rotation.y = lerpAngle(off.mesh.rotation.y, targetYaw, dt * 10);
+            off.mesh.rotation.y = lerpAngle(off.mesh.rotation.y, targetYaw, dt * 11);
             moving = true;
           }
         } else if (playerPos) {
-          // Nach Betreten der Mall direkt auf den Spieler ausrichten & im EG langsam weiter vorrücken
-          const dx = playerPos.x - pos.x;
-          const dz = playerPos.z - pos.z;
+          const target = computeOfficerChaseTarget(pos, playerPos, off.laneOffset, escalatorsRepaired);
+          const dx = target.x - pos.x;
+          const dz = target.z - pos.z;
           const dist = Math.hypot(dx, dz);
-          const faceYaw = Math.atan2(dx, dz);
-          off.mesh.rotation.y = lerpAngle(off.mesh.rotation.y, faceYaw, dt * 9);
-          if (playerPos.y < 1.5 && dist > 3.6 && pos.z > -40 && pos.z < 9.5) {
-            const step = Math.min(dist - 3.6, off.speed * 0.72 * dt);
-            const nextX = THREE.MathUtils.clamp(pos.x + (dx / dist) * step, -11.5, 11.5);
-            const nextZ = THREE.MathUtils.clamp(pos.z + (dz / dist) * step, -42, 9.5);
-            // Nicht in Rolltreppen-Mittelblock laufen
-            const hitsRamp = Math.abs(nextX) >= 2.2 && Math.abs(nextX) <= 5.9 && nextZ <= -1.2 && nextZ >= -22.8;
-            if (!hitsRamp) {
-              pos.x = nextX;
-              pos.z = nextZ;
-              moving = true;
+          if (dist > 0.12) {
+            const step = Math.min(dist, speed * dt);
+            pos.x += (dx / dist) * step;
+            pos.z += (dz / dist) * step;
+            if (target.mode === 'rampUp' || target.mode === 'rampDown') {
+              pos.y = getRampY(pos.z);
+            } else if (target.mode === 'upper') {
+              pos.y = WORLD_CONFIG.floor2Y;
+            } else {
+              pos.y = 0;
             }
+            const targetYaw = Math.atan2(dx, dz);
+            off.mesh.rotation.y = lerpAngle(off.mesh.rotation.y, targetYaw, dt * 11);
+            moving = true;
+          } else if (target.mode === 'rampUp') {
+            pos.y = WORLD_CONFIG.floor2Y;
+          } else if (target.mode === 'rampDown') {
+            pos.y = 0;
           }
         }
 
         if (moving) {
-          off.walkPhase += dt * off.speed * 3.3;
+          off.walkPhase += dt * speed * 3.1;
           animateCharacterWalk(off.mesh, off.walkPhase, false, 1.32);
         } else {
           off.stancePhase += dt;
@@ -1028,11 +1258,30 @@ export function createNPCManager(scene) {
         }
 
         if (onBubble && globalBubbleCooldown <= 0 && off.shoutCooldown <= 0) {
-          off.shoutCooldown = 4.6;
-          globalBubbleCooldown = 2.6;
+          off.shoutCooldown = 4.2;
+          globalBubbleCooldown = 2.4;
           const line = POLICE_URGENT_LINES[i % POLICE_URGENT_LINES.length];
           scratchBubblePos.set(pos.x, pos.y + 2.35, pos.z);
           onBubble(scratchBubblePos, line, '#ef4444', true);
+        }
+
+        // Aktiver Fang-Check: gleiche Etage & < 1,4 m Distanz
+        if (playerPos && onPoliceCaught && off.wpIndex >= off.waypoints.length) {
+          const dy = Math.abs(pos.y - playerPos.y);
+          const xzDist = Math.hypot(playerPos.x - pos.x, playerPos.z - pos.z);
+          if (dy < 1.6 && xzDist < 1.4) {
+            syncContactShadows();
+            onPoliceCaught(off);
+            return;
+          }
+        }
+      }
+
+      if (activeCount > announcedWaveCount) {
+        const isReinforcement = announcedWaveCount > 0;
+        announcedWaveCount = activeCount;
+        if (isReinforcement && onPoliceReinforcement) {
+          onPoliceReinforcement(activeCount);
         }
       }
     }

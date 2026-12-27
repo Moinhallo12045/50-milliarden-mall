@@ -9,7 +9,7 @@ import {
   subdivideRoundedPath,
 } from '../src/automation.js';
 import { createPlayerController } from '../src/player.js';
-import { WORLD_CONFIG, buildMallWorld } from '../src/world.js';
+import { SHOP_LAYOUTS, WORLD_CONFIG, buildMallWorld } from '../src/world.js';
 import {
   detectDeviceProfile,
   isDocumentFullscreen,
@@ -336,15 +336,19 @@ describe('Geräte-Weiche (Phone / Tablet / Desktop) & abgerundete Fließband-Kur
       expect(player.getEquipmentState()).toMatchObject({
         mode: 'trolley',
         backpackTray: true,
+        basket: true,
         vipCard: true,
         trolleyGoldTrim: true,
         goldenHands: false,
-        phone: true,
+        phone: false,
         scanner: true,
         turboCoil: true,
         turboOverclock: true,
+        visibleHands: 2,
       });
 
+      // Smartphone-Banking hebt das Handy kurz hoch, ohne eine 3. Hand zu spawnen!
+      player.setPhoneOverlayActive(true, { instant: true });
       player.update(0.016, {
         permUpgrades: {
           forkliftPallet: 1,
@@ -362,6 +366,25 @@ describe('Geräte-Weiche (Phone / Tablet / Desktop) & abgerundete Fließband-Kur
         goldenHands: true,
         vipCard: true,
         phone: true,
+        visibleHands: 2,
+      });
+      player.setPhoneOverlayActive(false, { instant: true });
+      player.update(0.016, {
+        permUpgrades: {
+          forkliftPallet: 1,
+          hyperHands: 1,
+          blackCard: 1,
+          mobileBanking: 1,
+        },
+        billSizeLevel: 4,
+        carriedCash: 900,
+        maxCapacity: 1000,
+        activeAction: 'pickup',
+      });
+      expect(player.getEquipmentState()).toMatchObject({
+        mode: 'forklift',
+        phone: false,
+        visibleHands: 2,
       });
 
       // 2) Automatisierungs-Stufen (Trichter Lv. 1-5, Zubringer, Puffer, Auto-Kasse, Drohnen, Turbo-Rohrpost)
@@ -403,14 +426,69 @@ describe('Geräte-Weiche (Phone / Tablet / Desktop) & abgerundete Fließband-Kur
       }
       expect(() => auto.reset()).not.toThrow();
 
-      // 3) Welt-Upgrades (Rolltreppen-Express, Pylonen, Straßen-Absperrung)
+      // 2b) 3D-Pufferkiste, Boden-Auslauf-Rampe & Verkaufsautomat (Stufe 2) entnehmen & liefern an Tresen (auch ohne Stufe 3!)
+      const delivered = [];
+      const stage2OnlyAuto = {
+        kiosk: { stage1Level: 1, bufferLevel: 2, stage2Level: 2, stage3Level: 0 },
+        supercar: { stage1Level: 1, bufferLevel: 1, stage2Level: 1, stage3Level: 0 },
+      };
+      const stage2Stats = {
+        beltsActive: true,
+        elevatorActive: true,
+        fullAutoInfra: false,
+        fullAutoActive: false,
+        quantumActive: false,
+        speedMult: 1.0,
+        funnelBufferCap: 5000,
+      };
+      auto.notifyManualFeed();
+      let sawArmBundle = false;
+      let sawCounterBundle = false;
+      for (let i = 0; i < 40; i++) {
+        auto.update(0.05, {
+          stats: stage2Stats,
+          unlockedShopIds: ['kiosk', 'supercar'],
+          billSizeLevel: 2,
+          activeZoneId: null,
+          spentThisTick: 50,
+          shopAutomation: stage2OnlyAuto,
+          shopBuffers: { kiosk: 1500, supercar: 4000 },
+          funnelBuffer: 0,
+          permUpgrades: { conveyorEG: 1, moneyElevator: 1 },
+          onDeliverFX: (from, to, shop) => delivered.push({ from: from.clone(), to: to.clone(), shopId: shop?.id }),
+        });
+        const ks = auto.getShopRigDebugState('kiosk');
+        if (ks.armBundleVisible) sawArmBundle = true;
+        if (ks.counterBundleVisible) sawCounterBundle = true;
+      }
+      expect(sawArmBundle).toBe(true);
+      expect(sawCounterBundle).toBe(true);
+      expect(delivered.some((d) => d.shopId === 'kiosk')).toBe(true);
+      expect(delivered.some((d) => d.shopId === 'supercar')).toBe(true);
+      auto.reset();
+      expect(auto.getShopRigDebugState('kiosk')).toMatchObject({
+        visible: false,
+        machineVisible: false,
+        armBundleVisible: false,
+        counterBundleVisible: false,
+        armPhase: 0,
+      });
+
+      // 3) Welt-Upgrades (Rolltreppen-Reparatur, Rolltreppen-Express, Pylonen, Straßen-Absperrung)
       const world = buildMallWorld(new THREE.Scene());
       expect(world.getUpgradeVisualState()).toEqual({
         escalatorExpress: false,
         policeCones: false,
         trafficJamBarrier: false,
       });
-      world.syncPermUpgrades({ escalatorExpress: 1, policeDelay: 1, trafficJam: 1 });
+      // Ohne escalatorRepair bleibt der Express-Effekt auf den gesperrten Rolltreppen aus
+      world.syncPermUpgrades({ escalatorExpress: 1 });
+      expect(world.getUpgradeVisualState()).toEqual({
+        escalatorExpress: false,
+        policeCones: false,
+        trafficJamBarrier: false,
+      });
+      world.syncPermUpgrades({ escalatorRepair: 1, escalatorExpress: 1, policeDelay: 1, trafficJam: 1 });
       expect(world.getUpgradeVisualState()).toEqual({
         escalatorExpress: true,
         policeCones: true,
@@ -422,6 +500,92 @@ describe('Geräte-Weiche (Phone / Tablet / Desktop) & abgerundete Fließband-Kur
         policeCones: false,
         trafficJamBarrier: false,
       });
+    } finally {
+      globalThis.document = origDocument;
+      globalThis.Image = origImage;
+      globalThis.window = origWindow;
+    }
+  });
+
+  it('erkennt Interaktionskreise über die Wagen-/Hubwagen-Position mit Vorrang vor der Spielerposition', () => {
+    const origDocument = globalThis.document;
+    const origImage = globalThis.Image;
+    const origWindow = globalThis.window;
+    const fakeCtx = new Proxy(
+      {},
+      {
+        get: (_, k) => {
+          if (k === 'measureText') return () => ({ width: 50 });
+          if (k === 'createLinearGradient' || k === 'createRadialGradient') {
+            return () => ({ addColorStop() {} });
+          }
+          return () => {};
+        },
+      },
+    );
+    globalThis.document = {
+      createElement: () => ({ width: 256, height: 256, getContext: () => fakeCtx }),
+    };
+    globalThis.Image = class {
+      set src(_) {}
+    };
+    globalThis.window = { devicePixelRatio: 1 };
+    try {
+      const camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.1, 185);
+      const player = createPlayerController(camera);
+
+      // Kiosk-Tresen-Zone vs. Pufferkisten-Zone mit aktiv geschobenem Einkaufswagen (yaw = 0 -> Blick -Z)
+      const kiosk = SHOP_LAYOUTS.kiosk;
+      const dynState = {
+        permUpgrades: { conveyorEG: 1, moneyTrolley: 1 },
+        shopAutomation: { kiosk: { stage1Level: 1 } },
+        unlockedShopIds: ['kiosk'],
+      };
+
+      // 1) Spieler steht außerhalb des Trichters (maxZ/radius), aber der Einkaufswagen ragt hinein
+      const belt = WORLD_CONFIG.beltUnloadZone;
+      player.pos.set(belt.x, 0, belt.z + belt.radius + 0.45);
+      player.update(0.016, {
+        permUpgrades: dynState.permUpgrades,
+        shopAutomation: dynState.shopAutomation,
+        unlockedShopIds: dynState.unlockedShopIds,
+        billSizeLevel: 0,
+        carriedCash: 100,
+        maxCapacity: 500,
+        activeAction: null,
+        parkedCarrier: null,
+      });
+      expect(player.detectActiveZone(dynState)?.type).toBe('belt');
+
+      // 2) Ist der Wagen abgestellt, zählt wieder nur die Spielerposition -> außerhalb
+      player.update(0.016, {
+        permUpgrades: dynState.permUpgrades,
+        shopAutomation: dynState.shopAutomation,
+        unlockedShopIds: dynState.unlockedShopIds,
+        billSizeLevel: 0,
+        carriedCash: 100,
+        maxCapacity: 500,
+        activeAction: null,
+        parkedCarrier: { type: 'trolley', x: 0, y: 0, z: 0, yaw: 0, cash: 50 },
+      });
+      expect(player.detectActiveZone(dynState)).toBeNull();
+
+      // 3) Konfliktfall: Spieler steht noch im Kiosk-Tresen-Kreis, Wagen steht vorne im Pufferkisten-Kreis -> Wagen gewinnt
+      player.pos.set(kiosk.zoneX, 0, kiosk.zoneZ - 1.35);
+      const conflictZone = player.detectActiveZone({
+        ...dynState,
+        carryingCarrierType: 'forklift',
+      });
+      expect(conflictZone?.type).toBe('shopBuffer');
+      expect(conflictZone?.id).toBe('kiosk');
+
+      // Ohne Wagen am selben Punkt -> Tresen-Kreis
+      const footZone = player.detectActiveZone({
+        ...dynState,
+        carryingCarrierType: 'hand',
+      });
+      expect(footZone?.type).toBe('shop');
+      expect(footZone?.id).toBe('kiosk');
     } finally {
       globalThis.document = origDocument;
       globalThis.Image = origImage;

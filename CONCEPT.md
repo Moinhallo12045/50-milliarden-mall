@@ -11,9 +11,9 @@
 
 1. **Start:** Nach dem überspringbaren Crash-Intro spawnt der Spieler am Mall-Eingang mit Blick auf Geldtransporter (links), Upgrade-Terminal (rechts), Kiosk und Rolltreppen. Der Polizei-Timer startet (Basis: `150 s` / `2:30 Min.`).
 2. **Aufnehmen:** Am Transporter `[F]` gedrückt halten (oder automatisch mit *Geld-Staubsauger*), um Huebenthaler gemäß Aufhebe-Tempo bis zur maximalen Tragekapazität aufzunehmen.
-3. **Ausgeben:** Zu einem freigeschalteten Laden laufen (EG oder über die rechte Hoch-Rolltreppe ins OG) und in der Kaufzone `[F]` halten (oder per Band-Einwurf / Geld-Aufzug abladen).
-4. **Upgraden:** Am **Terminal** neben dem Transporter (oder überall mit *Smartphone-Banking* über `[Tab]`/`[U]`) die interaktive **Skilltree-Karte** öffnen und Cashback sowie Kronkorken in die 4 tiefen Äste investieren.
-5. **Run-Ende (Timer = 0):** In den letzten 16 Sekunden rückt die Polizei an; bei `00:00.0` ertönt die Sirene und die Run-Abrechnung öffnet sich.
+3. **Ausgeben:** Zu einem freigeschalteten Laden laufen (EG oder nach Reparatur der Rolltreppen über die rechte Hoch-Rolltreppe ins OG) und in der Kaufzone `[F]` halten (oder per Band-Einwurf / Geld-Aufzug abladen).
+4. **Upgraden:** Am **Terminal** neben dem Transporter (oder überall mit *Smartphone-Banking* über `[U]`) die interaktive **Skilltree-Karte** öffnen und Cashback sowie Kronkorken in die 4 tiefen Äste investieren.
+5. **Run-Ende (Timer = 0):** In den letzten 16 Sekunden rückt die Polizei an; bei `00:00.0` stürmen Polizisten in die Mall und jagen den Spieler aktiv (bis zu 8 Einsatzkräfte inkl. 1. OG, Geheimkammer und Pausenraum), bis er geschnappt wird und die Run-Abrechnung öffnet.
 6. **Prestige:** Der Run-Umsatz wird in **Kronkorken** umgewandelt; im Skilltree werden weitere Stufen, Spezial-Perks, Crew-Mitglieder und Endgame-Meilensteine freigeschaltet, bevor der nächste Run startet.
 
 ## 3. Mathematik & Balancing
@@ -27,16 +27,17 @@
 
 - `Kosten(Level) = round(Basis * Faktor^Level)`
 
-### Tiefer 40-Knoten-Skilltree (4 Äste + 4 Synergie-Brücken, 4–5 Tiefenstufen, max. Lv. 1–5)
+### Tiefer 41-Knoten-Skilltree (4 Äste + 4 Synergie-Brücken, 4–5 Tiefenstufen, max. Lv. 1–5)
 
-Alle 4 Äste entspringen mit einem Cashback-Einstiegsknoten am zentralen Kronkorken-Kern und verzweigen über spezialisierte Cashback- und Kronkorken-Knoten bis zu 4 Endgame-Meilensteinen (`✦`). Zusätzlich verknüpfen **4 goldene Synergie-Brücken (`🔗`)** jeweils zwei benachbarte Äste.
+Alle 4 Äste entspringen mit einem Cashback-Einstiegsknoten am zentralen Kronkorken-Kern und verzweigen über spezialisierte Cashback- und Kronkorken-Knoten bis zu 4 Endgame-Meilensteinen (`✦`). Zusätzlich verknüpfen **4 goldene Synergie-Brücken (`🔗`)** jeweils zwei benachbarte Äste. Gleichartige Stufenupgrades werden ab `maxLevel - 1` als Vorschau sichtbar und erst mit dem Vorgänger auf `maxLevel` kaufbar; alle übrigen noch nicht sichtbaren Knoten und Linien bleiben verborgen.
 
-#### Ast 1 – Komfort & Tempo (8 Knoten, Tiefe 5)
+#### Ast 1 – Komfort & Tempo (9 Knoten, Tiefe 5)
 | Stufe | Knoten | Währung | Effekt | Basis | Faktor | Max |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Laufschuhe | Cashback | +15 % Lauftempo pro Level | 70 | 2,3 | 4 |
 | 2 | Geld-Staubsauger | Kronkorken | Automatisches Aufnehmen & Ausgeben | 2 | 1,0 | 1 |
-| 3 | Smartphone-Banking | Kronkorken | Skilltree (`[Tab]`/`[U]`) von überall öffnen | 3 | 1,0 | 1 |
+| 3 | Smartphone-Banking | Kronkorken | Skilltree (`[U]`) von überall öffnen | 3 | 1,0 | 1 |
+| 3 | Rolltreppen-Reparatur | Kronkorken | Öffnet die Rolltreppen & das 1. OG (nach allen 4 EG-Läden) | 35 | 1,0 | 1 |
 | 4 | Rolltreppen-Express | Kronkorken | +65 % Rolltreppen-Schub & +18 % Lauftempo | 11 | 1,0 | 1 |
 | 2 | Sprint-Sohlen | Cashback | +16 % Lauftempo & +10 % `[Shift]`-Sprint | 900 | 2,8 | 4 |
 | 3 | Polizei-Verzögerung | Kronkorken | +35 s Run-Zeit pro Level | 3 | 2,0 | 4 |
@@ -59,7 +60,7 @@ Alle 4 Äste entspringen mit einem Cashback-Einstiegsknoten am zentralen Kronkor
 #### Ast 3 – Kraft & Turbo (8 Knoten, Tiefe 4)
 | Stufe | Knoten | Währung | Effekt | Basis | Faktor | Max |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Geld-Rucksack | Cashback | +50 % Tragekapazität pro Level | 50 | 2,2 | 5 |
+| 1 | Einkaufskorb | Cashback | +50 % Tragekapazität pro Level | 50 | 2,2 | 5 |
 | 2 | Schnell-Greifer | Cashback | +55 % Aufhebe-Tempo pro Level | 120 | 2,2 | 5 |
 | 3 | Turbo-Taste `[Q]` | Kronkorken | 6 s lang 3× Kassier-Tempo (25 s Cooldown) | 5 | 1,0 | 1 |
 | 4 | Turbo-Overclock | Kronkorken | +2 s Dauer, +0,5× Stärke & −4 s Cooldown | 18 | 2,5 | 2 |

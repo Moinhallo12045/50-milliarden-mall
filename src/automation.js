@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { createCashBundleBoxGeometry, getSharedCashBundleMaterials } from './cashVisuals.js';
 import { SHOPS, getBillStyle, getFunnelBufferCapacity, getShopBufferCapacity } from './economy.js';
 import { batchStaticSubtree } from './meshBatcher.js';
@@ -289,25 +290,57 @@ function getTunnelMaterials() {
   return { wall: tunnelWallMat, rim: tunnelRimMat };
 }
 
-function buildTrackGeometry(points, floorY, beltMat, railMat, _rollerMat, glassCoverMat = null, recess = 0) {
+function trimPolylineEnd(pts, trimLen) {
+  if (!Array.isArray(pts) || pts.length < 2 || trimLen <= 0) return pts;
+  const out = pts.map((p) => [p[0], p[1]]);
+  let remaining = trimLen;
+  while (out.length > 1 && remaining > 0) {
+    const a = out[out.length - 2];
+    const b = out[out.length - 1];
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz);
+    if (len <= remaining + 1e-4) {
+      out.pop();
+      remaining -= len;
+    } else {
+      const t = (len - remaining) / len;
+      out[out.length - 1] = [a[0] + dx * t, a[1] + dz * t];
+      remaining = 0;
+    }
+  }
+  return out;
+}
+
+function buildTrackGeometry(
+  points,
+  floorY,
+  beltMat,
+  railMat,
+  _rollerMat,
+  glassCoverMat = null,
+  recess = 0,
+  trimVisualEnd = 0,
+) {
   // Eingelassen (recess > 0): Tunnel liegt `recess` m unter dem Boden, Glasdach bündig im Boden.
   // Sonst: flacher Glas-Tunnel, der um TUNNEL_HEIGHT aus dem Boden ragt.
   const y = floorY - recess;
   const tunnelTop = recess > 0 ? floorY : floorY + TUNNEL_HEIGHT;
   const group = new THREE.Group();
   const { pts } = subdivideRoundedPath(points, 0.9, 14);
+  const visualPts = trimVisualEnd > 0 ? trimPolylineEnd(pts, trimVisualEnd) : pts;
   const segments = [];
   let totalLength = 0;
 
   // Flach im Boden eingelassenes, abgerundetes Förderband mit 4-fach unterteilter Breite für verzerrungsfreie Pfeile!
-  const beltGeo = buildRibbonStripGeometry(pts, y + 0.008, 0.34, 0.006, 1.35, 4);
+  const beltGeo = buildRibbonStripGeometry(visualPts, y + 0.008, 0.34, 0.006, 1.35, 4);
   const beltMesh = new THREE.Mesh(beltGeo, beltMat);
   beltMesh.receiveShadow = true;
   group.add(beltMesh);
 
   // Bündige Chrom-Boden-Einlassleisten links & rechts (keine erhöhten Schienen!)
   for (const side of [-0.365, 0.365]) {
-    const railPts = buildOffsetPoints(pts, side);
+    const railPts = buildOffsetPoints(visualPts, side);
     const railGeo = buildRibbonStripGeometry(railPts, y + 0.014, 0.028, 0.012, 1.35, 1);
     const railMesh = new THREE.Mesh(railGeo, railMat);
     group.add(railMesh);
@@ -318,18 +351,25 @@ function buildTrackGeometry(points, floorY, beltMat, railMat, _rollerMat, glassC
     const { wall, rim } = getTunnelMaterials();
     for (const side of [-0.365, 0.365]) {
       const wallMesh = new THREE.Mesh(
-        buildWallStripGeometry(pts, side, y, tunnelTop),
+        buildWallStripGeometry(visualPts, side, y, tunnelTop),
         wall,
       );
       group.add(wallMesh);
-      const rimPts = buildOffsetPoints(pts, side);
+      const rimPts = buildOffsetPoints(visualPts, side);
       const rimMesh = new THREE.Mesh(
         buildRibbonStripGeometry(rimPts, tunnelTop + 0.004, 0.022, 0.012, 1.35, 1),
         rim,
       );
       group.add(rimMesh);
     }
-    const glassGeo = buildRibbonStripGeometry(pts, tunnelTop - (recess > 0 ? 0.002 : 0), 0.355, 0.005, 1.35, 1);
+    const glassGeo = buildRibbonStripGeometry(
+      visualPts,
+      tunnelTop - (recess > 0 ? 0.002 : 0),
+      0.355,
+      0.005,
+      1.35,
+      1,
+    );
     const glassMesh = new THREE.Mesh(glassGeo, glassCoverMat);
     glassMesh.renderOrder = 2;
     group.add(glassMesh);
@@ -371,7 +411,7 @@ function buildTrackGeometry(points, floorY, beltMat, railMat, _rollerMat, glassC
   }
 
   batchStaticSubtree(group, { freezeStatic: true });
-  return { group, segments, totalLength, samplePoint, pts };
+  return { group, segments, totalLength, samplePoint, pts, maskPts: visualPts };
 }
 
 const J = JUNCTION_HALF;
@@ -1224,7 +1264,17 @@ export function createAutomationSystem(scene) {
     // Erdgeschoss-Tunnel liegen 20 cm tief im Boden, die Etagen-Tunnel ragen flach heraus
     const recess = isUpper ? 0 : CHANNEL_RECESS;
     for (const def of routeDefs) {
-      const built = buildTrackGeometry(def.points, def.y, baseMat, chromeMat, goldMat, channelGlassMat, recess);
+      const trimEnd = def.shopId ? 1.85 : 0;
+      const built = buildTrackGeometry(
+        def.points,
+        def.y,
+        baseMat,
+        chromeMat,
+        goldMat,
+        channelGlassMat,
+        recess,
+        trimEnd,
+      );
       built.group.visible = false;
       root.add(built.group);
 
@@ -1343,13 +1393,49 @@ export function createAutomationSystem(scene) {
     metalness: 0.8,
     roughness: 0.18,
   });
-  const bufferTrayGeo = new THREE.BoxGeometry(0.86, 0.08, 0.86);
+  const bufferTrayGeo = new THREE.BoxGeometry(0.84, 0.08, 0.84);
+  const crateLongWallBaseGeo = new THREE.BoxGeometry(0.84, 0.16, 0.045);
+  const crateShortWallBaseGeo = new THREE.BoxGeometry(0.045, 0.16, 0.75);
+  const crateLongRimGeo = new THREE.BoxGeometry(0.86, 0.048, 0.06);
+  const crateShortRimGeo = new THREE.BoxGeometry(0.06, 0.048, 0.76);
+  const cratePostGeo = new THREE.BoxGeometry(0.055, 0.44, 0.055);
+  const crateWindowLongGeo = new THREE.BoxGeometry(0.73, 0.24, 0.018);
+  const crateWindowShortGeo = new THREE.BoxGeometry(0.018, 0.24, 0.73);
+  const rampRailGeo = new THREE.BoxGeometry(0.032, 0.21, 1.0);
+  const rampRimGeo = new THREE.BoxGeometry(0.028, 0.022, 1.0);
+  const rampDeckBackGeo = new THREE.BoxGeometry(0.70, 0.04, 1.0);
+  const rampLipGeo = new THREE.BoxGeometry(0.68, 0.025, 0.28);
+  const rampLipRailGeo = new THREE.BoxGeometry(0.03, 0.058, 0.28);
+  const rampFrontWallGeo = new THREE.BoxGeometry(0.73, 0.58, 0.04);
+  const rampShaftCapGeo = new THREE.BoxGeometry(0.74, 0.22, 0.04);
+  const rampArchTopGeo = new THREE.BoxGeometry(0.76, 0.026, 0.036);
+  const rampArchSideGeo = new THREE.BoxGeometry(0.028, 0.23, 0.036);
+  const rampWedgeShape = new THREE.Shape();
+  rampWedgeShape.moveTo(-1.85, 0);
+  rampWedgeShape.lineTo(-1.02, 0.58);
+  rampWedgeShape.lineTo(-1.02, 0);
+  rampWedgeShape.closePath();
+  const rampWedgeGeo = new THREE.ShapeGeometry(rampWedgeShape);
+  const rampSideMat = new THREE.MeshStandardMaterial({
+    color: '#0f172a',
+    metalness: 0.58,
+    roughness: 0.36,
+    side: THREE.DoubleSide,
+  });
+  const armRailGeo = new THREE.BoxGeometry(0.04, 0.04, 0.62);
+  const armBridgeGeo = new THREE.BoxGeometry(0.28, 0.055, 0.12);
+  const armRodGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.56, 6);
+  const clawBarGeo = new THREE.BoxGeometry(0.26, 0.045, 0.16);
+  const clawJawGeo = new THREE.BoxGeometry(0.032, 0.13, 0.11);
+  const chuteDeckGeo = new THREE.BoxGeometry(0.44, 0.04, 1.12);
+  const chuteRailGeo = new THREE.BoxGeometry(0.038, 0.085, 1.12);
+  const chuteLedGeo = new THREE.BoxGeometry(0.045, 0.015, 1.04);
   const BUFFER_MAX_BUNDLES = 30;
-  const plinthGeo = new THREE.BoxGeometry(0.76, 0.12, 0.62);
-  const machineChassisGeo = new THREE.BoxGeometry(0.68, 0.8, 0.52);
-  const machineHeadGeo = new THREE.BoxGeometry(0.7, 0.42, 0.5);
+  const plinthGeo = new RoundedBoxGeometry(0.76, 0.12, 0.62, 1, 0.03);
+  const machineChassisGeo = new RoundedBoxGeometry(0.68, 0.8, 0.52, 1, 0.045);
+  const machineHeadGeo = new RoundedBoxGeometry(0.7, 0.42, 0.5, 1, 0.045);
   const cornerRibGeo = new THREE.BoxGeometry(0.06, 1.24, 0.06);
-  const screenHousingGeo = new THREE.BoxGeometry(0.62, 0.36, 0.06);
+  const screenHousingGeo = new RoundedBoxGeometry(0.62, 0.36, 0.06, 1, 0.02);
   const screenFaceGeo = new THREE.PlaneGeometry(0.58, 0.32);
   const slotBezelGeo = new THREE.BoxGeometry(0.38, 0.085, 0.05);
   const slotHoleGeo = new THREE.BoxGeometry(0.3, 0.03, 0.06);
@@ -1368,6 +1454,7 @@ export function createAutomationSystem(scene) {
   });
   const crownArchGeo = new THREE.TorusGeometry(0.24, 0.03, 5, 8, Math.PI);
   const bufDummy = new THREE.Object3D();
+  const scratchMachineOutPos = new THREE.Vector3();
 
   for (const belt of allBelts) {
     if (!belt.shopId) continue;
@@ -1380,9 +1467,148 @@ export function createAutomationSystem(scene) {
     rigGroup.rotation.y = dirYaw;
     rigGroup.visible = false;
 
-    // Stufe 1: Puffer-Ablage + gepackte 3D-Geldbündel (30 einzelne Bündel in 5 Lagen – kein gestretchter Block!)
-    const tray = new THREE.Mesh(bufferTrayGeo, chromeMat);
-    tray.position.set(0, 0.04, -0.58);
+    // Geschlossene Glasdach-Auslauf-Rampe: setzt den Bodenkanal nahtlos fort & kippt Bündel in die Kiste
+    const rampStartZ = -1.85;
+    const rampTopZ = -1.02;
+    const rampStartY = belt.isUpper ? 0.015 : -0.18;
+    const rampTopY = 0.58;
+    const rampDz = rampTopZ - rampStartZ;
+    const rampDy = rampTopY - rampStartY;
+    const rampLen = Math.hypot(rampDz, rampDy);
+    const rampPitch = -Math.atan2(rampDy, rampDz);
+    const rampMidZ = (rampStartZ + rampTopZ) * 0.5;
+    const rampMidY = (rampStartY + rampTopY) * 0.5;
+    const rampGlassHeight = 0.21;
+
+    const rampGroup = new THREE.Group();
+    // Bündiger Schacht-Abschluss im EG-Bodenkanal (verhindert Blick ins Leere)
+    if (!belt.isUpper) {
+      const shaftCap = new THREE.Mesh(rampShaftCapGeo, machineDarkMat);
+      shaftCap.position.set(0, -0.10, rampStartZ + 0.01);
+      rampGroup.add(shaftCap);
+    }
+
+    // Geschlossenes Keil-Gehäuse unter der Rampe (keine offenen Lücken oder Beine)
+    for (const sx of [-0.365, 0.365]) {
+      const wedge = new THREE.Mesh(rampWedgeGeo, rampSideMat);
+      wedge.position.set(sx, 0, 0);
+      wedge.rotation.y = -Math.PI / 2;
+      rampGroup.add(wedge);
+    }
+    const frontWall = new THREE.Mesh(rampFrontWallGeo, machineDarkMat);
+    frontWall.position.set(0, rampTopY * 0.5, rampTopZ - 0.01);
+    rampGroup.add(frontWall);
+
+    // Schräger Tunnel-Rahmen mit dunklen Seitenwänden & goldenen Randleisten (nahtlos bei x = ±0.365)
+    const rampBody = new THREE.Group();
+    rampBody.position.set(0, rampMidY, rampMidZ);
+    rampBody.rotation.x = rampPitch;
+    const rampBack = new THREE.Mesh(rampDeckBackGeo, machineDarkMat);
+    rampBack.scale.set(1, 1, rampLen);
+    rampBack.position.set(0, -0.022, 0);
+    rampBody.add(rampBack);
+    for (const sx of [-0.365, 0.365]) {
+      const side = new THREE.Mesh(rampRailGeo, machineDarkMat);
+      side.scale.set(1, 1, rampLen);
+      side.position.set(sx, rampGlassHeight * 0.5, 0);
+      const topRim = new THREE.Mesh(rampRimGeo, goldMat);
+      topRim.scale.set(1, 1, rampLen);
+      topRim.position.set(sx, rampGlassHeight + 0.008, 0);
+      rampBody.add(side, topRim);
+    }
+    // Messing-Übergangsbügel am oberen Tunnel-Auslass
+    const exitTop = new THREE.Mesh(rampArchTopGeo, goldMat);
+    exitTop.position.set(0, rampGlassHeight + 0.008, rampLen * 0.5 - 0.01);
+    rampBody.add(exitTop);
+    for (const sx of [-0.365, 0.365]) {
+      const exitSide = new THREE.Mesh(rampArchSideGeo, goldMat);
+      exitSide.position.set(sx, rampGlassHeight * 0.5, rampLen * 0.5 - 0.01);
+      rampBody.add(exitSide);
+    }
+    rampGroup.add(rampBody);
+
+    // Bündiger Messing-Übergangsrahmen am Boden-Tunnel-Ausgang (z = -1.85)
+    const entryTop = new THREE.Mesh(rampArchTopGeo, goldMat);
+    entryTop.position.set(0, 0.014, rampStartZ);
+    rampGroup.add(entryTop);
+
+    // Laufendes Förderband-Deck auf der Rampe (+V zeigt nach +Z in Richtung Kiste)
+    const rampBeltGeo = new THREE.PlaneGeometry(0.68, rampLen);
+    rampBeltGeo.rotateX(-Math.PI / 2);
+    rampBeltGeo.rotateY(Math.PI);
+    const rampBeltMesh = new THREE.Mesh(rampBeltGeo, belt.isUpper ? ogBeltMat : egBeltMat);
+    rampBeltMesh.position.set(0, rampMidY + 0.004, rampMidZ);
+    rampBeltMesh.rotation.x = rampPitch;
+
+    // Durchgehendes schräges Glasdach über dem oberirdischen Rampen-Tunnel
+    const rampGlassGeo = new THREE.PlaneGeometry(0.71, rampLen);
+    rampGlassGeo.rotateX(-Math.PI / 2);
+    const cosPitch = rampDz / rampLen;
+    const sinPitch = rampDy / rampLen;
+    const rampGlassMesh = new THREE.Mesh(rampGlassGeo, channelGlassMat);
+    rampGlassMesh.position.set(
+      0,
+      rampMidY + rampGlassHeight * cosPitch,
+      rampMidZ - rampGlassHeight * sinPitch,
+    );
+    rampGlassMesh.rotation.x = rampPitch;
+    rampGlassMesh.renderOrder = 2;
+
+    // Schlanke Übergabe-Rutsche vom oberen Tunnel-Auslass in die offene Pufferkiste
+    const lipGroup = new THREE.Group();
+    lipGroup.position.set(0, 0.535, -0.90);
+    lipGroup.rotation.x = 0.32;
+    const lipPlate = new THREE.Mesh(rampLipGeo, machineDarkMat);
+    lipGroup.add(lipPlate);
+    for (const sx of [-0.34, 0.34]) {
+      const lRail = new THREE.Mesh(rampLipRailGeo, machineDarkMat);
+      lRail.position.set(sx, 0.022, 0);
+      const lRim = new THREE.Mesh(rampRimGeo, goldMat);
+      lRim.scale.set(1, 1, 0.28);
+      lRim.position.set(sx, 0.052, 0);
+      lipGroup.add(lRail, lRim);
+    }
+    const lipTip = new THREE.Mesh(rampArchTopGeo, goldMat);
+    lipTip.scale.set(0.92, 0.7, 0.6);
+    lipTip.position.set(0, 0.004, 0.13);
+    lipGroup.add(lipTip);
+    rampGroup.add(lipGroup);
+
+    batchStaticSubtree(rampGroup, { freezeStatic: true });
+    rigGroup.add(rampGroup, rampBeltMesh, rampGlassMesh);
+
+    // Stufe 1: Echte, oben offene 3D-Pufferkiste mit Acryl-Sichtfenstern & 30 gepackten Geldbündeln
+    const crateBoxGroup = new THREE.Group();
+    crateBoxGroup.position.set(0, 0, -0.58);
+    const tray = new THREE.Mesh(bufferTrayGeo, machineDarkMat);
+    tray.position.set(0, 0.04, 0);
+    crateBoxGroup.add(tray);
+
+    for (const sz of [-0.398, 0.398]) {
+      const baseW = new THREE.Mesh(crateLongWallBaseGeo, machineBodyMat);
+      baseW.position.set(0, 0.16, sz);
+      const rimW = new THREE.Mesh(crateLongRimGeo, goldMat);
+      rimW.position.set(0, 0.50, sz);
+      const winW = new THREE.Mesh(crateWindowLongGeo, scannerGlassMat);
+      winW.position.set(0, 0.36, sz);
+      crateBoxGroup.add(baseW, rimW, winW);
+    }
+    for (const sx of [-0.398, 0.398]) {
+      const baseW = new THREE.Mesh(crateShortWallBaseGeo, machineBodyMat);
+      baseW.position.set(sx, 0.16, 0);
+      const rimW = new THREE.Mesh(crateShortRimGeo, goldMat);
+      rimW.position.set(sx, 0.50, 0);
+      const winW = new THREE.Mesh(crateWindowShortGeo, scannerGlassMat);
+      winW.position.set(sx, 0.36, 0);
+      crateBoxGroup.add(baseW, rimW, winW);
+    }
+    for (const [cx, cz] of [[-0.392, -0.392], [0.392, -0.392], [-0.392, 0.392], [0.392, 0.392]]) {
+      const post = new THREE.Mesh(cratePostGeo, goldMat);
+      post.position.set(cx, 0.30, cz);
+      crateBoxGroup.add(post);
+    }
+    batchStaticSubtree(crateBoxGroup, { freezeStatic: true });
+
     const bufferStack = new THREE.InstancedMesh(packedBundleGeo, bundleMaterials, BUFFER_MAX_BUNDLES);
     bufferStack.position.set(0, 0.08, -0.58);
     let biIdx = 0;
@@ -1403,7 +1629,7 @@ export function createAutomationSystem(scene) {
     bufferStack.instanceMatrix.needsUpdate = true;
     bufferStack.count = 0;
     bufferStack.visible = false;
-    rigGroup.add(tray, bufferStack);
+    rigGroup.add(crateBoxGroup, bufferStack);
 
     // Stufe 2: Schlanker Luxus-Auto-Kasse Kiosk (100 % unbeschnittener Touchscreen, Schein-Einzug & Scan-Kammer!)
     const machineGroup = new THREE.Group();
@@ -1443,9 +1669,9 @@ export function createAutomationSystem(scene) {
     const slotHole = new THREE.Mesh(slotHoleGeo, machineDarkMat);
     slotHole.position.set(0, 0.72, -0.28);
 
-    // Puffer-Ausbau-Käfige (St. 2 Messing-Geländer, St. 4 Hochregal-Rahmen)
+    // Puffer-Ausbau-Käfige (sitzen auf dem oberen Kistenrand bei y = 0.52 bzw. y = 0.96)
     const bufferCageTier2 = new THREE.Group();
-    bufferCageTier2.position.set(0, 0.08, -0.58);
+    bufferCageTier2.position.set(0, 0.52, -0.58);
     bufferCageTier2.visible = false;
     for (const [cx, cz] of [[-0.43, -0.43], [0.43, -0.43], [-0.43, 0.43], [0.43, 0.43]]) {
       const p = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.44, 0.04), goldMat);
@@ -1461,7 +1687,7 @@ export function createAutomationSystem(scene) {
     rigGroup.add(bufferCageTier2);
 
     const bufferCageTier4 = new THREE.Group();
-    bufferCageTier4.position.set(0, 0.52, -0.58);
+    bufferCageTier4.position.set(0, 0.96, -0.58);
     bufferCageTier4.visible = false;
     for (const [cx, cz] of [[-0.43, -0.43], [0.43, -0.43], [-0.43, 0.43], [0.43, 0.43]]) {
       const p = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.44, 0.04), goldMat);
@@ -1508,9 +1734,74 @@ export function createAutomationSystem(scene) {
     machineTier4.add(crownTop, crownArch);
     batchStaticSubtree(machineTier4, { freezeStatic: true });
 
-    machineGroup.add(plinth, chassis, headBlock, headTrim, screenHousing, screenMesh, slotBezel, slotHole, scanBay, scanner, machineTier2, machineTier4);
+    // Linear-Greifarm: fährt auf Schienen über die Kiste, greift Geldbündel & führt sie in den Schein-Einzug
+    const armRails = new THREE.Group();
+    for (const sx of [-0.14, 0.14]) {
+      const rail = new THREE.Mesh(armRailGeo, goldMat);
+      rail.position.set(sx, 0.91, -0.54);
+      armRails.add(rail);
+    }
+    batchStaticSubtree(armRails, { freezeStatic: true });
+
+    const armCarriage = new THREE.Group();
+    armCarriage.position.set(0, 0.91, -0.34);
+    const carriageBody = new THREE.Mesh(armBridgeGeo, machineDarkMat);
+    const armDrop = new THREE.Group();
+    const dropRod = new THREE.Mesh(armRodGeo, chromeMat);
+    dropRod.position.set(0, 0.16, 0);
+    const clawBar = new THREE.Mesh(clawBarGeo, goldMat);
+    clawBar.position.set(0, -0.10, 0);
+    const jawL = new THREE.Mesh(clawJawGeo, machineDarkMat);
+    jawL.position.set(-0.11, -0.17, 0);
+    const jawR = new THREE.Mesh(clawJawGeo, machineDarkMat);
+    jawR.position.set(0.11, -0.17, 0);
+    const armBundle = new THREE.Mesh(packedBundleGeo, bundleMaterials);
+    armBundle.position.set(0, -0.19, 0);
+    armBundle.visible = false;
+    armDrop.add(dropRod, clawBar, jawL, jawR, armBundle);
+    armCarriage.add(carriageBody, armDrop);
+
+    // Tresen-Ausgabe-Brücke: bringt geprüfte Geldbündel sichtbar vom Automaten zum Ladentresen
+    const chuteGroup = new THREE.Group();
+    const chuteFrame = new THREE.Group();
+    chuteFrame.position.set(0, 0.95, 0.79);
+    chuteFrame.rotation.x = -Math.atan2(0.22, 1.10);
+    const chuteDeck = new THREE.Mesh(chuteDeckGeo, machineDarkMat);
+    chuteFrame.add(chuteDeck);
+    for (const sx of [-0.23, 0.23]) {
+      const cRail = new THREE.Mesh(chuteRailGeo, goldMat);
+      cRail.position.set(sx, 0.032, 0);
+      chuteFrame.add(cRail);
+    }
+    const chuteLed = new THREE.Mesh(chuteLedGeo, scannerLaserMat);
+    chuteLed.position.set(0, 0.025, 0);
+    chuteFrame.add(chuteLed);
+    batchStaticSubtree(chuteFrame, { freezeStatic: true });
+
+    const counterBundle = new THREE.Mesh(packedBundleGeo, bundleMaterials);
+    counterBundle.position.set(0, 0.90, 0.30);
+    counterBundle.visible = false;
+    chuteGroup.add(chuteFrame, counterBundle);
+
+    machineGroup.add(
+      plinth,
+      chassis,
+      headBlock,
+      headTrim,
+      screenHousing,
+      screenMesh,
+      slotBezel,
+      slotHole,
+      scanBay,
+      scanner,
+      machineTier2,
+      machineTier4,
+      armRails,
+      armCarriage,
+      chuteGroup,
+    );
     batchStaticSubtree(machineGroup, {
-      exclude: new Set([scanner, screenMesh, machineTier2, machineTier4]),
+      exclude: new Set([scanner, screenMesh, machineTier2, machineTier4, armCarriage, chuteGroup]),
       freezeStatic: true,
     });
     rigGroup.add(machineGroup);
@@ -1556,7 +1847,9 @@ export function createAutomationSystem(scene) {
 
     root.add(rigGroup);
     shopRigs[belt.shopId] = {
+      yaw: dirYaw,
       rigGroup,
+      rampBeltMesh,
       bufferStack,
       bufferCageTier2,
       bufferCageTier4,
@@ -1565,6 +1858,12 @@ export function createAutomationSystem(scene) {
       machineTier4,
       scanner,
       scanner2,
+      armCarriage,
+      armDrop,
+      armBundle,
+      counterBundle,
+      armPhase: 0,
+      deliverFxCooldown: 0,
       stage3Group,
       stage3Tier3,
       stage3Tier5,
@@ -1583,6 +1882,7 @@ export function createAutomationSystem(scene) {
   cratesInstanced.count = 0;
   root.add(cratesInstanced);
   const crateDummy = new THREE.Object3D();
+  crateDummy.rotation.order = 'YXZ';
   const scratchSample = { x: 0, z: 0, yaw: 0 };
   const scratchDronePos = new THREE.Vector3();
   const scratchElevTopOrigin = new THREE.Vector3(0, WORLD_CONFIG.floor2Y + 1.4, -20.5);
@@ -1792,6 +2092,10 @@ export function createAutomationSystem(scene) {
       rig.machineGroup.visible = false;
       rig.machineTier2.visible = false;
       rig.machineTier4.visible = false;
+      rig.armBundle.visible = false;
+      rig.counterBundle.visible = false;
+      rig.armPhase = 0;
+      rig.deliverFxCooldown = 0;
       rig.stage3Group.visible = false;
       rig.stage3Tier3.visible = false;
       rig.stage3Tier5.visible = false;
@@ -1827,6 +2131,8 @@ export function createAutomationSystem(scene) {
       feederCapsulesInst.material = bundleMaterials;
       for (const rig of Object.values(shopRigs)) {
         rig.bufferStack.material = bundleMaterials;
+        rig.armBundle.material = bundleMaterials;
+        rig.counterBundle.material = bundleMaterials;
       }
       dronePayloadsInst.material = bundleMaterials;
     }
@@ -2125,6 +2431,9 @@ export function createAutomationSystem(scene) {
           rig.machineGroup.visible = hasMachine;
           rig.machineTier2.visible = hasMachine && s2 >= 2;
           rig.machineTier4.visible = hasMachine && s2 >= 4;
+          if (rig.deliverFxCooldown > 0) {
+            rig.deliverFxCooldown = Math.max(0, rig.deliverFxCooldown - dt);
+          }
           if (hasMachine) {
             const activeMachine = bufAmt > 0.05 || (fullAutoActive && s3 >= 1);
             const scanSpeed = activeMachine ? 9.5 : 2.2;
@@ -2132,6 +2441,69 @@ export function createAutomationSystem(scene) {
             if (s2 >= 2) {
               rig.scanner2.position.y = 0.44 - Math.sin(animTime * scanSpeed) * 0.1;
             }
+            if (activeMachine) {
+              const prevPhase = rig.armPhase;
+              const cycleRate = Math.min(2.2, (0.72 + s2 * 0.12) * Math.max(0.85, Math.min(1.6, speedMult)));
+              rig.armPhase = (rig.armPhase + dt * cycleRate) % 1;
+              const p = rig.armPhase;
+              const layerTopY = Math.min(0.46, 0.12 + (visibleBundles / BUFFER_MAX_BUNDLES) * 0.34);
+              const targetDropY = layerTopY - 0.72; // Greifbacken erreichen Stapeloberkante in armCarriage-Raum
+
+              if (p < 0.30) {
+                const t = p / 0.30;
+                const e = t * t * (3 - 2 * t);
+                rig.armCarriage.position.z = THREE.MathUtils.lerp(-0.32, -0.76, e);
+                rig.armDrop.position.y = THREE.MathUtils.lerp(-0.02, targetDropY, Math.max(0, (t - 0.35) / 0.65));
+                rig.armBundle.visible = false;
+              } else if (p < 0.58) {
+                const t = (p - 0.30) / 0.28;
+                const e = t * t * (3 - 2 * t);
+                rig.armCarriage.position.z = THREE.MathUtils.lerp(-0.76, -0.32, Math.max(0, (t - 0.25) / 0.75));
+                rig.armDrop.position.y = THREE.MathUtils.lerp(targetDropY, -0.02, Math.min(1, t / 0.55));
+                rig.armBundle.visible = true;
+              } else {
+                const t = (p - 0.58) / 0.42;
+                rig.armCarriage.position.z = -0.32;
+                rig.armDrop.position.y = THREE.MathUtils.lerp(-0.02, 0.0, t);
+                rig.armBundle.visible = false;
+              }
+
+              if (p >= 0.60 && p <= 0.98) {
+                const ct = (p - 0.60) / 0.38;
+                rig.counterBundle.visible = true;
+                rig.counterBundle.position.set(
+                  0,
+                  THREE.MathUtils.lerp(0.92, 1.12, ct),
+                  THREE.MathUtils.lerp(0.32, 1.30, ct),
+                );
+                rig.counterBundle.rotation.x = -Math.atan2(0.22, 1.10);
+              } else {
+                rig.counterBundle.visible = false;
+              }
+
+              const crossedFinish = (prevPhase < 0.96 && rig.armPhase >= 0.96) || rig.armPhase < prevPhase;
+              if (crossedFinish && onDeliverFX && rig.deliverFxCooldown <= 0 && SHOP_LAYOUTS[belt.shopId]) {
+                rig.deliverFxCooldown = 0.55;
+                const sinY = Math.sin(rig.yaw);
+                const cosY = Math.cos(rig.yaw);
+                scratchMachineOutPos.set(
+                  rig.rigGroup.position.x + sinY * 1.52,
+                  rig.rigGroup.position.y + 1.12,
+                  rig.rigGroup.position.z + cosY * 1.52,
+                );
+                onDeliverFX(scratchMachineOutPos, SHOP_LAYOUTS[belt.shopId].counterTarget, shopObj);
+              }
+            } else {
+              rig.armPhase = 0;
+              rig.armCarriage.position.z = -0.32;
+              rig.armDrop.position.y = 0;
+              rig.armBundle.visible = false;
+              rig.counterBundle.visible = false;
+            }
+          } else {
+            rig.armPhase = 0;
+            rig.armBundle.visible = false;
+            rig.counterBundle.visible = false;
           }
 
           const hasStage3 = Boolean(stats?.fullAutoInfra && s2 >= 1 && s3 >= 1);
@@ -2165,9 +2537,30 @@ export function createAutomationSystem(scene) {
         if (crate.dist >= belt.built.totalLength) {
           crate.dist -= belt.built.totalLength;
         }
+        const rem = belt.built.totalLength - crate.dist;
+        // Am Laden-Ende: Bündel fährt die Rampe aus dem Boden hoch & kippt in die 3D-Pufferkiste!
+        if (belt.shopId && rem < 0.58) {
+          continue;
+        }
         belt.built.samplePoint(crate.dist, scratchSample);
-        crateDummy.position.set(scratchSample.x, belt.crateY, scratchSample.z);
-        crateDummy.rotation.set(0, scratchSample.yaw, 0);
+        let cratePosY = belt.crateY;
+        let cratePitch = 0;
+        if (belt.shopId && rem <= 1.85) {
+          if (rem >= 1.02) {
+            // Phase A: Rampen-Aufstieg aus dem Boden unter dem schrägen Glasdach bis zum Auslass
+            const t = (1.85 - rem) / (1.85 - 1.02);
+            const targetTopY = belt.y + 0.615;
+            cratePosY = THREE.MathUtils.lerp(belt.crateY, targetTopY, t);
+            cratePitch = -Math.atan2(targetTopY - belt.crateY, 0.83);
+          } else {
+            // Phase B: Kipp-Parabel über die Rutsche in die Pufferkiste
+            const t = (1.02 - rem) / (1.02 - 0.58);
+            cratePosY = THREE.MathUtils.lerp(belt.y + 0.615, belt.y + 0.30, t) + Math.sin(t * Math.PI) * 0.08;
+            cratePitch = THREE.MathUtils.lerp(-0.35, 0.62, t);
+          }
+        }
+        crateDummy.position.set(scratchSample.x, cratePosY, scratchSample.z);
+        crateDummy.rotation.set(cratePitch, scratchSample.yaw, 0);
         crateDummy.updateMatrix();
         cratesInstanced.setMatrixAt(activeCrateCount, crateDummy.matrix);
         activeCrateCount += 1;
@@ -2232,7 +2625,7 @@ export function createAutomationSystem(scene) {
       if ((beltBits & (1 << i)) === 0) continue;
       const b = allBelts[i];
       ctx.beginPath();
-      b.built.pts.forEach(([x, z], idx) => {
+      (b.built.maskPts || b.built.pts).forEach(([x, z], idx) => {
         const px = ((x + FLOOR_W / 2) / FLOOR_W) * w;
         const pz = ((z - FLOOR_CENTER_Z + FLOOR_D / 2) / FLOOR_D) * h;
         if (idx === 0) ctx.moveTo(px, pz);
@@ -2281,6 +2674,18 @@ export function createAutomationSystem(scene) {
     },
     getElevatorTargetPos() {
       return elevTargetScratch.copy(elevatorWorldCenter).setY(Math.max(1.1, elevY + 0.9));
+    },
+    getShopRigDebugState(shopId) {
+      const rig = shopRigs[shopId];
+      if (!rig) return null;
+      return {
+        visible: rig.rigGroup.visible,
+        bufferBundles: rig.bufferStack.count,
+        machineVisible: rig.machineGroup.visible,
+        armPhase: rig.armPhase,
+        armBundleVisible: rig.armBundle.visible,
+        counterBundleVisible: rig.counterBundle.visible,
+      };
     },
   };
 }
