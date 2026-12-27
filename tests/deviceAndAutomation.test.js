@@ -295,14 +295,12 @@ describe('Geräte-Weiche (Phone / Tablet / Desktop) & abgerundete Fließband-Kur
       expect(player.getEquipmentState()).toMatchObject({
         mode: 'hand',
         backpackTray: false,
-        vipCard: false,
         goldenHands: false,
         phone: false,
-        scanner: false,
-        turboCoil: false,
+        visibleHands: 1,
       });
 
-      // Im Hand-Modus bleibt die linke Hand frei (Smartphone erscheint erst am Einkaufswagen/Hubwagen)
+      // Im Hand-Modus bleibt die linke Hand frei (Smartphone erscheint erst beim Öffnen außerhalb des Terminals)
       player.update(0.016, {
         permUpgrades: { mobileBanking: 1 },
         billSizeLevel: 0,
@@ -313,6 +311,7 @@ describe('Geräte-Weiche (Phone / Tablet / Desktop) & abgerundete Fließband-Kur
       expect(player.getEquipmentState()).toMatchObject({
         mode: 'hand',
         phone: false,
+        visibleHands: 1,
       });
 
       player.update(0.016, {
@@ -337,13 +336,27 @@ describe('Geräte-Weiche (Phone / Tablet / Desktop) & abgerundete Fließband-Kur
         mode: 'trolley',
         backpackTray: true,
         basket: true,
-        vipCard: true,
         trolleyGoldTrim: true,
         goldenHands: false,
         phone: false,
-        scanner: true,
-        turboCoil: true,
-        turboOverclock: true,
+        visibleHands: 2,
+      });
+
+      // Smartphone-Banking am Einkaufswagen bleibt exakt 2 Hände (kein 3.-Hand-Artefakt)
+      player.setPhoneOverlayActive(true, { instant: true });
+      player.update(0.016, {
+        permUpgrades: {
+          moneyTrolley: 1,
+          mobileBanking: 1,
+        },
+        billSizeLevel: 2,
+        carriedCash: 500,
+        maxCapacity: 1000,
+        activeAction: 'spend',
+      });
+      expect(player.getEquipmentState()).toMatchObject({
+        mode: 'trolley',
+        phone: true,
         visibleHands: 2,
       });
 
@@ -364,7 +377,6 @@ describe('Geräte-Weiche (Phone / Tablet / Desktop) & abgerundete Fließband-Kur
       expect(player.getEquipmentState()).toMatchObject({
         mode: 'forklift',
         goldenHands: true,
-        vipCard: true,
         phone: true,
         visibleHands: 2,
       });

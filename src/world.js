@@ -1079,6 +1079,70 @@ function buildCurvedPalmTree(scale = 1, leanX = 0.22) {
   return palm;
 }
 
+const COUNTER_SCANNER_PLACEMENTS = {
+  kiosk: { pos: [1.12, 1.16, 1.35], rotY: Math.PI / 2 },
+  sneaker: { pos: [2.62, 0.98, 2.55], rotY: Math.PI / 2 },
+  electronics: { pos: [1.32, 0.945, -2.02], rotY: Math.PI / 2 },
+  gucci: { pos: [3.2, 0.96, 2.15], rotY: Math.PI / 2 },
+  supercar: { pos: [0.85, 1.08, -1.55], rotY: Math.PI / 2 },
+  island: { pos: [1.0, 0.96, -2.55], rotY: Math.PI / 2 },
+  space: { pos: [-3.65, 0.98, -1.45], rotY: 0 },
+};
+
+function buildCounterExpressScanner() {
+  const group = new THREE.Group();
+  group.userData.noAO = true;
+
+  const baseMat = new THREE.MeshStandardMaterial({
+    color: '#18181b',
+    metalness: 0.65,
+    roughness: 0.3,
+  });
+  const emeraldMat = new THREE.MeshStandardMaterial({
+    color: '#14422f',
+    metalness: 0.45,
+    roughness: 0.32,
+  });
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: '#d4a843',
+    metalness: 0.85,
+    roughness: 0.22,
+  });
+
+  // Theken-Standfuß + geneigter Hals + klassischer Scan-Kopf
+  const foot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.036, 0.2), baseMat);
+  foot.position.set(0, 0.018, 0);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.2, 10), baseMat);
+  stem.position.set(0, 0.12, 0.025);
+  stem.rotation.x = -0.25;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.095, 0.15), emeraldMat);
+  head.position.set(0, 0.24, -0.02);
+  head.rotation.x = 0.18;
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.018, 0.16), brassMat);
+  trim.position.set(0, 0.285, -0.025);
+  trim.rotation.x = 0.18;
+  const windowPane = new THREE.Mesh(
+    new THREE.BoxGeometry(0.105, 0.058, 0.012),
+    new THREE.MeshBasicMaterial({ color: '#09090b' }),
+  );
+  windowPane.position.set(0, 0.236, -0.095);
+  windowPane.rotation.x = 0.18;
+
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: '#4ade80',
+    transparent: true,
+    opacity: 0.16,
+  });
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.008, 0.42), beamMat);
+  beam.position.set(0, 0.275, -0.305);
+  beam.rotation.x = 0.18;
+
+  group.add(foot, stem, head, trim, windowPane, beam);
+  group.visible = false;
+  group.userData.beamMat = beamMat;
+  return group;
+}
+
 function buildShopProps(shopId, accentColor) {
   const group = new THREE.Group();
   const metalMat = new THREE.MeshStandardMaterial({
@@ -6146,6 +6210,7 @@ export function buildMallWorld(scene) {
   // =========================================================================
   const shopVisuals = {};
   const animatedSpinners = [];
+  const counterScanners = [];
   const signHousingMat = new THREE.MeshStandardMaterial({
     color: '#18181b',
     metalness: 0.74,
@@ -6350,6 +6415,22 @@ export function buildMallWorld(scene) {
       props.rotation.y = -Math.PI / 2;
       props.position.set(0.6, 0, 0);
     }
+    const scannerPlacement = COUNTER_SCANNER_PLACEMENTS[shop.id];
+    if (scannerPlacement) {
+      const counterScanner = buildCounterExpressScanner();
+      counterScanner.position.set(
+        scannerPlacement.pos[0],
+        scannerPlacement.pos[1],
+        scannerPlacement.pos[2],
+      );
+      counterScanner.rotation.y = scannerPlacement.rotY;
+      props.add(counterScanner);
+      counterScanners.push({
+        shopId: shop.id,
+        group: counterScanner,
+        beamMat: counterScanner.userData.beamMat,
+      });
+    }
     facadeGroup.add(props);
     if (props.userData.spinners) {
       animatedSpinners.push(...props.userData.spinners);
@@ -6472,6 +6553,7 @@ export function buildMallWorld(scene) {
     secretSlotChamber.userData.slotRing,
     secretSlotChamber.userData.dealRing,
     ...animatedSpinners,
+    ...counterScanners.map((s) => s.group),
     ...animatedEscalators.map((e) => e.stepInst),
   ]);
   for (const vis of Object.values(shopVisuals)) {
@@ -6512,6 +6594,18 @@ export function buildMallWorld(scene) {
     }
   }
 
+  let escalatorExpressActive = false;
+  let escalatorsRepaired = true;
+  let expressScannerActive = false;
+
+  function syncCounterScanners() {
+    for (let i = 0; i < counterScanners.length; i++) {
+      const sc = counterScanners[i];
+      const vis = shopVisuals[sc.shopId];
+      sc.group.visible = expressScannerActive && Boolean(vis?.unlocked);
+    }
+  }
+
   function syncUnlockedShops(unlockedIds) {
     for (const shop of SHOPS) {
       const vis = shopVisuals[shop.id];
@@ -6539,6 +6633,7 @@ export function buildMallWorld(scene) {
         }
       }
     }
+    syncCounterScanners();
   }
 
   function resetShopVisuals() {
@@ -6555,6 +6650,7 @@ export function buildMallWorld(scene) {
         if (vis.barrierField) vis.barrierField.material.opacity = 0.96;
       }
     }
+    syncCounterScanners();
   }
 
   /**
@@ -6780,15 +6876,14 @@ export function buildMallWorld(scene) {
     }
   }
 
-  let escalatorExpressActive = false;
-  let escalatorsRepaired = true;
-
   function syncPermUpgrades(permUpgrades) {
     const p = permUpgrades ?? {};
     escalatorExpressActive = (p.escalatorExpress ?? 0) >= 1;
     escalatorsRepaired = (p.escalatorRepair ?? 0) >= 1;
+    expressScannerActive = (p.expressScanner ?? 0) >= 1;
     escalatorTurboGroup.visible = escalatorExpressActive && escalatorsRepaired;
     escalatorBarriersGroup.visible = !escalatorsRepaired;
+    syncCounterScanners();
     if (outdoors.userData.policeConesGroup) {
       outdoors.userData.policeConesGroup.visible = (p.policeDelay ?? 0) >= 1;
     }
@@ -7135,6 +7230,15 @@ export function buildMallWorld(scene) {
       s.mesh.rotation.x += s.spin.x * dt;
       s.mesh.rotation.y += s.spin.y * dt;
       s.mesh.rotation.z += s.spin.z * dt;
+    }
+
+    // Theken-Scanner-Laser: hellrot beim Abkassieren im jeweiligen Laden, sonst dezent grün
+    for (let i = 0; i < counterScanners.length; i++) {
+      const sc = counterScanners[i];
+      if (!sc.group.visible) continue;
+      const scanning = activeZoneType === 'shop' && activeZoneId === sc.shopId;
+      sc.beamMat.color.set(scanning ? '#ef4444' : '#4ade80');
+      sc.beamMat.opacity = scanning ? 0.78 : 0.16;
     }
 
     cashParticles.update(dt);

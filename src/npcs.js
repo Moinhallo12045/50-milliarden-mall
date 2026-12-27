@@ -23,6 +23,15 @@ const REACTION_LINES = [
   'Luxus pur! ✨',
 ];
 
+const PANIC_LINES = [
+  'OH NEIN, POLIZEI! 😱',
+  'Alle raus hier!! 🏃',
+  'Schnell zum Ausgang! 🚨',
+  'Ich hab nichts gesehen! 🙈',
+  'Nix wie weg! 💨',
+  'Räumung! Raus hier! 🚪',
+];
+
 const POLICE_URGENT_LINES = [
   'POLIZEI! STEHEN BLEIBEN! 🚨',
   'HÄNDE HOCH! 🚔',
@@ -528,6 +537,9 @@ export function createNPCManager(scene) {
       pauseLookYaw: null,
       walkPhase: i * 1.15,
       reactionCooldown: 3 + (i % 5) * 2.5,
+      evacuating: false,
+      evacuated: false,
+      evacStage: null,
     };
     planVisitorTrip(visitor, true);
     visitors.push(visitor);
@@ -702,6 +714,18 @@ export function createNPCManager(scene) {
       off.deployed = false;
       off.bustActive = false;
       relaxCharacterLimbs(off.mesh, false);
+    }
+    // Besucher nach Ende einer Verfolgungsjagd wieder normal in die Mall zurücksetzen
+    for (let i = 0; i < visitors.length; i++) {
+      const v = visitors[i];
+      if (v.evacuating || v.evacuated || !v.mesh.visible) {
+        v.evacuating = false;
+        v.evacuated = false;
+        v.evacStage = null;
+        v.pauseTimer = 0;
+        v.mesh.visible = true;
+        planVisitorTrip(v, true);
+      }
     }
   }
 
@@ -1106,10 +1130,123 @@ export function createNPCManager(scene) {
       }
     }
 
-    // Animate Browsing Visitors along smooth rounded paths with dynamic shopping bags!
+    // Animate Browsing Visitors (oder panische Evakuierung Richtung Ausgang bei Polizei-Einsatz!)
+    const findNearestGraphNode = (graph, px, pz) => {
+      let bestId = null;
+      let bestDist = Infinity;
+      for (const [id, n] of Object.entries(graph.nodes)) {
+        const d = Math.hypot(n.x - px, n.z - pz);
+        if (d < bestDist) {
+          bestDist = d;
+          bestId = id;
+        }
+      }
+      return bestId;
+    };
+
+    const startGroundEvacuation = (v) => {
+      const pos = v.mesh.position;
+      const startId = findNearestGraphNode(EG_GRAPH, pos.x, pos.z) || 'foyer_mid';
+      const exitId = pos.x >= 0 ? 'out_east' : 'out_far_west';
+      const nodeIds = findVariedPath(EG_GRAPH, EG_ADJ, startId, exitId);
+      v.waypoints = buildRoundedWaypoints(nodeIds, EG_GRAPH, v.laneOffset * 0.6, 1.4, 4);
+      v.wpIndex = 0;
+      v.evacStage = 'egExit';
+      v.isUpper = false;
+      v.floorY = 0;
+    };
+
     for (const v of visitors) {
+      if (v.evacuated) continue;
       const pos = v.mesh.position;
       v.reactionCooldown = Math.max(0, v.reactionCooldown - dt);
+
+      if (policeChaseActive && !v.evacuating) {
+        v.evacuating = true;
+        v.pauseTimer = 0;
+        v.pauseLookYaw = null;
+        v.reactionCooldown = Math.random() * 1.6;
+        if (v.isUpper) {
+          const startId = findNearestGraphNode(OG_GRAPH, pos.x, pos.z) || 'og_bridge';
+          const nodeIds = findVariedPath(OG_GRAPH, OG_ADJ, startId, 'og_sw');
+          v.waypoints = buildRoundedWaypoints(nodeIds, OG_GRAPH, v.laneOffset * 0.4, 1.4, 4);
+          v.wpIndex = 0;
+          v.evacStage = 'ogToRamp';
+        } else {
+          startGroundEvacuation(v);
+        }
+      }
+
+      if (v.evacuating) {
+        const panicSpeed = v.speed * (v.evacStage === 'ogToRamp' ? 2.2 : 2.45);
+        if (v.evacStage === 'rampDown') {
+          const rampX = (WORLD_CONFIG.leftRampX.min + WORLD_CONFIG.leftRampX.max) * 0.5;
+          const targetZ = WORLD_CONFIG.rampStartZ + 0.9;
+          const dx = rampX - pos.x;
+          const dz = targetZ - pos.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 0.35) {
+            pos.y = 0;
+            startGroundEvacuation(v);
+          } else {
+            const step = Math.min(dist, panicSpeed * dt);
+            pos.x += (dx / dist) * step;
+            pos.z += (dz / dist) * step;
+            pos.y = getRampY(pos.z);
+            v.floorY = pos.y;
+            v.mesh.rotation.y = lerpAngle(v.mesh.rotation.y, Math.atan2(dx, dz), dt * 10);
+            v.walkPhase += dt * panicSpeed * 3.1;
+            animateCharacterWalk(v.mesh, v.walkPhase, false, 1.25);
+          }
+        } else if (v.evacStage === 'ogWait') {
+          relaxCharacterLimbs(v.mesh, false, dt);
+        } else if (v.wpIndex >= v.waypoints.length) {
+          if (v.evacStage === 'ogToRamp') {
+            if (escalatorsRepaired) {
+              v.evacStage = 'rampDown';
+            } else {
+              v.evacStage = 'ogWait';
+            }
+          } else {
+            v.evacuated = true;
+            v.mesh.visible = false;
+            continue;
+          }
+        } else {
+          const wp = v.waypoints[v.wpIndex];
+          const dx = wp.x - pos.x;
+          const dz = wp.z - pos.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 0.35) {
+            v.wpIndex += 1;
+          } else {
+            const step = Math.min(dist, panicSpeed * dt);
+            pos.x += (dx / dist) * step;
+            pos.z += (dz / dist) * step;
+            v.mesh.rotation.y = lerpAngle(v.mesh.rotation.y, Math.atan2(dx, dz), dt * 10);
+            v.walkPhase += dt * panicSpeed * 3.1;
+            animateCharacterWalk(v.mesh, v.walkPhase, false, 1.25);
+          }
+        }
+
+        if (
+          onBubble &&
+          playerPos &&
+          globalBubbleCooldown <= 0 &&
+          v.reactionCooldown <= 0 &&
+          Math.abs(playerPos.y - pos.y) < 1.8
+        ) {
+          const pDist = Math.hypot(playerPos.x - pos.x, playerPos.z - pos.z);
+          if (pDist < 7.5) {
+            v.reactionCooldown = 6.5;
+            globalBubbleCooldown = 2.6;
+            const line = PANIC_LINES[Math.floor(Math.random() * PANIC_LINES.length)];
+            scratchBubblePos.set(pos.x, pos.y + 2.25, pos.z);
+            onBubble(scratchBubblePos, line, '#f97316', true);
+          }
+        }
+        continue;
+      }
 
       if (v.pauseTimer > 0) {
         v.pauseTimer -= dt;

@@ -2,6 +2,15 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.15.2 – 2026-12-27
+
+### First-Person-Equipment, Flash-Sales & Besucher-Evakuierung
+- **Express-Scanner auf allen 7 Ladentresen:** Der Scanner sitzt ab Freischaltung nicht mehr in der Spielerhand, sondern direkt auf jedem offenen Ladentresen (grüner Ruhe-Laser, beim Abkassieren hellrot).
+- **Aufgeräumtes Blickfeld & vollwertige Hände:** Frei schwebende Turbo-Spule und VIP-/Schwarz-Karte in der Handansicht entfernt; Einkaufswagen, Hubwagen und Mobile-Banking-Smartphone werden von modellierten Händen mit Fingern, Manschette und Sakko-Ärmel gehalten (inkl. Gold-Färbung bei *Goldene Hände*).
+- **Einkaufskorb & Rolltreppen-Neigung:** Der Korb trägt einen hochgeklappten Tragbügel ohne Sockel und behält beim Abstellen per `[E]` seine 1:1-Größe. Aktiv geschobene Einkaufswagen und Hubwagen neigen sich auf den Rolltreppen passend zur Steigung.
+- **VIP-Flash-Sale-Fix:** Flash-Sales erscheinen erst dann im 1. Obergeschoss, sobald die Rolltreppen repariert sind.
+- **Besucher-Panik bei Polizei-Einsatz:** Beim Eintreffen der Polizei rufen die Mall-Besucher Warnungen und rennen Richtung Ausgang (OG-Besucher nehmen die Abwärts-Rolltreppe oder warten oben, solange sie gesperrt ist).
+
 ## 3.15.1 – 2026-12-27
 
 ### Bugfixes & Konsistenz

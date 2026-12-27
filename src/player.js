@@ -610,13 +610,150 @@ function buildBasketGeometryParts(includeHandleArch = true) {
     { geometry: new THREE.BoxGeometry(0.018, 0.016, 0.22), color: '#d4a843', position: [0.16, 0.132, 0] },
   ];
   if (includeHandleArch) {
-    // Zwei seitlich angelegte Bügelgriffe (liegen sauber am Rand, ohne den Geldbündeln im Weg zu stehen)
+    // Hochgeklappter Tragbügel-Griff über dem Einkaufskorb (natürlich in der Hand getragen)
     parts.push(
-      { geometry: new THREE.BoxGeometry(0.28, 0.014, 0.018), color: '#111827', position: [0, 0.146, -0.095] },
-      { geometry: new THREE.BoxGeometry(0.28, 0.014, 0.018), color: '#111827', position: [0, 0.146, 0.095] },
+      { geometry: new THREE.BoxGeometry(0.018, 0.088, 0.018), color: '#111827', position: [-0.145, 0.172, 0] },
+      { geometry: new THREE.BoxGeometry(0.018, 0.088, 0.018), color: '#111827', position: [0.145, 0.172, 0] },
+      { geometry: new THREE.CylinderGeometry(0.013, 0.013, 0.305, 8), color: '#111827', position: [0, 0.214, 0], rotation: [0, 0, Math.PI / 2] },
+      { geometry: new THREE.CylinderGeometry(0.017, 0.017, 0.11, 8), color: '#d4a843', position: [0, 0.214, 0], rotation: [0, 0, Math.PI / 2] },
     );
   }
   return parts;
+}
+
+const RAMP_SLOPE_RAD = Math.atan2(
+  WORLD_CONFIG.floor2Y,
+  Math.abs(WORLD_CONFIG.rampStartZ - WORLD_CONFIG.rampEndZ),
+);
+const _carrierXAxis = new THREE.Vector3(1, 0, 0);
+const _carrierYAxis = new THREE.Vector3(0, 1, 0);
+const _carrierQTilt = new THREE.Quaternion();
+const _carrierQYaw = new THREE.Quaternion();
+
+function buildGrippingHandGroup({
+  side = 'left',
+  skinColor = '#e8bc8e',
+  normalSkinMat,
+  sleeveMat,
+  appendTaperedFinger,
+  includeSleeve = true,
+  vertical = false,
+}) {
+  const s = side === 'left' ? -1 : 1;
+  const group = new THREE.Group();
+
+  const handParts = [
+    {
+      geometry: new THREE.CylinderGeometry(0.036, 0.034, 0.09, 12),
+      color: skinColor,
+      position: [s * 0.01, -0.025, 0.085],
+      rotation: [Math.PI / 2 + 0.18, s * 0.12, 0],
+      scale: [1.02, 1, 0.72],
+    },
+    {
+      geometry: new THREE.SphereGeometry(0.038, 10, 8),
+      color: skinColor,
+      position: [s * 0.012, -0.004, 0.022],
+      scale: vertical ? [0.76, 1.1, 1.0] : [1.08, 0.72, 1.0],
+    },
+  ];
+
+  if (vertical) {
+    // Vertikale Haltehand (z. B. für das Mobile-Banking-Smartphone)
+    for (let i = 0; i < 4; i++) {
+      const fy = 0.028 - i * 0.022;
+      appendTaperedFinger(
+        handParts,
+        [
+          [s * 0.018, fy, 0.012],
+          [s * 0.006, fy + 0.002, -0.02],
+          [-s * 0.022, fy, -0.028],
+        ],
+        0.0115,
+        0.009,
+        skinColor,
+        8,
+        6,
+      );
+    }
+    appendTaperedFinger(
+      handParts,
+      [
+        [-s * 0.002, 0.026, 0.028],
+        [-s * 0.022, 0.04, 0.01],
+        [-s * 0.026, 0.056, -0.01],
+      ],
+      0.0135,
+      0.0102,
+      skinColor,
+      8,
+      6,
+    );
+  } else {
+    // Horizontale Griffhand (für Schiebegriff an Einkaufswagen & Hubwagen)
+    for (let i = 0; i < 4; i++) {
+      const fx = -0.036 + i * 0.024;
+      appendTaperedFinger(
+        handParts,
+        [
+          [fx, 0.012, 0.006],
+          [fx, 0.022, -0.032],
+          [fx, -0.014, -0.046],
+        ],
+        0.0115,
+        0.0088,
+        skinColor,
+        8,
+        6,
+      );
+    }
+    appendTaperedFinger(
+      handParts,
+      [
+        [-s * 0.034, -0.004, 0.02],
+        [-s * 0.046, -0.022, -0.008],
+        [-s * 0.022, -0.028, -0.03],
+      ],
+      0.0135,
+      0.01,
+      skinColor,
+      8,
+      6,
+    );
+  }
+
+  const skinMesh = new THREE.Mesh(mergeColoredParts(handParts), normalSkinMat);
+  for (const p of handParts) p.geometry.dispose();
+  group.add(skinMesh);
+
+  if (includeSleeve) {
+    const sleeveParts = [
+      {
+        geometry: new THREE.CylinderGeometry(0.052, 0.068, 0.24, 14),
+        color: '#132a21',
+        position: [s * 0.044, -0.068, 0.245],
+        rotation: [Math.PI / 2 + 0.2, s * 0.16, 0],
+        scale: [1.05, 1, 0.84],
+      },
+      {
+        geometry: new THREE.CylinderGeometry(0.044, 0.049, 0.072, 14),
+        color: '#f8fafc',
+        position: [s * 0.02, -0.038, 0.135],
+        rotation: [Math.PI / 2 + 0.18, s * 0.14, 0],
+        scale: [1.05, 1, 0.78],
+      },
+      {
+        geometry: new THREE.SphereGeometry(0.009, 8, 6),
+        color: '#facc15',
+        position: [s * 0.058, -0.04, 0.132],
+      },
+    ];
+    const sleeveMesh = new THREE.Mesh(mergeColoredParts(sleeveParts), sleeveMat);
+    for (const p of sleeveParts) p.geometry.dispose();
+    group.add(sleeveMesh);
+  }
+
+  return { group, skinMesh };
 }
 
 function buildHandCashStack(camera, scene = null) {
@@ -656,10 +793,12 @@ function buildHandCashStack(camera, scene = null) {
       scale: [1.08, 1, 0.78],
     },
   ];
-  const cuffMesh = new THREE.Mesh(
-    mergeColoredParts(cuffParts),
-    new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.62 }),
-  );
+  const sleeveMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    roughness: 0.62,
+  });
+  const cuffMesh = new THREE.Mesh(mergeColoredParts(cuffParts), sleeveMat);
   for (const part of cuffParts) part.geometry.dispose();
   handRoot.add(cuffMesh);
 
@@ -773,7 +912,15 @@ function buildHandCashStack(camera, scene = null) {
     },
   ];
 
-  const appendTaperedFinger = (points, baseRadius, tipRadius, tubularSegs = 12, radialSegs = 10) => {
+  const appendTaperedFinger = (
+    targetParts,
+    points,
+    baseRadius,
+    tipRadius,
+    color = skinColor,
+    tubularSegs = 12,
+    radialSegs = 10,
+  ) => {
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
     const tubeGeo = new THREE.TubeGeometry(curve, tubularSegs, baseRadius, radialSegs, false);
     const posAttr = tubeGeo.attributes.position;
@@ -791,11 +938,11 @@ function buildHandCashStack(camera, scene = null) {
       }
     }
     tubeGeo.computeVertexNormals();
-    handParts.push(
-      { geometry: tubeGeo, color: skinColor },
+    targetParts.push(
+      { geometry: tubeGeo, color },
       {
         geometry: new THREE.SphereGeometry(tipRadius, radialSegs, 8),
-        color: skinColor,
+        color,
         position: points[points.length - 1],
       },
     );
@@ -803,6 +950,7 @@ function buildHandCashStack(camera, scene = null) {
 
   // 4 durchgehende, leicht gebogene Finger (keine Nägel auf der Handinnenfläche!)
   appendTaperedFinger(
+    handParts,
     [
       [-0.05, -0.05, -0.042],
       [-0.054, -0.046, -0.095],
@@ -812,6 +960,7 @@ function buildHandCashStack(camera, scene = null) {
     0.0114,
   );
   appendTaperedFinger(
+    handParts,
     [
       [-0.017, -0.051, -0.045],
       [-0.018, -0.047, -0.104],
@@ -821,6 +970,7 @@ function buildHandCashStack(camera, scene = null) {
     0.012,
   );
   appendTaperedFinger(
+    handParts,
     [
       [0.017, -0.05, -0.043],
       [0.019, -0.045, -0.099],
@@ -830,6 +980,7 @@ function buildHandCashStack(camera, scene = null) {
     0.0112,
   );
   appendTaperedFinger(
+    handParts,
     [
       [0.047, -0.048, -0.038],
       [0.052, -0.042, -0.084],
@@ -840,6 +991,7 @@ function buildHandCashStack(camera, scene = null) {
   );
   // Opponierbarer Daumen aus dem Daumenballen
   appendTaperedFinger(
+    handParts,
     [
       [-0.052, -0.046, 0.024],
       [-0.086, -0.034, -0.008],
@@ -865,46 +1017,21 @@ function buildHandCashStack(camera, scene = null) {
   for (const part of handParts) part.geometry.dispose();
   handRoot.add(skinMesh);
 
-  // Kompakter 3D-Einkaufskorb sauber über Handfläche & Finger-/Daumenspitzen (sichtbar ab capacity Lv. 1)
+  // Kompakter 3D-Einkaufskorb (ohne Tablett-Stempel, sichtbar ab capacity Lv. 1)
   const basketMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
     vertexColors: true,
     roughness: 0.36,
     metalness: 0.42,
   });
-  const backpackTrayParts = [
-    // Griff-Sockel verbindet Korb-Unterseite bündig mit der Handfläche
-    { geometry: new THREE.CylinderGeometry(0.042, 0.036, 0.032, 8), color: '#14422f', position: [0, -0.012, -0.018] },
-    ...buildBasketGeometryParts(true).map((p) => ({
-      ...p,
-      position: [p.position[0], p.position[1] + 0.004, p.position[2] - 0.036],
-    })),
-  ];
+  const backpackTrayParts = buildBasketGeometryParts(true).map((p) => ({
+    ...p,
+    position: [p.position[0], p.position[1] + 0.006, p.position[2] - 0.036],
+  }));
   const backpackTrayMesh = new THREE.Mesh(mergeColoredParts(backpackTrayParts), basketMat);
   for (const p of backpackTrayParts) p.geometry.dispose();
   backpackTrayMesh.visible = false;
   handRoot.add(backpackTrayMesh);
-
-  // VIP-Cashback- / Platin-Schwarz-Karte neben dem Daumen
-  const vipCardEmeraldMat = new THREE.MeshStandardMaterial({
-    color: '#0f4c35',
-    emissive: '#065f46',
-    emissiveIntensity: 0.35,
-    metalness: 0.72,
-    roughness: 0.22,
-  });
-  const vipCardBlackMat = new THREE.MeshStandardMaterial({
-    color: '#111827',
-    emissive: '#64748b',
-    emissiveIntensity: 0.25,
-    metalness: 0.92,
-    roughness: 0.14,
-  });
-  const vipCardMesh = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.004, 0.056), vipCardEmeraldMat);
-  vipCardMesh.position.set(-0.11, -0.005, -0.07);
-  vipCardMesh.rotation.set(0.24, 0.38, -0.22);
-  vipCardMesh.visible = false;
-  handRoot.add(vipCardMesh);
 
   const stackGroup = new THREE.Group();
   stackGroup.position.set(0, -0.014, -0.015);
@@ -943,11 +1070,7 @@ function buildHandCashStack(camera, scene = null) {
   parkedBasketRoot.userData.noAO = true;
   worldCarrierRoot.add(parkedBasketRoot);
 
-  const parkedBasketParts = buildBasketGeometryParts(true).map((p) => ({
-    ...p,
-    position: [p.position[0] * 1.45, p.position[1] * 1.45, p.position[2] * 1.45],
-    scale: [1.45, 1.45, 1.45],
-  }));
+  const parkedBasketParts = buildBasketGeometryParts(true);
   const parkedBasketMesh = new THREE.Mesh(mergeColoredParts(parkedBasketParts), basketMat);
   for (const p of parkedBasketParts) p.geometry.dispose();
   parkedBasketRoot.add(parkedBasketMesh);
@@ -1066,14 +1189,24 @@ function buildHandCashStack(camera, scene = null) {
   trolleyGoldTrim.visible = false;
   trolleyRoot.add(trolleyGoldTrim);
 
-  // Getrennte linke & rechte Schiebehand am Einkaufswagen
-  const leftHandGeo = new THREE.SphereGeometry(0.044, 8, 6);
-  leftHandGeo.scale(1.15, 0.82, 0.95);
-  const trolleyLeftHandMesh = new THREE.Mesh(leftHandGeo, normalSkinMat);
-  trolleyLeftHandMesh.position.set(-0.22, TROLLEY_BASKET_Y + 0.365, 0.255);
-  const trolleyRightHandMesh = new THREE.Mesh(leftHandGeo, normalSkinMat);
-  trolleyRightHandMesh.position.set(0.22, TROLLEY_BASKET_Y + 0.365, 0.255);
-  trolleyRoot.add(trolleyLeftHandMesh, trolleyRightHandMesh);
+  // Vollwertige linke & rechte Greifhand inkl. Sakko-Ärmel & Manschette am Einkaufswagen
+  const trolleyLeftHand = buildGrippingHandGroup({
+    side: 'left',
+    skinColor,
+    normalSkinMat,
+    sleeveMat,
+    appendTaperedFinger,
+  });
+  trolleyLeftHand.group.position.set(-0.22, TROLLEY_BASKET_Y + 0.365, 0.255);
+  const trolleyRightHand = buildGrippingHandGroup({
+    side: 'right',
+    skinColor,
+    normalSkinMat,
+    sleeveMat,
+    appendTaperedFinger,
+  });
+  trolleyRightHand.group.position.set(0.22, TROLLEY_BASKET_Y + 0.365, 0.255);
+  trolleyRoot.add(trolleyLeftHand.group, trolleyRightHand.group);
 
   // 36 gepackte Geldbündel IM Einkaufswagen-Korb
   const TROLLEY_MAX_BUNDLES = 36;
@@ -1143,14 +1276,24 @@ function buildHandCashStack(camera, scene = null) {
   for (const p of forkliftParts) p.geometry.dispose();
   forkliftRoot.add(forkliftMesh);
 
-  // Getrennte linke & rechte Hand am Hubwagen
-  const forkHandGeo = new THREE.SphereGeometry(0.046, 8, 6);
-  forkHandGeo.scale(1.15, 0.82, 0.95);
-  const forkliftLeftHandMesh = new THREE.Mesh(forkHandGeo, normalSkinMat);
-  forkliftLeftHandMesh.position.set(-0.22, 1.045, 0.28);
-  const forkliftRightHandMesh = new THREE.Mesh(forkHandGeo, normalSkinMat);
-  forkliftRightHandMesh.position.set(0.22, 1.045, 0.28);
-  forkliftRoot.add(forkliftLeftHandMesh, forkliftRightHandMesh);
+  // Vollwertige linke & rechte Greifhand inkl. Sakko-Ärmel & Manschette am Hubwagen
+  const forkliftLeftHand = buildGrippingHandGroup({
+    side: 'left',
+    skinColor,
+    normalSkinMat,
+    sleeveMat,
+    appendTaperedFinger,
+  });
+  forkliftLeftHand.group.position.set(-0.22, 1.045, 0.28);
+  const forkliftRightHand = buildGrippingHandGroup({
+    side: 'right',
+    skinColor,
+    normalSkinMat,
+    sleeveMat,
+    appendTaperedFinger,
+  });
+  forkliftRightHand.group.position.set(0.22, 1.045, 0.28);
+  forkliftRoot.add(forkliftLeftHand.group, forkliftRightHand.group);
 
   // 60 gepackte Geldbündel AUF der Hubwagen-Palette
   const PALLET_MAX_BUNDLES = 60;
@@ -1179,56 +1322,6 @@ function buildHandCashStack(camera, scene = null) {
   palletCashInst.count = 0;
   forkliftRoot.add(palletCashInst);
 
-  // =========================================================================
-  // LINKE HAND-GADGETS: SCANNER, TURBO & SMARTPHONE
-  // =========================================================================
-  const leftGadgetRoot = new THREE.Group();
-  leftGadgetRoot.position.set(-0.47, -0.39, -0.78);
-  leftGadgetRoot.rotation.set(0.1, 0.3, -0.05);
-  leftGadgetRoot.userData.noAO = true;
-  equipRoot.add(leftGadgetRoot);
-
-  // Express-Scanner (expressScanner >= 1) – sauber oben rechts am Gadget-Cluster
-  const scannerGroup = new THREE.Group();
-  scannerGroup.position.set(0.095, 0.095, 0.02);
-  scannerGroup.visible = false;
-  const scanParts = [
-    { geometry: new THREE.BoxGeometry(0.055, 0.048, 0.1), color: '#18181b', position: [0, 0, 0] },
-    { geometry: new THREE.BoxGeometry(0.06, 0.014, 0.028), color: '#d4a843', position: [0, 0.028, -0.02] },
-  ];
-  const scanBody = new THREE.Mesh(
-    mergeColoredParts(scanParts),
-    new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, metalness: 0.7, roughness: 0.25 }),
-  );
-  for (const p of scanParts) p.geometry.dispose();
-  const scannerBeamMat = new THREE.MeshBasicMaterial({
-    color: '#4ade80',
-    transparent: true,
-    opacity: 0.22,
-  });
-  const scannerBeam = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.008, 0.34), scannerBeamMat);
-  scannerBeam.position.set(0, 0, -0.22);
-  scannerGroup.add(scanBody, scannerBeam);
-  leftGadgetRoot.add(scannerGroup);
-
-  // Turbo-Energie-Spule (turboSkill >= 1 + turboOverclock >= 1) – sauber links seitlich
-  const turboCoilGroup = new THREE.Group();
-  turboCoilGroup.position.set(-0.115, 0.095, 0.02);
-  turboCoilGroup.visible = false;
-  const turboCoilMat = new THREE.MeshStandardMaterial({
-    color: '#38bdf8',
-    emissive: '#0284c7',
-    emissiveIntensity: 1.2,
-    metalness: 0.75,
-    roughness: 0.2,
-  });
-  const turboCoilMain = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.01, 8, 18), turboCoilMat);
-  const turboOverclockRing = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.008, 8, 18), turboCoilMat);
-  turboOverclockRing.rotation.y = Math.PI / 2;
-  turboOverclockRing.visible = false;
-  turboCoilGroup.add(turboCoilMain, turboOverclockRing);
-  leftGadgetRoot.add(turboCoilGroup);
-
   // Smartphone-Banking (mobileBanking >= 1) – wird nur beim Öffnen des Skilltrees außerhalb des Terminals hochgehoben!
   const phoneGroup = new THREE.Group();
   phoneGroup.visible = false;
@@ -1244,12 +1337,16 @@ function buildHandCashStack(camera, scene = null) {
       : new THREE.MeshBasicMaterial({ color: '#10b981' }),
   );
   phoneScreen.position.z = 0.008;
-  // Eigene rechte Halte-Hand am Smartphone (ersetzt während der Animation die Hand/rechte Griffhand -> nie 3 Hände!)
-  const phoneHandGeo = new THREE.SphereGeometry(0.042, 8, 6);
-  phoneHandGeo.scale(0.85, 1.15, 0.8);
-  const phoneHandMesh = new THREE.Mesh(phoneHandGeo, normalSkinMat);
-  phoneHandMesh.position.set(0.058, -0.02, -0.012);
-  phoneGroup.add(phoneBody, phoneScreen, phoneHandMesh);
+  const phoneHand = buildGrippingHandGroup({
+    side: 'right',
+    skinColor,
+    normalSkinMat,
+    sleeveMat,
+    appendTaperedFinger,
+    vertical: true,
+  });
+  phoneHand.group.position.set(0.056, -0.025, 0.006);
+  phoneGroup.add(phoneBody, phoneScreen, phoneHand.group);
   equipRoot.add(phoneGroup);
 
   function applyBillStyle(billSizeLevel) {
@@ -1277,28 +1374,23 @@ function buildHandCashStack(camera, scene = null) {
     backpackTrayMesh,
     parkedBasketRoot,
     parkedBasketCashInst,
-    vipCardMesh,
-    vipCardEmeraldMat,
-    vipCardBlackMat,
     trolleyRoot,
     trolleyGoldTrim,
-    trolleyLeftHandMesh,
-    trolleyRightHandMesh,
+    trolleyLeftHandGroup: trolleyLeftHand.group,
+    trolleyRightHandGroup: trolleyRightHand.group,
+    trolleyLeftHandMesh: trolleyLeftHand.skinMesh,
+    trolleyRightHandMesh: trolleyRightHand.skinMesh,
     trolleyCashInst,
     TROLLEY_MAX_BUNDLES,
     forkliftRoot,
-    forkliftLeftHandMesh,
-    forkliftRightHandMesh,
+    forkliftLeftHandGroup: forkliftLeftHand.group,
+    forkliftRightHandGroup: forkliftRightHand.group,
+    forkliftLeftHandMesh: forkliftLeftHand.skinMesh,
+    forkliftRightHandMesh: forkliftRightHand.skinMesh,
     palletCashInst,
     PALLET_MAX_BUNDLES,
-    leftGadgetRoot,
-    scannerGroup,
-    scannerBeamMat,
-    turboCoilGroup,
-    turboCoilMat,
-    turboOverclockRing,
     phoneGroup,
-    phoneHandMesh,
+    phoneHandMesh: phoneHand.skinMesh,
     applyBillStyle,
   };
 }
@@ -1577,13 +1669,13 @@ export function createPlayerController(camera, scene = null) {
     }
     if (hand.trolleyRoot.visible) {
       const isParkedTrolley = lastParkedCarrier?.type === 'trolley';
-      hand.trolleyLeftHandMesh.visible = !isParkedTrolley;
-      hand.trolleyRightHandMesh.visible = !isParkedTrolley && !phoneTakesRightHand;
+      hand.trolleyLeftHandGroup.visible = !isParkedTrolley;
+      hand.trolleyRightHandGroup.visible = !isParkedTrolley && !phoneTakesRightHand;
     }
     if (hand.forkliftRoot.visible) {
       const isParkedForklift = lastParkedCarrier?.type === 'forklift';
-      hand.forkliftLeftHandMesh.visible = !isParkedForklift;
-      hand.forkliftRightHandMesh.visible = !isParkedForklift && !phoneTakesRightHand;
+      hand.forkliftLeftHandGroup.visible = !isParkedForklift;
+      hand.forkliftRightHandGroup.visible = !isParkedForklift && !phoneTakesRightHand;
     }
     return Math.abs(phoneAnim - target) > 0.001;
   }
@@ -1616,36 +1708,11 @@ export function createPlayerController(camera, scene = null) {
     const hasTray = (p.capacity ?? 0) >= 1 && parkedType !== 'basket';
     hand.backpackTrayMesh.visible = hasTray;
     if (hasTray) {
-      hand.stackGroup.position.set(0, 0.03, -0.036);
-      hand.vipCardMesh.position.set(-0.175, 0.028, -0.055);
+      hand.stackGroup.position.set(0, 0.032, -0.036);
     } else {
       hand.stackGroup.position.set(0, -0.014, -0.015);
-      hand.vipCardMesh.position.set(-0.11, -0.005, -0.07);
     }
-    const hasBlackCard = (p.blackCard ?? 0) >= 1;
-    const hasCashbackCard = (p.cashbackCard ?? 0) >= 1;
-    hand.vipCardMesh.visible = hasBlackCard || hasCashbackCard;
-    hand.vipCardMesh.material = hasBlackCard ? hand.vipCardBlackMat : hand.vipCardEmeraldMat;
     hand.trolleyGoldTrim.visible = (p.moneyTrolley ?? 0) >= 3;
-
-    // Linke Gadgets
-    const hasScanner = (p.expressScanner ?? 0) >= 1;
-    hand.scannerGroup.visible = hasScanner;
-    if (hasScanner) {
-      const scanning = action === 'spend';
-      hand.scannerBeamMat.opacity = scanning ? 0.88 : 0.18;
-      hand.scannerBeamMat.color.set(scanning ? '#ef4444' : '#4ade80');
-    }
-
-    const hasTurbo = (p.turboSkill ?? 0) >= 1;
-    hand.turboCoilGroup.visible = hasTurbo;
-    hand.turboOverclockRing.visible = hasTurbo && (p.turboOverclock ?? 0) >= 1;
-    if (hasTurbo) {
-      const turboOn = (buffs?.turboActiveTimer ?? 0) > 0;
-      hand.turboCoilGroup.rotation.z += dt * (turboOn ? 12 : 2.2);
-      hand.turboCoilMat.emissive.set(turboOn ? '#f97316' : '#0284c7');
-      hand.turboCoilMat.emissiveIntensity = turboOn ? 2.8 : 1.05;
-    }
 
     // Reinkipp-Animation beim Befüllen einer Laden-Pufferkiste
     if (pourAnimTimer > 0) {
@@ -1665,9 +1732,19 @@ export function createPlayerController(camera, scene = null) {
       0.06 + swayX * 1.4 + pourPhase * 0.72,
     );
 
-    // Bodengebundene Positionierung von Einkaufswagen & Hubwagen (nur yaw, KEIN pitch!)
+    // Bodengebundene Positionierung von Einkaufswagen & Hubwagen (inkl. Steigungs-Neigung auf Rolltreppen!)
     const forwardX = -Math.sin(yaw);
     const forwardZ = -Math.cos(yaw);
+    const onRamp = surface === 'rightRamp' || surface === 'leftRamp';
+    const applyCarrierOrientation = (root, targetYaw, tiltOnRamp) => {
+      if (tiltOnRamp) {
+        _carrierQYaw.setFromAxisAngle(_carrierYAxis, targetYaw);
+        _carrierQTilt.setFromAxisAngle(_carrierXAxis, RAMP_SLOPE_RAD * Math.cos(targetYaw));
+        root.quaternion.copy(_carrierQYaw).multiply(_carrierQTilt);
+      } else {
+        root.rotation.set(0, targetYaw, 0);
+      }
+    };
     if (showParkedBasket) {
       hand.parkedBasketRoot.position.set(parkedCarrier.x, parkedCarrier.y, parkedCarrier.z);
       hand.parkedBasketRoot.rotation.set(0, parkedCarrier.yaw ?? 0, 0);
@@ -1675,7 +1752,7 @@ export function createPlayerController(camera, scene = null) {
     if (equipMode === 'trolley') {
       const offset = 0.88;
       hand.trolleyRoot.position.set(pos.x + forwardX * offset, pos.y, pos.z + forwardZ * offset);
-      hand.trolleyRoot.rotation.set(0, yaw, 0);
+      applyCarrierOrientation(hand.trolleyRoot, yaw, onRamp);
     } else if (showParkedTrolley) {
       hand.trolleyRoot.position.set(parkedCarrier.x, parkedCarrier.y, parkedCarrier.z);
       hand.trolleyRoot.rotation.set(0, parkedCarrier.yaw ?? 0, 0);
@@ -1683,17 +1760,11 @@ export function createPlayerController(camera, scene = null) {
     if (equipMode === 'forklift') {
       const offset = 0.94;
       hand.forkliftRoot.position.set(pos.x + forwardX * offset, pos.y, pos.z + forwardZ * offset);
-      hand.forkliftRoot.rotation.set(0, yaw, 0);
+      applyCarrierOrientation(hand.forkliftRoot, yaw, onRamp);
     } else if (showParkedForklift) {
       hand.forkliftRoot.position.set(parkedCarrier.x, parkedCarrier.y, parkedCarrier.z);
       hand.forkliftRoot.rotation.set(0, parkedCarrier.yaw ?? 0, 0);
     }
-
-    hand.leftGadgetRoot.position.set(
-      -0.47 - swayX * 0.55,
-      -0.39 - swayY * 0.65 + thrust * 0.2,
-      -0.78 - thrust * 0.45,
-    );
 
     updatePhoneVisual(dt);
   }
@@ -1893,19 +1964,15 @@ export function createPlayerController(camera, scene = null) {
       mode: equipMode,
       backpackTray: hand.backpackTrayMesh.visible,
       basket: hand.backpackTrayMesh.visible,
-      vipCard: hand.vipCardMesh.visible,
       goldenHands: hand.skinMesh.material === hand.goldSkinMat,
       trolleyGoldTrim: hand.trolleyGoldTrim.visible,
       phone: hand.phoneGroup.visible,
-      scanner: hand.scannerGroup.visible,
-      turboCoil: hand.turboCoilGroup.visible,
-      turboOverclock: hand.turboOverclockRing.visible,
       visibleHands:
         (hand.handRoot.visible ? 1 : 0) +
-        (hand.trolleyRoot.visible && hand.trolleyLeftHandMesh.visible ? 1 : 0) +
-        (hand.trolleyRoot.visible && hand.trolleyRightHandMesh.visible ? 1 : 0) +
-        (hand.forkliftRoot.visible && hand.forkliftLeftHandMesh.visible ? 1 : 0) +
-        (hand.forkliftRoot.visible && hand.forkliftRightHandMesh.visible ? 1 : 0) +
+        (hand.trolleyRoot.visible && hand.trolleyLeftHandGroup.visible ? 1 : 0) +
+        (hand.trolleyRoot.visible && hand.trolleyRightHandGroup.visible ? 1 : 0) +
+        (hand.forkliftRoot.visible && hand.forkliftLeftHandGroup.visible ? 1 : 0) +
+        (hand.forkliftRoot.visible && hand.forkliftRightHandGroup.visible ? 1 : 0) +
         (hand.phoneGroup.visible ? 1 : 0),
     };
   }

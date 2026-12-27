@@ -322,7 +322,10 @@ function scheduleNextFlashSale(initial = false) {
 }
 
 function pickFlashSaleShop() {
-  const unlocked = SHOPS.filter((s) => isShopUnlocked(s, gameState.run.runSpent));
+  const escalatorsRepaired = (gameState.meta.permUpgrades.escalatorRepair ?? 0) >= 1;
+  const unlocked = SHOPS.filter(
+    (s) => isShopUnlocked(s, gameState.run.runSpent) && (escalatorsRepaired || s.floor === 1),
+  );
   if (unlocked.length === 0) return null;
   // Wähle bevorzugt aus den 2 stärksten aktuell freigeschalteten Läden (relevant in jeder Spielphase!)
   const pool = unlocked.length > 2 ? unlocked.slice(-2) : unlocked;
