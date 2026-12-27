@@ -2110,7 +2110,7 @@ export function createGameState(storage = globalThis.localStorage ?? null) {
   function hasUnsettledWonRun() {
     if (!state.run) return false;
     if (state.run.wonRunUnsettled) return true;
-    const isWon = Boolean(state.run.hasWon || state.run.secretEndingTriggered);
+    const isWon = Boolean(state.run.victoryTriggered || state.run.secretEndingTriggered);
     return isWon && state.run.runSpent > (state.run.settledSpent || 0);
   }
 

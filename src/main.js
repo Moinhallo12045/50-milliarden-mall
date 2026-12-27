@@ -1673,16 +1673,6 @@ function handleGraphicsQualityChange(nextQuality) {
   ui.showToast(labels[quality] ?? labels.high, '#14422f');
 }
 
-function toggleGraphics() {
-  const high = gameState.toggleHighQuality();
-  applyGraphicsQuality();
-  ui.syncPhase();
-  ui.showToast(
-    high ? 'Grafik: Hoch (Empfohlen · Kühl)' : 'Grafik: Leistung (Ohne Schatten)',
-    '#14422f',
-  );
-}
-
 function triggerEarlyPrestige() {
   flushSpendPopup(true);
   gameState.finishRunToPrestige('police');
@@ -1795,7 +1785,6 @@ const ui = createUIController({
   onFpsLimitChange: handleFpsLimitChange,
   onInputModeChange: handleInputModeChange,
   onGraphicsQualityChange: handleGraphicsQualityChange,
-  onToggleGraphics: toggleGraphics,
   onTouchMove: (mx, mz) => player.setVirtualMove(mx, mz),
   onTouchLook: (dx, dy) => {
     if (gameState.phase === 'playing' && !ui.getOpenSubModal() && !deviceProfile.needsLandscape) {

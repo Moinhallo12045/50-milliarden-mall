@@ -1162,12 +1162,25 @@ describe('game state v3.9: 38-Knoten-Skilltree, Synergien, Flash-Sales, Mall-Akt
     expect(settled.kronkorkenEarned).toBeGreaterThan(7_000);
     expect(gs3.meta.kronkorken).toBe(kkBeforeSettle + settled.kronkorkenEarned);
     expect(gs3.hasUnsettledWonRun()).toBe(false);
-    // Zweiter Aufruf oder späteres finishRunToPrestige darf NICHT doppelt gutschreiben
+    // Zweiter Aufruf ohne weitere Ausgaben darf NICHT doppelt gutschreiben
     const kkAfterSettle = gs3.meta.kronkorken;
+    const lifetimeAfterSettle = gs3.meta.totalLifetimeSpent;
     const runNumAfterSettle = gs3.meta.runNumber;
     expect(gs3.settleWonRun().settled).toBe(false);
+    // Regression: Weitere Ausgaben im Endlos-Modus nach Zwischenabrechnung müssen nachgebucht werden
+    gs3.continueEndlessAfterVictory();
+    gs3.spendBotCashAtShop('kiosk', 20_000_000_000);
+    expect(gs3.hasUnsettledWonRun()).toBe(true);
+    const settledEndless = gs3.settleWonRun();
+    expect(settledEndless.settled).toBe(true);
+    expect(settledEndless.kronkorkenEarned).toBeGreaterThan(0);
+    expect(gs3.meta.kronkorken).toBe(kkAfterSettle + settledEndless.kronkorkenEarned);
+    expect(gs3.meta.totalLifetimeSpent).toBe(lifetimeAfterSettle + 20_000_000_000);
+    expect(gs3.meta.runNumber).toBe(runNumAfterSettle);
+    expect(gs3.hasUnsettledWonRun()).toBe(false);
+    const kkAfterEndless = gs3.meta.kronkorken;
     gs3.finishRunToPrestige('victory');
-    expect(gs3.meta.kronkorken).toBe(kkAfterSettle);
+    expect(gs3.meta.kronkorken).toBe(kkAfterEndless);
     expect(gs3.meta.runNumber).toBe(runNumAfterSettle);
 
     // 4. Respec (außerhalb des aktiven Runs) leert funnelBuffer, sodass kein Geld im deaktivierten Trichter stecken bleibt

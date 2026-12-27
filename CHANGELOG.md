@@ -2,6 +2,12 @@
 
 Alle sichtbaren Änderungen an **50-Milliarden-Mall** folgen dem Schema `OVERHAUL.MAJOR.MINOR.PATCH` (ohne abschließende `.0`).
 
+## 3.15.1 – 2026-12-27
+
+### Bugfixes & Konsistenz
+- **Endlos-Modus-Abrechnung korrigiert:** Zusätzliche Ausgaben im Endlos-Modus nach einer Zwischenspeicherung werden beim Verlassen oder Schließen wieder vollständig für Kronkorken und Gesamtumsatz verbucht.
+- **Einheitliche Tasten-Hinweise:** Veraltete `[Tab]`- und `[F]`-Hinweise am 3D-Terminal, im Skilltree-Fenster und in der Steuerungshilfe wurden auf die aktuelle Belegung (`[U]`, `[F]`, `[E]`, `[Esc]`) abgestimmt.
+
 ## 3.15 – 2026-12-27
 
 ### Aktive Polizei-Verfolgung, Rolltreppen-Reparatur & Skilltree-Progression

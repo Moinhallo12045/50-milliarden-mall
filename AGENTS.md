@@ -34,10 +34,10 @@ Diese Hinweise ergänzen die globalen Nutzerregeln (`arbeitsweise.md`, `projekts
 ## 5. Cloudflare Feedback-Worker & 2-Wege-Pipeline
 - Der Live-Worker `mall50b-feedback-webhook` bedient `GET /health`, `POST /` (Issue anlegen + zustandsloses `HMAC-SHA256`-`replyToken`), `POST /status` (Status & Kommentare) und `POST /reply` (HMAC-verifizierte Spieler-Antworten).
 - Bei Änderungen an `worker/feedback-worker.js` bevorzugt direkt über den Cloudflare-MCP deployen (`keep_bindings: ["secret_text"]`, damit `GITHUB_TOKEN` erhalten bleibt) und anschließend die Live-Endpunkte per `curl` verifizieren.
-- Die Desktop-App leitet alle Worker-Aufrufe sicher über den Electron-Main-Process (`desktop:submitFeedback` & `desktop:feedbackRequest`) ohne `Origin: null`.
+- Die Desktop-App leitet alle Worker-Aufrufe sicher über den Electron-Main-Process (`desktop:feedbackRequest`) ohne `Origin: null`.
 
 ## 6. Menü- & Performance-Regeln
-- Alle Menü- und Tastenkürzel-Übergänge (`Esc`, `[F]`, `[Tab]`, `[U]`, PointerLock-Schutz) laufen zentral über `src/menuController.js` – neue Menüs immer dort sauber integrieren und in `tests/menuController.test.js` absichern.
+- Alle Menü- und Tastenkürzel-Übergänge (`Esc`, `[F]`, `[U]`, `[E]`, `[C]`, PointerLock-Schutz) laufen zentral über `src/menuController.js` – neue Menüs immer dort sauber integrieren und in `tests/menuController.test.js` absichern.
 - Performance-Standards beibehalten: `InstancedMesh` für wiederkehrende 3D-Objekte, 0-%-GPU-Idle in statischen Menüs & Hintergrund-Tabs, DOM-Caching im HUD und Lazy-`UnrealBloomPass`.
 
 ## 7. GitHub-Issues & Support-Bot-Kontext

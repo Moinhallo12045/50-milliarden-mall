@@ -109,9 +109,9 @@ function readExistingTotalProcessed() {
 function readAppVersion() {
   try {
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-    return pkg.version || '3.15.0';
+    return pkg.version || '3.15.1';
   } catch {
-    return '3.15.0';
+    return '3.15.1';
   }
 }
 

@@ -1,11 +1,10 @@
 const { app, BrowserWindow, Menu, ipcMain, session, shell } = require('electron');
 const path = require('node:path');
-const { fileURLToPath, pathToFileURL } = require('node:url');
+const { fileURLToPath } = require('node:url');
 
 const isMac = process.platform === 'darwin';
 const isWin = process.platform === 'win32';
 const DIST_INDEX_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
-const DIST_INDEX_URL = pathToFileURL(DIST_INDEX_PATH).href;
 const ALLOWED_FEEDBACK_HOST = 'mall50b-feedback-webhook.22144.workers.dev';
 const ALLOWED_FEEDBACK_PATHS = new Set(['/', '/status', '/reply']);
 
@@ -289,9 +288,6 @@ app.whenReady().then(() => {
     }
   }
 
-  ipcMain.handle('desktop:submitFeedback', (event, webhookUrl, payload) =>
-    performFeedbackPost(event, webhookUrl, payload),
-  );
   ipcMain.handle('desktop:feedbackRequest', (event, endpointUrl, payload) =>
     performFeedbackPost(event, endpointUrl, payload),
   );

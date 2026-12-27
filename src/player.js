@@ -152,7 +152,7 @@ export function resolvePlayerSurfaceMovement(
   const isInsideChannel = (x, rampX) => x >= rampX.min + 0.32 && x <= rampX.max - 0.32;
   const isWithinRampOuter = (x, rampX) => x >= rampX.min && x <= rampX.max;
 
-  const resolveShopAutomationObstacles = (floorNum) => {
+  const resolveShopAutomationObstacles = (floorNum, targetPos = pos, radius = PLAYER_RADIUS) => {
     const obstaclesByShop = config.shopAutomationObstacles;
     if (!obstaclesByShop || !dynamicState) return;
     const perm = dynamicState.permUpgrades;
@@ -171,9 +171,9 @@ export function resolvePlayerSurfaceMovement(
       if (!auto || (auto.stage1Level ?? 0) < 1) continue;
       // Von der Wand Richtung Gang auflösen -> schiebt den Spieler immer sauber in den freien Laufweg
       if ((auto.stage2Level ?? 0) >= 1) {
-        resolveBoxCollision(pos, entry.machineBox, PLAYER_RADIUS);
+        resolveBoxCollision(targetPos, entry.machineBox, radius);
       }
-      resolveBoxCollision(pos, entry.bufferBox, PLAYER_RADIUS);
+      resolveBoxCollision(targetPos, entry.bufferBox, radius);
     }
   };
 
@@ -214,22 +214,7 @@ export function resolvePlayerSurfaceMovement(
       } else {
         resolveBoxCollision(frontPos, config.terminalObstacle, vehicleRadius);
       }
-      const obstaclesByShop = config.shopAutomationObstacles;
-      if (obstaclesByShop && (dynamicState?.permUpgrades?.conveyorEG ?? 0) >= 1 && dynamicState.shopAutomation) {
-        const unlockedSet = Array.isArray(dynamicState.unlockedShopIds)
-          ? new Set(dynamicState.unlockedShopIds)
-          : null;
-        for (const [shopId, entry] of Object.entries(obstaclesByShop)) {
-          if (entry.floor !== 1) continue;
-          if (unlockedSet && !unlockedSet.has(shopId)) continue;
-          const auto = dynamicState.shopAutomation[shopId];
-          if (!auto || (auto.stage1Level ?? 0) < 1) continue;
-          if ((auto.stage2Level ?? 0) >= 1) {
-            resolveBoxCollision(frontPos, entry.machineBox, vehicleRadius);
-          }
-          resolveBoxCollision(frontPos, entry.bufferBox, vehicleRadius);
-        }
-      }
+      resolveShopAutomationObstacles(1, frontPos, vehicleRadius);
       if (config.wallPillarCircles) {
         for (const circle of config.wallPillarCircles) {
           resolveCircleCollision(frontPos, circle, vehicleRadius);
@@ -263,27 +248,7 @@ export function resolvePlayerSurfaceMovement(
       }
     } else if (floorNum === 2) {
       resolveBoxCollision(frontPos, config.elevatorObstacle, vehicleRadius);
-      const obstaclesByShop = config.shopAutomationObstacles;
-      if (
-        obstaclesByShop &&
-        (dynamicState?.permUpgrades?.conveyorEG ?? 0) >= 1 &&
-        (dynamicState?.permUpgrades?.moneyElevator ?? 0) >= 1 &&
-        dynamicState.shopAutomation
-      ) {
-        const unlockedSet = Array.isArray(dynamicState.unlockedShopIds)
-          ? new Set(dynamicState.unlockedShopIds)
-          : null;
-        for (const [shopId, entry] of Object.entries(obstaclesByShop)) {
-          if (entry.floor !== 2) continue;
-          if (unlockedSet && !unlockedSet.has(shopId)) continue;
-          const auto = dynamicState.shopAutomation[shopId];
-          if (!auto || (auto.stage1Level ?? 0) < 1) continue;
-          if ((auto.stage2Level ?? 0) >= 1) {
-            resolveBoxCollision(frontPos, entry.machineBox, vehicleRadius);
-          }
-          resolveBoxCollision(frontPos, entry.bufferBox, vehicleRadius);
-        }
-      }
+      resolveShopAutomationObstacles(2, frontPos, vehicleRadius);
       if (config.wallPillarCircles) {
         for (const circle of config.wallPillarCircles) {
           resolveCircleCollision(frontPos, circle, vehicleRadius);

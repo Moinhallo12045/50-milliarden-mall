@@ -272,7 +272,6 @@ export function createUIController({
   onFpsLimitChange,
   onInputModeChange,
   onGraphicsQualityChange,
-  onToggleGraphics,
   onTouchMove,
   onTouchLook,
   onTouchWorldTap,

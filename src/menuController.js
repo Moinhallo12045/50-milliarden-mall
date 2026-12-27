@@ -1,5 +1,5 @@
 /**
- * Deterministische Entscheidungslogik für Menü-Navigation, Tastenkürzel (Esc / F / Tab / U)
+ * Deterministische Entscheidungslogik für Menü-Navigation, Tastenkürzel (Esc / F / U / E / C)
  * und Schutz gegen `Escape` ↔ `PointerLock`-Race-Conditions.
  */
 
@@ -121,7 +121,7 @@ export function resolvePointerUnlockAction({
  * Garantiert:
  * - `Esc` schließt immer genau die oberste Menü-Ebene und öffnet niemals unbeabsichtigt Pause.
  * - Ein doppeltes `Esc` kurz nach PointerLock-Unlock (< 260 ms) flackert Pause nicht sofort wieder zu.
- * - `[F]`, `[Tab]` und `[U]` verhalten sich symmetrisch (öffnen & schließen dasselbe Menü).
+ * - `[U]` öffnet und schließt den Skilltree symmetrisch; `[F]` öffnet am Terminal sowie öffnet/schließt Slotmachine & Geheim-Vertrag.
  */
 export function resolveMenuKeyAction({
   code,

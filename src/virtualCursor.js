@@ -4,6 +4,8 @@
  * Doppelklicks, Dragging (z. B. Skilltree-Karte), Slider und Mausrad 1:1 weiter.
  */
 
+import { isTextEditingElement } from './menuController.js';
+
 export const VIRTUAL_POINTER_ID = 9001;
 const MAX_MOVE_DELTA = 220;
 const CLICK_DRAG_THRESHOLD_PX = 14;
@@ -54,17 +56,6 @@ export function computeRangeSliderValue({ clientX, rect, min = 0, max = 100, ste
     next = Number(next.toFixed(Math.min(6, decimals)));
   }
   return Math.min(maxVal, Math.max(minVal, next));
-}
-
-function isTextInputElement(el) {
-  if (!el || typeof el.tagName !== 'string') return false;
-  const tag = el.tagName.toUpperCase();
-  if (tag === 'TEXTAREA') return true;
-  if (tag === 'INPUT') {
-    const type = String(el.type || 'text').toLowerCase();
-    return !['range', 'checkbox', 'radio', 'button', 'submit', 'reset'].includes(type);
-  }
-  return Boolean(el.isContentEditable);
 }
 
 function isRangeInput(el) {
@@ -290,7 +281,7 @@ export function createVirtualCursor({
       dispatchHoverTransition(prevEl, nextInteractive);
     }
     cursorEl.classList.toggle('is-hovering', Boolean(hoveredInteractive));
-    cursorEl.classList.toggle('is-text', Boolean(el && isTextInputElement(el)));
+    cursorEl.classList.toggle('is-text', Boolean(el && isTextEditingElement(el)));
   }
 
   function cancelActivePointer() {
@@ -485,14 +476,14 @@ export function createVirtualCursor({
     }
 
     const prevFocused = doc.activeElement;
-    if (isPrimary && prevFocused && prevFocused !== target && isTextInputElement(prevFocused)) {
+    if (isPrimary && prevFocused && prevFocused !== target && isTextEditingElement(prevFocused)) {
       prevFocused.blur?.();
     }
 
     if (isPrimary && isRangeInput(target) && !isDisabledElement(target)) {
       activeRangeInput = target;
       updateRangeFromCursor(target);
-    } else if (isPrimary && isTextInputElement(target) && !isDisabledElement(target)) {
+    } else if (isPrimary && isTextEditingElement(target) && !isDisabledElement(target)) {
       target.focus?.();
     }
 

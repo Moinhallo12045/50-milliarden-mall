@@ -114,6 +114,6 @@ Die Mall besteht aus 2 Etagen (EG + OG), verbunden über zwei gegenläufige Roll
 
 ## 5. Steuerung, UI & Game Feel
 
-- **Steuerung:** `WASD` (Laufen), Maus via PointerLock (Umsehen), `Shift` (Sprint), `F` (Interagieren), `Tab` oder `U` (Skilltree), `C` (Trophäen- & Sammel-Buch), `Q` (Turbo), `Leertaste` (Intro überspringen), `M` (Audio stumm), `Esc` (Pause).
+- **Steuerung:** `WASD` (Laufen), Maus via PointerLock (Umsehen), `Shift` (Sprint), `F` (Interagieren), `U` (Skilltree), `E` (Träger abstellen/aufnehmen), `C` (Trophäen- & Sammel-Buch), `Q` (Turbo), `Leertaste` (Intro überspringen), `M` (Audio stumm), `Esc` (Pause).
 - **HUD:** Polizei-Timer, 50-Mrd.-Fortschritt & Event-Pfeil oben Mitte, Run-Status & Live-Rate oben links, Terminal-/Banking-Status & Hotkeys oben rechts, Bargeld/Kapazität unten links, `[Q]`-Turbo unten Mitte, dynamisches Cashback & Kronkorken unten rechts.
 - **Feedback:** Wachsender Huebenthaler-Geldstapel mit `ue`-Logo in der First-Person-Hand, fliegende Schein-Partikel, schwebende Umsatz-Popups, NPC-Reaktionen, Thomas-Pausen und Web-Audio-API-Sounds.

@@ -654,7 +654,7 @@ export const SYNERGY_NODE_IDS = [
  */
 export const PERM_UPGRADES = {
   // =========================================================================
-  // AST 1 (NW): KOMFORT & TEMPO — 8 Knoten, Tiefe 5
+  // AST 1 (NW): KOMFORT & TEMPO — 9 Knoten, Tiefe 5
   // =========================================================================
   speed: {
     id: 'speed',
@@ -699,7 +699,7 @@ export const PERM_UPGRADES = {
     parentId: 'autoInteract',
     x: 452,
     y: 96,
-    effectLabel: 'Öffnet den Skilltree ([Tab]/[U]) jederzeit von überall in der Mall',
+    effectLabel: 'Öffnet den Skilltree ([U]) jederzeit von überall in der Mall',
     baseCost: 3,
     factor: 1.0,
     maxLevel: 1,

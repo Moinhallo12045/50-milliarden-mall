@@ -45,7 +45,7 @@ export function getAppVersion() {
   if (typeof __APP_VERSION__ === 'string' && __APP_VERSION__.trim()) {
     return __APP_VERSION__.trim();
   }
-  return CREDITS_TOKEN_STATS.appVersion || '3.15.0';
+  return CREDITS_TOKEN_STATS.appVersion || '3.15.1';
 }
 
 /**
@@ -707,87 +707,32 @@ export async function submitFeedback(
     website: '', // Honeypot-Feld gegen Bots
   };
 
-  // In der Desktop-App (Electron) über sicheren Main-Process-IPC senden (kein Origin: null nötig!)
-  const useElectronIpc =
-    fetchImpl === globalThis.fetch &&
-    typeof window !== 'undefined' &&
-    typeof window.desktopApp?.submitFeedback === 'function';
-
-  if (useElectronIpc) {
-    try {
-      const ipcRes = await window.desktopApp.submitFeedback(safeWebhook, requestPayload);
-      if (!ipcRes?.ok) {
-        return {
-          ok: false,
-          mode: 'webhook_error',
-          error:
-            ipcRes?.error ||
-            'Feedback-Webhook fehlgeschlagen. Du kannst das Issue direkt auf GitHub absenden.',
-          fallbackUrl,
-        };
-      }
-      const returnedUrl = isAllowedGitHubIssueUrl(ipcRes.issueUrl) ? ipcRes.issueUrl : fallbackUrl;
-      return {
-        ok: true,
-        mode: 'webhook',
-        issueUrl: returnedUrl,
-        issueNumber: Number.isFinite(Number(ipcRes.issueNumber)) ? Number(ipcRes.issueNumber) : null,
-        replyToken: typeof ipcRes.replyToken === 'string' ? ipcRes.replyToken : null,
-        issueTitle: payload.issueTitle,
-        fallbackUrl,
-      };
-    } catch {
-      return {
-        ok: false,
-        mode: 'webhook_error',
-        error: 'Webhook aktuell nicht erreichbar. Du kannst das Issue direkt auf GitHub öffnen.',
-        fallbackUrl,
-      };
-    }
-  }
-
-  if (typeof fetchImpl !== 'function') {
-    return {
-      ok: false,
-      mode: 'webhook_error',
-      error: 'Netzwerk-Client nicht verfügbar.',
-      fallbackUrl,
-    };
-  }
-
-  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timeoutId = controller ? setTimeout(() => controller.abort(), 10_000) : null;
-
   try {
-    const res = await fetchImpl(safeWebhook, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify(requestPayload),
-      signal: controller?.signal,
-    });
-
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.ok) {
+    const res = await postWorkerJson(safeWebhook, requestPayload, fetchImpl);
+    if (!res.ok) {
       return {
         ok: false,
         mode: 'webhook_error',
         error:
-          data?.error ||
-          `Webhook-Antwort fehlgeschlagen (HTTP ${res.status}). Du kannst das Issue direkt auf GitHub absenden.`,
+          res.data?.error ||
+          (res.status === 0
+            ? 'Netzwerk-Client nicht verfügbar.'
+            : `Webhook-Antwort fehlgeschlagen (HTTP ${res.status}). Du kannst das Issue direkt auf GitHub absenden.`),
         fallbackUrl,
       };
     }
 
-    const returnedUrl = isAllowedGitHubIssueUrl(data.issueUrl) ? data.issueUrl : fallbackUrl;
+    const returnedUrl = isAllowedGitHubIssueUrl(res.data?.issueUrl)
+      ? res.data.issueUrl
+      : fallbackUrl;
     return {
       ok: true,
       mode: 'webhook',
       issueUrl: returnedUrl,
-      issueNumber: Number.isFinite(Number(data.issueNumber)) ? Number(data.issueNumber) : null,
-      replyToken: typeof data.replyToken === 'string' ? data.replyToken : null,
+      issueNumber: Number.isFinite(Number(res.data?.issueNumber))
+        ? Number(res.data.issueNumber)
+        : null,
+      replyToken: typeof res.data?.replyToken === 'string' ? res.data.replyToken : null,
       issueTitle: payload.issueTitle,
       fallbackUrl,
     };
@@ -801,7 +746,5 @@ export async function submitFeedback(
         : 'Webhook aktuell nicht erreichbar. Du kannst das Issue direkt auf GitHub öffnen.',
       fallbackUrl,
     };
-  } finally {
-    if (timeoutId) clearTimeout(timeoutId);
   }
 }

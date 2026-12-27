@@ -298,63 +298,6 @@ function enableShadows(obj, cast = true, receive = true) {
   });
 }
 
-function makeLuxuryMarbleTexture(baseHex = '#e6ecf5', altHex = '#f5f8fc', veinHex = '#cbd5e1') {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-
-  // Checkerboard polished marble base
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 512, 512);
-  ctx.fillStyle = altHex;
-  ctx.fillRect(0, 0, 256, 256);
-  ctx.fillRect(256, 256, 256, 256);
-
-  // Subtle marble veining across tiles
-  ctx.strokeStyle = veinHex;
-  ctx.lineWidth = 2;
-  ctx.globalAlpha = 0.35;
-  for (let i = 0; i < 18; i++) {
-    ctx.beginPath();
-    const sx = (i * 73) % 512;
-    const sy = (i * 41) % 512;
-    ctx.moveTo(sx, sy);
-    ctx.bezierCurveTo(sx + 60, sy + 24, sx + 110, sy - 35, sx + 170, sy + 42);
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
-
-  // Fine metallic gold-tinted tile borders
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(0, 0, 256, 256);
-  ctx.strokeRect(256, 0, 256, 256);
-  ctx.strokeRect(0, 256, 256, 256);
-  ctx.strokeRect(256, 256, 256, 256);
-
-  // Subtle corner inlays
-  ctx.fillStyle = 'rgba(203, 213, 225, 0.75)';
-  for (const [cx, cy] of [
-    [256, 256],
-    [0, 0],
-    [512, 0],
-    [0, 512],
-    [512, 512],
-  ]) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, 8, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
-}
-
 function drawCenteredTextWithUE(
   ctx,
   prefix,
@@ -3711,7 +3654,7 @@ function makeTerminalScreenTexture() {
 
   ctx.fillStyle = '#14422f';
   ctx.font = '900 27px system-ui, -apple-system, sans-serif';
-  ctx.fillText('[F] / [Tab] / [U] ÖFFNEN', 256, 316);
+  ctx.fillText('[F] / [U] ÖFFNEN', 256, 316);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
